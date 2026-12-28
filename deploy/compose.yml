@@ -1,0 +1,16 @@
+services:
+  khatt:
+    build: .
+    restart: unless-stopped
+    # The app listens on 127.0.0.1 only, so it shares the host's network: Caddy can reach it, the internet cannot.
+    network_mode: host
+    command: ["--port", "8765", "--data", "/data", "--site", "murmurink.xyz"]
+    volumes:
+      - ./data:/data
+    # The machine also runs mail and other sites: Khatt must not starve them.
+    mem_limit: 1800m
+    cpus: 1.6
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]

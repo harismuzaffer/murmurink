@@ -1,0 +1,106 @@
+diff --git a/src/session.rs b/src/session.rs
+index 21ba657..e077c1c 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -23,8 +23,8 @@ use crate::{Event, Models, Options, Word};
+ pub(crate) const SR: i64 = 16000;
+ /// 40 ms frames: the unit of all cuts and of the VAD flags.
+ pub(crate) const FR: i64 = 640;
+-/// Left context of every re-decode.
+-const CTX: i64 = 4 * SR;
++/// Left context of every re-decode. (Khatt: 2 s, was 4 s.)
++const CTX: i64 = 2 * SR;
+ /// Frames of quiet that count as a pause (0.32 s).
+ const PAUSE: i64 = 8;
+ /// Silence the end-of-turn head is asked after (0.24 s).
+@@ -32,7 +32,7 @@ pub(crate) const PAD: i64 = 6;
+ /// Re-decode at least this often (0.32 s) while there is new audio: the stream's words are often corrected by the
+ /// re-decode, so this is how soon the right word shows. A slow device re-decodes less often: the gap after each one is
+ /// twice its time (at most ~1/3 of real time).
+-const REFRESH: i64 = 5120;
++const REFRESH: i64 = 1920; // Khatt: 0.12 s, was 0.32 s
+ /// Frames of speech (0.2 s) a re-decode waits for when a sound begins.
+ const ONSET: usize = 5;
+ /// Frames of speech (0.4 s) behind words that stay when the next re-decode writes nothing.
+@@ -41,6 +41,8 @@ const HEARD: usize = 10;
+ const SURE: f64 = 1.5;
+ /// Re-decoded length that forces a cut at the longest pause.
+ pub(crate) const CAP: i64 = 20 * SR;
++/// Khatt: the same limit for live sessions, so that a re-decode always stays short.
++const LIVE_CAP: i64 = 5 * SR;
+ /// Silence after the audio of a full pass (the model writes the last word only once it has heard some).
+ pub(crate) const TAIL: usize = 12800;
+ 
+@@ -63,6 +65,8 @@ pub struct Session<'m> {
+     sure: Vec<W>, // the words of `open` that the re-decode before it wrote too
+     heard: usize, // frames of speech the last re-decode that wrote words had
+     full_at: i64,
++    /// Khatt: the frame being read is the newest audio there is.
++    caught_up: bool,
+     full_dirty: bool,
+     quiet: i64,
+     vbuf: Vec<f32>,
+@@ -115,6 +119,7 @@ impl<'m> Session<'m> {
+             sure: Vec::new(),
+             heard: 0,
+             full_at: 0,
++            caught_up: false,
+             full_dirty: false,
+             quiet: 0,
+             vbuf: Vec::new(),
+@@ -180,7 +185,11 @@ impl<'m> Session<'m> {
+         self.pending.extend_from_slice(x);
+         let n = self.pending.len() / FR as usize * FR as usize;
+         let frames: Vec<f32> = self.pending.drain(..n).collect();
+-        for f in frames.chunks_exact(FR as usize) {
++        let count = n / FR as usize;
++        for (i, f) in frames.chunks_exact(FR as usize).enumerate() {
++            // Khatt: refreshes are spaced by audio, so a refresh slower than that spacing would fall behind for good.
++            // Reading waiting audio without refreshing lets it catch up; the caller must push all it has at once.
++            self.caught_up = i + 1 == count;
+             self.frame(f);
+         }
+         core::mem::take(&mut self.ev)
+@@ -199,6 +208,7 @@ impl<'m> Session<'m> {
+         }
+         if !self.pending.is_empty() {
+             let rest = core::mem::take(&mut self.pending);
++            self.caught_up = false; // Khatt: the final pass follows at once
+             self.frame(&rest);
+         }
+         self.finished = true;
+@@ -362,7 +372,7 @@ impl<'m> Session<'m> {
+         let t0 = self.now();
+         // the search on this thread: other threads sleep through its small steps (fewer cycles, a few ms later);
+         // in low_cpu mode, mid-sentence live refreshes use greedy (beam 1), while sentence-end / finish use opt.beam
+-        let beam = if self.opt.low_cpu && !final_pass { 1 } else { self.opt.beam };
++        let beam = if !final_pass { 1 } else { self.opt.beam }; // Khatt: greedy live refreshes, was only in low_cpu mode
+         let tk = self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref());
+         let secs = match (t0, self.now()) {
+             (Some(a), Some(b)) => b - a,
+@@ -375,7 +385,7 @@ impl<'m> Session<'m> {
+                 self.stoks.clear();
+             }
+         }
+-        let mult = if self.skip_stream { 1.5 } else if self.opt.low_cpu { 3.0 } else { 2.0 };
++        let mult = if self.skip_stream { 1.5 } else if self.opt.low_cpu { 3.0 } else { 0.5 }; // Khatt: 0.5, was 2.0
+         self.gap = mult * secs * SR as f64;
+         // output frames are 40 ms = one input frame: back to the original timeline
+         let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
+@@ -458,7 +468,7 @@ impl<'m> Session<'m> {
+             return;
+         }
+         // no dot: when the re-decoded audio passes CAP, cut at the longest pause between words
+-        if self.dec_len > CAP && ws.len() > 1 {
++        if self.dec_len > LIVE_CAP && ws.len() > 1 {
+             if let Some(j) = longest_pause(ws) {
+                 let cut = at(j);
+                 self.freeze(j + 1, cut, CTX);
+@@ -611,6 +621,7 @@ impl<'m> Session<'m> {
+         // not on the first moments of a sound: the model guesses whole words from 40 ms of it
+         let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
+         if self.full_dirty
++            && self.caught_up
+             && !onset
+             && (self.pos - self.full_at) as f64 >= self.gap
+             && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh)

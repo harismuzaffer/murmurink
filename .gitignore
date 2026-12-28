@@ -1,0 +1,20 @@
+.claude/settings.local.json
+.venv/
+node_modules/
+__pycache__/
+models/
+data/
+
+# Downloads, recordings and other people's handwriting: large, and some may not be passed on
+testdata/*
+!testdata/*.md
+experiments/**
+!experiments/**/
+!experiments/**/*.py
+!experiments/**/*.md
+experiments/**/third_party/
+experiments/**/out/
+experiments/**/.venv/
+evaluation/**/readings/
+*.log
+tests/browser/screenshots/

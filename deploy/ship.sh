@@ -1,0 +1,11 @@
+#!/bin/sh
+# Upload Khatt to the server and restart it. Saved handwritings in the server's data folder are kept.
+set -eu
+SERVER=${1:-65.108.51.88}
+cd "$(dirname "$0")/.."
+ssh "$SERVER" 'mkdir -p khatt/data'
+# --relative keeps the folders; only what the app needs to run is sent, never local handwritings or test data.
+rsync -az --relative --delete --exclude __pycache__ --exclude source \
+    khatt web models/speech/tinyasr models/handwriting/htr-small pyproject.toml uv.lock "$SERVER:khatt/"
+rsync -az deploy/Dockerfile deploy/compose.yml deploy/murmurink.caddy "$SERVER:khatt/"
+ssh "$SERVER" 'cd khatt && docker compose up -d --build'

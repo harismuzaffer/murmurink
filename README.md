@@ -1,0 +1,73 @@
+# Khatt
+
+Speak Arabic and watch it being written, while you speak, in your own handwriting.
+Everything runs on your computer. Nothing is sent to the internet.
+
+## Start
+
+```
+cd /home/tux/code/me/khatt
+uv run python -m khatt
+```
+
+Open http://127.0.0.1:8765 in Firefox, allow the microphone, press **Start speaking**, and talk.
+Lighter words may still change. Press Ctrl+C in the terminal to stop Khatt.
+
+## Add your handwriting
+
+1. Click **Add my handwriting** and copy the passage by hand: dark pen, plain white paper, same line breaks.
+   Two written copies give a closer result than one.
+2. Photograph the page flat, in even light, filling the picture. JPG, PNG or WebP; iPhone HEIC is not supported.
+3. Upload the photo. Learning takes between half a minute and a minute, once.
+4. Check the preview, name it, save it, and choose it in the list.
+
+A page you wrote earlier also works, if you type exactly what it says.
+
+## Good to know
+
+- Your text stays in Firefox on this computer, unencrypted, until you press **Clear**.
+- Handwritings and their photos are stored in `data/handwritings/`. **Manage** renames or deletes them.
+- Click a word after stopping to correct it.
+- Speak close to the microphone in a quiet room: other voices nearby can add false words.
+- Standard Arabic works best. Dialects are clearly weaker.
+
+## Set up on a new computer
+
+Needs Linux, [uv](https://docs.astral.sh/uv/), git and Rust's `cargo`. Internet is needed for this step only.
+
+```
+uv sync
+uv run python -m khatt.speech.setup
+uv run python -m khatt.handwriting.download
+```
+
+This was only run on the computer Khatt was built on. A fresh install is not tested.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| Khatt says the speech model is missing | Run the setup commands above |
+| The page cannot reach Khatt | Check that it is still running in the terminal, then reload; your text is kept |
+| The page's writing does not match its text | Type the text exactly as written, in the same order, and check that the photo is sharp |
+| Text appears late | Close heavy programs; speech needs about 2 of 16 processor threads |
+
+## Before giving Khatt to anyone else
+
+- TinyASR, the speech engine, is GPL-3.0: you must offer the app's source under the same licence.
+- The handwriting reader model states no licence. Get permission or replace it first.
+
+## For developers
+
+| Folder or file | What it holds |
+|---|---|
+| `khatt/speech/` | Live recognition |
+| `khatt/handwriting/` | Learning a hand and drawing words |
+| `khatt/server/`, `web/` | Local server and page |
+| `tests/` | Tests: `uv run pytest --ignore tests/browser` |
+| `evaluation/`, `testdata/` | Final exams and their data. Some of it is non-commercial: do not ship it |
+| `experiments/` | Research code; the app does not use it |
+| `docs/ARCHITECTURE.md` | How the parts connect |
+| `docs/BOARD.md` | Tickets, decisions and what is left |
+| `docs/DEPENDENCIES.md` | Every dependency, its reason and licence |
+| `docs/TESTING.md` | Test data and pass limits |

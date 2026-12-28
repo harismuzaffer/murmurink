@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Khatt</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1 data-t="title">Khatt</h1>
+    <button id="language" class="quiet" data-t="otherLanguage"></button>
+  </header>
+
+  <main id="sheet">
+    <div id="writing" dir="rtl" lang="ar" role="region" data-t-label="writing"></div>
+    <p id="hint" data-t="hint"></p>
+  </main>
+
+  <footer>
+    <div id="status">
+      <p id="message" role="status"></p>
+      <button id="undo" class="quiet" data-t="undo" hidden></button>
+    </div>
+
+    <button id="speak" autofocus>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="microphone">
+          <rect x="9" y="3" width="6" height="11" rx="3"/>
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/>
+        </g>
+        <rect class="square" x="6.5" y="6.5" width="11" height="11" rx="1.5"/>
+      </svg>
+      <span id="speak-label"></span>
+    </button>
+
+    <div class="tools" id="style-tools">
+      <select id="handwriting" data-t-label="handwriting"></select>
+      <button id="add" data-t="addHandwriting"></button>
+      <button id="manage" class="quiet" data-t="manage" hidden></button>
+    </div>
+
+    <div class="tools" id="page-tools">
+      <button id="copy" data-t="copy"></button>
+      <button id="save-picture" data-t="savePicture"></button>
+      <button id="clear" class="quiet" data-t="clear"></button>
+    </div>
+  </footer>
+
+  <dialog id="add-dialog" aria-labelledby="add-title">
+    <div class="dialog-head">
+      <h2 id="add-title" data-t="addTitle"></h2>
+      <button class="quiet close" data-t="close"></button>
+    </div>
+    <p class="problem" role="alert"></p>
+
+    <form id="pages-step" novalidate>
+      <h3 data-t="writeStep"></h3>
+      <p data-t="writeHelp"></p>
+      <div id="passage" dir="rtl" lang="ar" role="group" data-t-label="suggestedText"></div>
+      <p data-t="ownHelp"></p>
+      <h3 data-t="photoStep"></h3>
+      <p data-t="photoHelp"></p>
+      <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="unseen">
+      <label for="photos" class="button" data-t="choosePhotos"></label>
+      <ol id="pages"></ol>
+      <div class="actions"><button class="primary" id="learn" data-t="learn"></button></div>
+    </form>
+
+    <div id="learning-step" hidden>
+      <p id="learning-message" role="status"></p>
+      <progress max="1" value="0" aria-labelledby="learning-message"></progress>
+      <div class="actions"><button type="button" id="cancel-learning" data-t="cancel"></button></div>
+    </div>
+
+    <form id="preview-step" novalidate hidden>
+      <h3 data-t="previewTitle"></h3>
+      <div id="sample" class="ink-sample" dir="rtl" lang="ar"></div>
+      <label for="new-name" data-t="nameLabel"></label>
+      <input id="new-name" maxlength="40" autocomplete="off" dir="auto">
+      <div class="actions">
+        <button class="primary" data-t="save"></button>
+        <button type="button" id="other-photos" class="quiet" data-t="tryAgain"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="manage-dialog" aria-labelledby="manage-title">
+    <div class="dialog-head">
+      <h2 id="manage-title" data-t="manageTitle"></h2>
+      <button class="quiet close" data-t="close"></button>
+    </div>
+    <p class="problem" role="alert"></p>
+    <ul id="saved"></ul>
+  </dialog>
+</body>
+</html>

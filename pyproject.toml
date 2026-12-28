@@ -1,0 +1,44 @@
+[project]
+name = "khatt"
+version = "0.1.0"
+description = "Speak Arabic and see it written live in your own handwriting. Runs only on this computer."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp>=3.11",
+    "numpy>=2.0",
+    "opencv-python-headless>=5.0",
+    "pillow>=11.0",
+    "safetensors>=0.5",
+    "torch>=2.6",
+    "uharfbuzz>=0.45",
+]
+
+[dependency-groups]
+dev = [
+    "playwright>=1.50",
+    "pytest>=8",
+    "pytest-aiohttp>=1.1",
+]
+
+# The app runs from this folder, so there is nothing to build or install.
+[tool.uv]
+package = false
+
+# The normal torch package brings several GB of CUDA libraries that this app never uses.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "environment: extra environment variables for the server of a browser test",
+    "real_parts: browser test with the real speech engine and handwriting instead of the stand-ins",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

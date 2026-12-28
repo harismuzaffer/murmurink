@@ -1,0 +1,250 @@
+"""Routes, and the check that every request comes from this app's own page."""
+import logging
+from pathlib import Path
+
+from aiohttp import WSCloseCode, web
+from yarl import URL
+
+from khatt.handwriting import HandwritingMethod
+from khatt.server.dictation import Dictation
+from khatt.server.handwritings import Handwritings
+from khatt.server.inker import Inker
+from khatt.server.learning import Learning
+from khatt.server.problems import Problem
+from khatt.server.uploads import read_form
+from khatt.speech import SpeechEngine
+
+log = logging.getLogger(__name__)
+
+WEB = Path(__file__).resolve().parents[2] / "web"
+MAX_WORDS = 200  # in one drawing request; the page splits longer texts
+MAX_AUDIO_MESSAGE = 64 * 1024
+LOCAL_NAMES = {"127.0.0.1", "localhost"}
+HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; "
+                               "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+
+ENGINE = web.AppKey("engine", SpeechEngine)
+HANDWRITINGS = web.AppKey("handwritings", Handwritings)
+INKER = web.AppKey("inker", Inker)
+LEARNING = web.AppKey("learning", Learning)
+DICTATIONS = web.AppKey("dictations", set)
+SITE = web.AppKey("site", str)  # public name behind an HTTPS proxy, or empty
+
+routes = web.RouteTableDef()
+
+
+def create_app(engine: SpeechEngine, method: HandwritingMethod, data: Path, site: str = "") -> web.Application:
+    """Build the app around a speech engine, a handwriting method and a data folder.
+
+    `site` is the one public name to answer to, when an HTTPS proxy on this machine passes requests on.
+    """
+    app = web.Application(middlewares=[guard, explain_problems])
+    app[ENGINE] = engine
+    app[HANDWRITINGS] = Handwritings(data, method)
+    app[INKER] = Inker(app[HANDWRITINGS])
+    app[LEARNING] = Learning(method, app[HANDWRITINGS], app[INKER])
+    app[DICTATIONS] = set()
+    app[SITE] = site
+    app.add_routes(routes)
+    app.router.add_static("/static", WEB)
+    app.on_response_prepare.append(add_headers)
+    app.on_shutdown.append(close_dictations)
+    app.on_cleanup.append(clean_up)
+    return app
+
+
+async def add_headers(request: web.Request, response: web.StreamResponse) -> None:
+    """Security headers, and no stale page after an update."""
+    response.headers.update(HEADERS)
+    response.headers.setdefault("Cache-Control", "no-cache")
+
+
+async def close_dictations(app: web.Application) -> None:
+    """Let the server stop while somebody is dictating."""
+    for dictation in set(app[DICTATIONS]):
+        await dictation.socket.close(code=WSCloseCode.GOING_AWAY)
+
+
+async def clean_up(app: web.Application) -> None:
+    app[LEARNING].discard()
+    app[INKER].close()
+
+
+def is_listening(app: web.Application) -> bool:
+    """Whether somebody is dictating. One that only waits for late ink does not count."""
+    return any(not dictation.final_sent for dictation in app[DICTATIONS])
+
+
+def is_local(request: web.Request) -> bool:
+    """Whether the request is addressed to this app and was made by its own page.
+
+    Checking Host stops a website that points its own name at 127.0.0.1. Checking Origin stops a
+    website that calls this app directly. Browsers send Origin with every WebSocket and every
+    request that changes something, so there it must be present.
+    """
+    host = request.headers.get("Host", "")
+    if host and host == request.app[SITE]:
+        page_origin = f"https://{host}"
+    else:
+        try:
+            if URL(f"http://{host}").host not in LOCAL_NAMES:
+                return False
+        except ValueError:
+            return False
+        page_origin = f"http://{host}"
+    origin = request.headers.get("Origin")
+    if origin is None:
+        opens_socket = request.headers.get("Upgrade", "").lower() == "websocket"
+        return request.method in ("GET", "HEAD") and not opens_socket
+    return origin == page_origin
+
+
+@web.middleware
+async def guard(request: web.Request, handler):
+    """Refuse requests from other websites and other names."""
+    if not is_local(request):
+        log.warning("Refused a request with Host %r and Origin %r",
+                    request.headers.get("Host"), request.headers.get("Origin"))
+        return web.json_response(Problem("not_local").as_dict(), status=403)
+    return await handler(request)
+
+
+@web.middleware
+async def explain_problems(request: web.Request, handler):
+    """Turn problems into JSON that the page can show."""
+    try:
+        return await handler(request)
+    except Problem as problem:
+        return web.json_response(problem.as_dict(), status=problem.status)
+
+
+async def read_json(request: web.Request) -> dict:
+    """The request's JSON object."""
+    try:
+        content = await request.json()
+    except ValueError as error:
+        raise Problem("bad_request") from error
+    if not isinstance(content, dict):
+        raise Problem("bad_request")
+    return content
+
+
+@routes.get("/")
+async def page(request):
+    return web.FileResponse(WEB / "index.html")
+
+
+@routes.get("/ws/dictate")
+async def dictate(request):
+    socket = web.WebSocketResponse(max_msg_size=MAX_AUDIO_MESSAGE)
+    await socket.prepare(request)
+    if is_listening(request.app):
+        # Two recordings at once would make both too slow on this processor.
+        return await refuse(socket, "busy")
+    if request.app[LEARNING].is_running:
+        return await refuse(socket, "learning_now")
+    dictation = Dictation(socket, request.app[ENGINE], request.app[INKER])
+    request.app[DICTATIONS].add(dictation)
+    try:
+        await dictation.run()
+    finally:
+        request.app[DICTATIONS].discard(dictation)
+        await socket.close()
+    return socket
+
+
+async def refuse(socket: web.WebSocketResponse, code: str) -> web.WebSocketResponse:
+    """Say why a dictation cannot start."""
+    await socket.send_json(Problem(code).as_dict())
+    await socket.close()
+    return socket
+
+
+@routes.get("/api/handwritings")
+async def list_handwritings(request):
+    return web.json_response(request.app[HANDWRITINGS].all())
+
+
+@routes.patch("/api/handwritings/{id}")
+async def rename_handwriting(request):
+    name = (await read_json(request)).get("name")
+    return web.json_response(request.app[HANDWRITINGS].rename(request.match_info["id"], name))
+
+
+@routes.delete("/api/handwritings/{id}")
+async def delete_handwriting(request):
+    request.app[HANDWRITINGS].delete(request.match_info["id"])
+    request.app[INKER].forget(request.match_info["id"])
+    return web.Response(status=204)
+
+
+@routes.post("/api/handwritings/{id}/words")
+async def draw_words(request):
+    """Ink for a list of {"text", "seed"}. A word that cannot be drawn gives null."""
+    words = (await read_json(request)).get("words")
+    if not isinstance(words, list) or len(words) > MAX_WORDS or not all(map(is_word, words)):
+        raise Problem("bad_request")
+    inks = []
+    await request.app[INKER].open(request.match_info["id"])  # an empty list only gets it ready
+    for word in words:
+        try:
+            inks.append(await request.app[INKER].reference(request.match_info["id"], word["text"], word["seed"]))
+        except Problem as problem:
+            if problem.code != "bad_word":
+                raise
+            inks.append(None)
+        except Exception:
+            log.exception("Drawing a word failed")  # the other words must still get their ink
+            inks.append(None)
+    return web.json_response(inks)
+
+
+def is_word(word) -> bool:
+    """Whether this is {"text": str, "seed": small whole number}."""
+    return (isinstance(word, dict) and isinstance(word.get("text"), str)
+            and type(word.get("seed")) is int and 0 <= word["seed"] < 1000)
+
+
+@routes.get("/api/handwritings/{id}/ink.png")
+async def ink_picture(request):
+    seed = request.query.get("seed", "")
+    if not (seed.isascii() and seed.isdigit() and len(seed) <= 3):
+        raise Problem("bad_request")
+    ink = await request.app[INKER].draw(request.match_info["id"], request.query.get("word", ""), int(seed))
+    # The same word and seed always give the same ink, and ids are never used twice.
+    headers = {"Cache-Control": "private, max-age=31536000, immutable"}
+    return web.Response(body=ink.png, content_type="image/png", headers=headers)
+
+
+@routes.post("/api/learn")
+async def learn(request):
+    if is_listening(request.app):
+        raise Problem("listening_now", 409)
+    files, texts = await read_form(request)
+    if is_listening(request.app):  # started during the upload
+        raise Problem("listening_now", 409)
+    return web.json_response(request.app[LEARNING].start(files, texts).as_dict(), status=202)
+
+
+@routes.get("/api/learn/{id}")
+async def learning_progress(request):
+    return web.json_response(request.app[LEARNING].find(request.match_info["id"]).as_dict())
+
+
+@routes.delete("/api/learn/{id}")
+async def discard_learning(request):
+    learning = request.app[LEARNING]
+    learning.find(request.match_info["id"])
+    learning.discard()
+    return web.Response(status=204)
+
+
+@routes.post("/api/learn/{id}/save")
+async def save_learned(request):
+    name = (await read_json(request)).get("name")
+    return web.json_response(await request.app[LEARNING].save(request.match_info["id"], name), status=201)

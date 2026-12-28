@@ -1,0 +1,64 @@
+"""Start Khatt: `uv run python -m khatt`, then open the address it prints."""
+import argparse
+import errno
+import logging
+import socket
+import sys
+from pathlib import Path
+
+from aiohttp import web
+
+from khatt import parts
+from khatt.handwriting import HandwritingMethod
+from khatt.server.app import create_app
+from khatt.speech import SpeechEngine
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+def main() -> None:
+    """Load the speech engine and serve the page."""
+    options = read_options()
+    check_port(options.port)  # before the speech model, which takes seconds to load
+    try:
+        engine = parts.SpeechEngine()
+    except parts.SpeechError as error:
+        sys.exit(f"Khatt could not start. {error}")
+    serve(engine, parts.handwriting, options)
+
+
+def read_options() -> argparse.Namespace:
+    """The command line."""
+    parser = argparse.ArgumentParser(prog="khatt", description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--data", type=Path, default=PROJECT / "data", help="folder for saved handwritings")
+    parser.add_argument("--site", default="", help="public name, when an HTTPS proxy on this machine passes requests on")
+    return parser.parse_args()
+
+
+def check_port(port: int) -> None:
+    """Stop with a clear message if the port is taken, most likely by Khatt itself."""
+    with socket.socket() as trial:
+        trial.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as the server does
+        try:
+            trial.bind(("127.0.0.1", port))
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            sys.exit(f"Port {port} is in use. Khatt may be running already: open http://127.0.0.1:{port}, "
+                     "or start it with another --port.")
+
+
+def serve(engine: SpeechEngine, method: HandwritingMethod, options: argparse.Namespace) -> None:
+    """Serve the page, on this computer only, until the program is stopped."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # One log line per ink picture would drown everything else.
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    app = create_app(engine, method, options.data, options.site)
+    # shutdown_timeout: do not wait a minute for a browser tab that keeps its connection open.
+    web.run_app(app, host="127.0.0.1", port=options.port, shutdown_timeout=2,
+                print=lambda _: print(f"Khatt is running. Open http://127.0.0.1:{options.port}", flush=True))
+
+
+if __name__ == "__main__":
+    main()

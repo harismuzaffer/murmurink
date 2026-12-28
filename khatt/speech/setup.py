@@ -1,0 +1,133 @@
+"""Fetch and build the speech recogniser: `uv run python -m khatt.speech.setup`.
+
+Needs git, cargo and a network connection, once. The app itself never uses the network.
+Everything is pinned: the TinyASR commit, and a SHA-256 for each model file.
+"""
+import gzip
+import hashlib
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPOSITORY = "https://github.com/dkaraush/tinyasr"
+COMMIT = "39021c5372df3d311c9968583c60331e03ab097b"
+PATCH = Path(__file__).with_name("tinyasr.patch")
+FOLDER = Path(__file__).resolve().parents[2] / "models" / "speech" / "tinyasr"
+LIBRARY = "libtinyasr.so"
+
+# The repository holds 38 language packs (over 1 GB); only these paths are downloaded.
+SOURCES = ["Cargo.toml", "LICENSE", "README.md", "include", "src"]
+# Unpacked name: (path in the repository, SHA-256 of the unpacked file)
+MODELS = {
+    "ar.tzf": ("models/ar.tzf.gz", "9d7104277ee5cb5e6e2b66ad135ea1eea841ea43b1eb4108227e1ad47bcfaf41"),
+    "silero_vad.onnx": ("models/silero_vad.onnx.gz",
+                        "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
+}
+
+
+class SetupError(Exception):
+    """The recogniser could not be installed; the message says why."""
+
+
+def run(*command: str, folder: Path) -> str:
+    """Run a command and return its output, or stop with its error text."""
+    result = subprocess.run(command, cwd=folder, capture_output=True, text=True)
+    if result.returncode:
+        raise SetupError(f"`{' '.join(command[:3])}` failed:\n{result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def sha256(path: Path) -> str:
+    """Hash a file."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def download(source: Path) -> None:
+    """Fetch the pinned commit. Git checks every file against the commit id."""
+    source.mkdir()
+    run("git", "init", "--quiet", folder=source)
+    run("git", "remote", "add", "origin", REPOSITORY, folder=source)
+    run("git", "fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", COMMIT, folder=source)
+    packs = [path for path, _ in MODELS.values()]
+    run("git", "checkout", "--quiet", COMMIT, "--", *SOURCES, *packs, folder=source)
+
+
+def unpack_models(source: Path, target: Path) -> None:
+    """Unpack the Arabic pack and the voice detector, and check them."""
+    for name, (packed, expected) in MODELS.items():
+        fresh = target / f"{name}.new"  # a running app may have the old file open
+        with gzip.open(source / packed) as compressed, open(fresh, "wb") as output:
+            shutil.copyfileobj(compressed, output)
+        if sha256(fresh) != expected:
+            fresh.unlink()
+            raise SetupError(f"{name} is not the file this version of Khatt was tested with")
+        fresh.replace(target / name)
+
+
+def build(source: Path, target: Path) -> None:
+    """Apply our timing changes and compile the library. TinyASR has no other dependencies."""
+    run("git", "apply", str(PATCH), folder=source)
+    run("cargo", "rustc", "--release", "--offline", "--features", "c-api", "--crate-type", "cdylib", folder=source)
+    # Replace, not overwrite: writing into a library that a running app has open would crash it.
+    fresh = target / f"{LIBRARY}.new"
+    shutil.copy(source / "target" / "release" / LIBRARY, fresh)
+    fresh.replace(target / LIBRARY)
+
+
+def keep_source(source: Path, target: Path) -> None:
+    """Keep the changed source beside the library: the GPL asks for it if the app is passed on."""
+    kept = target / "source"
+    if kept.exists():
+        shutil.rmtree(kept)
+    kept.mkdir()
+    for name in SOURCES:
+        copy = shutil.copytree if (source / name).is_dir() else shutil.copy
+        copy(source / name, kept / name)
+
+
+def installed(folder: Path = FOLDER) -> bool:
+    """Whether a complete, current installation is in place."""
+    stamp = folder / "version.txt"
+    return stamp.exists() and stamp.read_text() == version() and all(
+        (folder / name).exists() for name in [LIBRARY, *MODELS])
+
+
+def version() -> str:
+    """Changes whenever the pinned commit or our patch does."""
+    return f"{COMMIT} {sha256(PATCH)}\n"
+
+
+def install(folder: Path = FOLDER) -> None:
+    """Download, check, build and put everything in `folder`."""
+    for tool in ("git", "cargo"):
+        if not shutil.which(tool):
+            raise SetupError(f"`{tool}` is needed to install the speech recogniser")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "version.txt").unlink(missing_ok=True)  # a half-finished installation must not look complete
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        source = Path(temporary) / "tinyasr"
+        print("Downloading TinyASR and its Arabic pack (about 35 MB)...", flush=True)
+        download(source)
+        unpack_models(source, folder)
+        print("Building (about a minute)...", flush=True)
+        build(source, folder)
+        keep_source(source, folder)
+    (folder / "version.txt").write_text(version())
+
+
+def main() -> None:
+    """Install unless it is already done."""
+    if installed():
+        print(f"The speech recogniser is already installed in {FOLDER}")
+        return
+    try:
+        install()
+    except SetupError as error:
+        sys.exit(f"Setup failed. {error}")
+    print(f"Done. Installed in {FOLDER}")
+
+
+if __name__ == "__main__":
+    main()
