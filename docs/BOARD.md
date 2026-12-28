@@ -96,3 +96,12 @@ Not tested by anyone: real microphone, real phone photo, the suggested passage c
 - A page no longer needs its text: Khatt reads the photo itself (`read_layout` in `khatt/handwriting/learning.py`). Exams not repeated since.
 - Live at murmurink.xyz through `deploy/`. Learning on that server ran out of memory: fixed with a small oneDNN cache and fewer threads.
 - Open: a real phone photo and microphone, likeness limit, reader model without a licence.
+- 28 Dec, in parallel: **H1** ruled notebook pages with vowel marks, and memory on large photos (handwriting agent, `khatt/handwriting/`);
+  **A1** add pages to a saved handwriting (app agent, `khatt/server/`, `web/`). The orchestrator tests both together, commits and deploys.
+- **A2** (app agent, after A1): wider page; "Page" menu with writing size, line spacing, paper, background, ink colour.
+- The user asked: when H1, A1 and A2 are done and tested, commit, push to GitHub and deploy with `deploy/ship.sh` without asking again.
+- **A1 done** (app agent: 139 server and 46 browser tests; real parts with the old handwriting code). Not yet repeated by the orchestrator. A2 in progress.
+- H1 also gets: stray mark after و; more pages must not make a word worse.
+- 28 Dec, 11:30. **H1, A1, A2 done and live.** Orchestrator's run on the combined code: 139 server, 110 handwriting, 27 speech tests, and the
+  real upload flow in Firefox pass. Five 12-megapixel pages peak at 1.34 GB, so 8 such pages may still be too much for the server (1.8 GB).
+  Left: short pieces of printed lines on some letters; likeness on unruled pages slightly worse (0.154 to 0.162).

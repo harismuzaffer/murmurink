@@ -77,9 +77,9 @@ function correctionInput(word) {
   return input;
 }
 
-// Sizes the picture relative to the line spacing, with its baseline on the line's baseline.
+// Sizes the picture relative to the writing size, with its baseline on the line's baseline.
 function place(picture, ink) {
-  const size = (pixels) => `calc(var(--pitch) * ${pixels / ink.line_height})`;
+  const size = (pixels) => `calc(var(--size) * ${pixels / ink.line_height})`;
   picture.style.width = size(ink.width);
   picture.style.height = size(ink.height);
   picture.style.marginTop = size(-ink.baseline);
@@ -324,32 +324,54 @@ export class Paper {
 
   // The ruled lines are a background; move them so that the words stand on them.
   alignRules() {
-    this.writing.style.setProperty("--first-baseline", `${this.firstBaseline()}px`);
+    this.sheet.style.setProperty("--first-baseline", `${this.firstBaseline()}px`);
   }
 
   // --- Picture of the page
 
+  // The same page as on the screen, down to the last line of writing.
   async toPicture() {
     const area = this.writing.getBoundingClientRect();
     const last = this.words.at(-1).element.getBoundingClientRect();
     const height = last.bottom - area.top + this.pitch() / 2;
     const scale = Math.min(SAVE_SCALE, MAX_CANVAS_HEIGHT / height);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(area.width * scale);
-    canvas.height = Math.ceil(height * scale);
-    const pen = canvas.getContext("2d");
-    pen.scale(scale, scale);
-    pen.fillStyle = "white";
-    pen.fillRect(0, 0, area.width, height);
+    const page = layer(area.width, height, scale);
     const style = getComputedStyle(this.writing);
+    this.drawPaper(page, style, area.width, height);
+    page.drawImage(this.drawWords(style, area, height, scale), 0, 0, area.width, height);
+    const { canvas } = page;
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("The browser could not make the picture");
+    return blob;
+  }
+
+  drawPaper(pen, style, width, height) {
+    const value = (name) => style.getPropertyValue(name).trim();
+    pen.fillStyle = value("--page");
+    pen.fillRect(0, 0, width, height);
+    if (this.sheet.dataset.paper !== "lined") return;
+    pen.fillStyle = value("--rule");
+    for (let y = this.firstBaseline() + 1; y < height; y += this.pitch()) pen.fillRect(0, y, width, 1);
+    for (let y = this.firstBaseline() + 1 - this.pitch(); y > 0; y -= this.pitch()) pen.fillRect(0, y, width, 1);
+    pen.fillStyle = value("--margin-line");
+    pen.fillRect(width - parseFloat(value("--margin-at")) - 1, 0, 1, height);
+  }
+
+  // All words on a transparent layer, so that they can be given one colour together.
+  drawWords(style, area, height, scale) {
+    const pen = layer(area.width, height, scale);
     pen.font = `${style.fontSize} ${style.fontFamily}`;
     pen.fillStyle = style.color;
     pen.direction = "rtl";
     pen.textAlign = "right";
     for (const word of this.words) this.drawOn(pen, word, area);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("The browser could not make the picture");
-    return blob;
+    const colour = style.getPropertyValue("--one-ink").trim();
+    if (colour) {
+      pen.globalCompositeOperation = "source-in"; // only where there is ink
+      pen.fillStyle = colour;
+      pen.fillRect(0, 0, area.width, height);
+    }
+    return pen.canvas;
   }
 
   drawOn(pen, word, area) {
@@ -367,6 +389,16 @@ export class Paper {
   firstLineTop() {
     return this.words[0].element.getBoundingClientRect().top - this.writing.getBoundingClientRect().top;
   }
+}
+
+// An empty canvas to draw on in page pixels.
+function layer(width, height, scale) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
+  const pen = canvas.getContext("2d");
+  pen.scale(scale, scale);
+  return pen;
 }
 
 // A few words in ink, for the preview of a new handwriting.

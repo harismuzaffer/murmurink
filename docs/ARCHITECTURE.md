@@ -41,3 +41,22 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - `settled_from` is the first word that differs from the last message.
 - `Session` has no close: native memory must be freed when the object is deleted. Calls may come from different threads.
 - Settled words are never corrected, not even by `finish()`. After `final: true`, only late ink may follow.
+
+## Adding pages to a saved handwriting
+- `POST /api/handwritings/<id>/pages` takes the same form as `/api/learn` and starts a normal learning job, from the saved pages
+  first and then the new ones. `POST /api/learn/<job>/replace` puts the result in place; `DELETE /api/learn/<job>` keeps the old
+  version. Until `replace` nothing on the disk changes, and the preview is drawn under the job's id.
+- Page numbers in problems count the saved pages first. `saved: true` marks a problem with one of those.
+- `replace` writes the whole new version to `.<id>`, flushes it, and renames it to `.<id>.new`. Then the old folder is renamed to
+  `.<id>`, the new one to `<id>`, and the old one is removed. The next start finishes a replacement that a crash interrupted, so
+  there is always one complete version. `meta.json` is read again just before, so a rename in another tab is kept.
+- Each replacement gives the handwriting a new `revision` (in `meta.json`), which is part of every ink address. Browsers may
+  therefore keep ink for good. An address with an old revision answers 404.
+- A handwriting without its `page_N.png` files is refused (`photos_missing`): learning from the new pages alone would lose the rest.
+
+## The look of the page
+- `web/look.js` holds the choices of the "Page" menu, keeps them in `localStorage` (`khatt-page`) and writes them as data attributes
+  on `#sheet`. `style.css` turns them into sizes and colours: `--size` is the writing, `--pitch` the distance between two lines.
+- Ink pictures come from the server as they were written. A colour is an SVG filter over the picture (`index.html`), so no picture
+  is drawn or loaded again. A dark background always uses light ink.
+- `paper.toPicture()` reads the same CSS values. The colours of the filters are the same as `--one-ink`: change both together.

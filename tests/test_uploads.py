@@ -279,9 +279,9 @@ async def test_dictation_started_during_the_upload_wins(client, monkeypatch):
     read_form = uploads.read_form
     sockets = []
 
-    async def slow_upload(request):
+    async def slow_upload(*given):
         sockets.append(await client.ws_connect("/ws/dictate"))
-        return await read_form(request)
+        return await read_form(*given)
 
     monkeypatch.setattr(app, "read_form", slow_upload)
     response = await client.post("/api/learn", data=form(picture()))

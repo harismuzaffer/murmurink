@@ -27,6 +27,10 @@ what the page says. No written page yet? The same window has a text to copy that
 
 - Your text stays in Firefox on this computer, unencrypted, until you press **Clear**.
 - Handwritings and their photos are stored in `data/handwritings/`. **Manage** renames or deletes them.
+- **Page** at the top changes the writing size, line spacing, paper, background and ink colour. The browser remembers it, and
+  **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
+- To make a handwriting better, open **Manage** and press **Add pages**. Khatt learns again from the saved and the new
+  photos together (8 pages at most) and shows both versions. The old one stays until you press **Use the new version**.
 - Click a word after stopping to correct it.
 - Speak close to the microphone in a quiet room: other voices nearby can add false words.
 - Standard Arabic works best. Dialects are clearly weaker.

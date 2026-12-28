@@ -3,10 +3,11 @@ import { api } from "./api.js";
 import { Dictation } from "./dictation.js";
 import { AddDialog, ManageDialog } from "./handwritings.js";
 import { KeptText } from "./kept-text.js";
+import { Look } from "./look.js";
 import { Paper } from "./paper.js";
 import { Problem } from "./problem.js";
 import { read, write } from "./storage.js";
-import { explain, switchLanguage, t, translatePage } from "./strings.js";
+import { explain, localNumber, switchLanguage, t, translatePage } from "./strings.js";
 
 const REMEMBER = "khatt-handwriting";
 const KEEP_EVERY = 500; // ms
@@ -28,8 +29,14 @@ const keptText = new KeptText();
 let keeping = null; // timer of the next save of the text
 
 const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onTextChanged });
-const addDialog = new AddDialog(useNew);
-const manageDialog = new ManageDialog({ getList: () => saved, onRenamed: showRenamed, onRemoved: dropRemoved });
+const look = new Look(find("sheet"), find("page-menu"), { onChange: showLook });
+const addDialog = new AddDialog({ onSaved: useNew, onImproved: showImproved });
+const manageDialog = new ManageDialog({
+  getList: refreshList,
+  onAddPages: (one) => addDialog.open(one),
+  onRenamed: showRenamed,
+  onRemoved: dropRemoved,
+});
 
 // --- Messages
 
@@ -80,13 +87,14 @@ function setState(next) {
 function showTools() {
   find("speak-label").textContent = t({ idle: "start", listening: "stop" }[state] ?? state);
   const idle = state === "idle";
-  for (const id of ["handwriting", "add", "manage"]) find(id).disabled = !idle;
+  for (const id of ["handwriting", "add", "manage", "page-settings"]) find(id).disabled = !idle;
   for (const id of ["copy", "save-picture", "clear"]) find(id).disabled = !idle || paper.isEmpty;
   find("manage").hidden = !saved.length;
   find("hint").hidden = !idle || !paper.isEmpty;
 }
 
 async function startSpeaking() {
+  find("page-menu").hidePopover(); // settled words must not move while somebody speaks
   setState("starting");
   say(null);
   await loaded; // the button may be pressed before the page knows the chosen handwriting
@@ -203,6 +211,24 @@ function showRenamed(handwriting) {
   showChoices();
 }
 
+function showImproved(handwriting) {
+  showRenamed(handwriting);
+  if (current === handwriting.id) paper.redraw(); // the new version has new ink addresses
+  say("improved", { name: handwriting.name, count: localNumber(handwriting.pages) });
+}
+
+// The saved handwritings as they are now: another tab may have changed them.
+async function refreshList() {
+  const before = saved.find((one) => one.id === current);
+  saved = await api.handwritings();
+  const after = saved.find((one) => one.id === current);
+  if (current && !after) choose(null);
+  else if (after?.revision !== before?.revision) paper.redraw();
+  showChoices();
+  showTools();
+  return saved;
+}
+
 function dropRemoved(handwriting) {
   saved = saved.filter((one) => one.id !== handwriting.id);
   if (current === handwriting.id) choose(null);
@@ -216,6 +242,11 @@ find("add").addEventListener("click", () => addDialog.open());
 find("manage").addEventListener("click", () => manageDialog.open());
 
 // --- The page as a whole
+
+function showLook(isStored) {
+  paper.alignRules();
+  if (!isStored) say("lookNotKept");
+}
 
 find("copy").addEventListener("click", async () => {
   try {
@@ -265,6 +296,7 @@ find("language").addEventListener("click", () => {
 
 function showLanguage() {
   translatePage();
+  look.translate();
   showChoices();
   showTools();
   showMessage();

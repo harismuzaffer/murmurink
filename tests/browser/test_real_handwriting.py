@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 
 from test_page import BASELINES, WATCH_SETTLED, shoot
 from test_real_speech import CLIPS, PLAY
-from written_pages import needs_written_pages, save_learned, upload, watch_progress, written_page
+from written_pages import learn_real_hand, needs_written_pages, save_learned, upload, watch_progress, written_page
 
 pytestmark = [pytest.mark.real_parts, needs_written_pages]
 
@@ -39,6 +39,28 @@ def test_dictate_in_a_learned_hand(page):
     page.set_viewport_size({"width": 375, "height": 720})
     page.wait_for_timeout(300)
     shoot(page, "hand_phone")
+
+
+def test_add_a_page_to_a_learned_hand(page, server):
+    """A second page by the same writer, read by Khatt itself, then the comparison and the new version."""
+    learn_real_hand(page)
+    [folder] = (server.data / "handwritings").iterdir()
+    first_page = (folder / "page_1.png").read_bytes()
+    page.get_by_role("button", name="Manage").click()
+    page.get_by_role("button", name="Add pages: Real hand").click()
+    began = time.monotonic()
+    upload(page, written_page("AHTD3A0315_Para1")[0])
+    watch_progress(page)
+    print(f"\nlearning from both pages took {time.monotonic() - began:.0f} s")
+    expect(page.locator("#old-sample .word img")).to_have_count(14)
+    page.wait_for_timeout(500)
+    shoot(page, "hand_compare")
+    page.get_by_role("button", name="Use the new version").click()
+    expect(page.locator("#message")).to_have_text("“Real hand” now uses 2 pages.")
+    assert (folder / "page_1.png").read_bytes() == first_page
+    page.reload()
+    page.get_by_role("button", name="Manage").click()
+    expect(page.locator("#saved")).to_contain_text("Pages: 2")
 
 
 def pictures_that_are_not_pages(folder):

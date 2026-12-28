@@ -10,6 +10,9 @@ MESSAGES = {
     "too_slow": "This computer could not keep up, so Khatt stopped listening. What you said until then is written. Close other programs before you go on.",
     "no_pages": "Choose at least one picture of your handwriting.",
     "too_many_pages": "That is too many pictures. Use at most 8 pages.",
+    "too_many_new": "At most {room} new pictures fit, because a handwriting holds 8 pages in all.",
+    "no_room": "This handwriting already has 8 pages, which is the most it can hold.",
+    "photos_missing": "The photos of this handwriting are not stored here, so pages cannot be added to it. Add it again as a new handwriting, with all its photos.",
     "text_too_long": "The text for this page is too long. One page holds at most 5,000 characters.",
     "no_arabic": "The text for this page has no Arabic letters.",
     "file_too_big": "This picture is larger than 25 MB. Use a smaller one.",
@@ -22,7 +25,7 @@ MESSAGES = {
     "not_handwriting": "This picture does not look like a handwritten page.",
     "text_mismatch": "The writing on this page does not match its text. Check that the text is complete and in the same order.",
     "unreadable_page": "Khatt could not read this page. Use a sharp, well-lit photo of a page in Arabic, or type what it says.",
-    "listening_now": "Khatt is listening in another tab. Stop it there first, then learn the handwriting.",
+    "listening_now": "Khatt is listening in another tab. Stop it there first, then try again.",
     "reader_missing": "The handwriting reader is not installed. Run once: uv run python -m khatt.handwriting.download",
     "learning_failed": "Khatt could not learn from these pages. Try a sharper, well-lit photo.",
     "learning_stopped": "Learning was stopped because the page did not answer. Try again.",
@@ -36,17 +39,21 @@ MESSAGES = {
 
 
 class Problem(Exception):
-    """Something went wrong that the user should be told about."""
+    """Something went wrong that the user should be told about.
 
-    def __init__(self, code: str, status: int = 400, page: int | None = None):
-        super().__init__(MESSAGES[code])
+    `details` are sent along for the page's own wording, and fill the gaps in the message.
+    """
+
+    def __init__(self, code: str, status: int = 400, page: int | None = None, **details):
+        super().__init__(MESSAGES[code].format(**details))
         self.code = code
         self.status = status
-        self.page = page  # which uploaded page, counted from 1
+        self.page = page  # counted from 1; the saved pages of a handwriting come before the new ones
+        self.details = details
 
     def as_dict(self) -> dict:
         """The JSON form sent to the page."""
-        body = {"type": "error", "code": self.code, "message": MESSAGES[self.code]}
+        body = {"type": "error", "code": self.code, "message": str(self)} | self.details
         if self.page is not None:
             body["page"] = self.page
         return body

@@ -10,7 +10,6 @@
   --ink-soft: #51607f;
   --edge: #bcc7d6;
   --red: #b3261e;
-  --pitch: 72px; /* distance between two lines of writing */
   font-family: "Noto Sans", "Noto Sans Arabic", system-ui, sans-serif;
   color: var(--ink);
   background: var(--desk);
@@ -21,9 +20,9 @@
 
 body {
   margin: 0 auto;
-  max-width: 1100px;
+  width: min(94vw, 1800px);
   height: 100dvh;
-  padding: 0 20px 16px;
+  padding: 0 0 24px;
   display: flex;
   flex-direction: column;
 }
@@ -57,29 +56,66 @@ button:hover, .button:hover { border-color: var(--ink); }
 
 /* The sheet */
 
+/* What the "Page" menu changes; look.js sets the data attributes. */
+#sheet {
+  --medium: 72px;
+  --size: var(--medium); /* of the writing: a line's height in the writer's own page */
+  --spacing: 1;
+  --pitch: round(var(--size) * var(--spacing), 1px); /* distance between two lines of writing */
+  --first-baseline: 60px; /* paper.js measures it */
+  --margin-at: 62px;
+  --page: var(--paper);
+  --page-ink: var(--ink);
+  --page-soft: var(--ink-soft);
+  --page-hover: #edf2fa;
+  --one-ink: ; /* a colour for all ink, or nothing to leave it as it was written */
+}
+#sheet[data-size="small"] { --size: round(var(--medium) * 0.78, 1px); }
+#sheet[data-size="large"] { --size: round(var(--medium) * 1.28, 1px); }
+#sheet[data-spacing="tight"] { --spacing: 0.82; }
+#sheet[data-spacing="wide"] { --spacing: 1.3; }
+#sheet[data-background="cream"] { --page: #fbf6e9; --rule: #e6dcc3; --page-hover: #f3ead2; }
+#sheet[data-background="grey"] { --page: #f3f3f3; --rule: #d9dbde; --page-hover: #e6e8eb; }
+#sheet[data-background="dark"] {
+  --page: #222a3a;
+  --rule: #39445a;
+  --margin-line: #7d4b52;
+  --page-soft: #a9b4c9;
+  --page-hover: #303b50;
+}
+#sheet[data-ink="blue"] { --one-ink: #1f43a8; --ink-filter: url("#ink-blue"); }
+#sheet[data-ink="black"] { --one-ink: #1a1a1a; --ink-filter: url("#ink-black"); }
+/* Dark ink could not be read on a dark page, so there every ink is a light one. */
+#sheet[data-background="dark"] { --one-ink: #eceff5; --ink-filter: url("#ink-light"); }
+#sheet[data-background="dark"][data-ink="blue"] { --one-ink: #a3c0ff; --ink-filter: url("#ink-light-blue"); }
+#sheet:not([data-ink="written"]), #sheet[data-background="dark"] { --page-ink: var(--one-ink); }
+
 #sheet {
   position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  background: var(--paper);
+  background: var(--page);
+  color: var(--page-ink);
   border: 1px solid var(--edge);
   border-radius: 4px;
 }
+#sheet:not([data-ink="written"]) .word img, #sheet[data-background="dark"] .word img { filter: var(--ink-filter); }
 
 #writing, .ink-sample {
   font-family: "Noto Naskh Arabic", "Noto Sans Arabic", serif;
-  font-size: calc(var(--pitch) * 0.42);
+  font-size: calc(var(--size) * 0.42);
   line-height: var(--pitch);
   word-spacing: 0.14em;
 }
 
 #writing {
-  --first-baseline: 60px;
   min-height: 100%;
   padding: 12px 84px 24px 32px;
+}
+#sheet[data-paper="lined"] #writing {
   background:
-    linear-gradient(var(--margin-line), var(--margin-line)) right 62px top 0 / 1px 100% no-repeat,
+    linear-gradient(var(--margin-line), var(--margin-line)) right var(--margin-at) top 0 / 1px 100% no-repeat,
     linear-gradient(var(--rule), var(--rule) 1px, transparent 1px) 0 calc(var(--first-baseline) + 1px) / 100% var(--pitch);
 }
 
@@ -89,23 +125,26 @@ button:hover, .button:hover { border-color: var(--ink); }
 .word.newest { opacity: 0.62; }
 .word img { display: inline-block; vertical-align: baseline; max-width: none; }
 .word[role="button"] { cursor: text; border-radius: 4px; }
-.word[role="button"]:hover { background: #edf2fa; }
+.word[role="button"]:hover { background: var(--page-hover); }
 .word input {
   margin-inline: 8px;
   height: calc(var(--pitch) * 0.7);
   min-height: 0;
   padding: 0 8px;
   line-height: normal;
+  color: var(--ink);
   border-color: var(--ink);
 }
 
 #hint {
   position: absolute;
-  inset: 34% 0 auto;
+  /* Each line of it stands between two ruled lines, which must not cross the words. */
+  inset: calc(var(--first-baseline) + 1px + 2 * var(--pitch)) 0 auto;
   margin: 0 auto;
-  padding: 8px 84px 8px 32px;
+  padding: 0 84px 0 32px;
+  line-height: var(--pitch);
   text-align: center;
-  color: var(--ink-soft);
+  color: var(--page-soft);
   font-size: 1.1rem;
   pointer-events: none;
 }
@@ -155,6 +194,38 @@ footer {
 #speak[data-state="listening"] .square { display: inline; }
 #speak[data-state="listening"] .microphone { display: none; }
 
+/* The "Page" menu */
+
+#page-menu {
+  position: fixed;
+  --side: max(3vw, (100vw - 1800px) / 2); /* in line with the page below it */
+  inset: 64px var(--side) auto auto;
+  width: min(400px, calc(100vw - 20px));
+  max-height: calc(100dvh - 74px);
+  margin: 0;
+  padding: 14px 18px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  color: inherit;
+  box-shadow: 0 6px 24px rgb(28 44 92 / 0.16);
+}
+[dir="rtl"] #page-menu { inset: 64px auto auto var(--side); }
+#page-menu fieldset { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: none; }
+#page-menu legend { padding: 0; margin: 8px 0 4px; font-size: 0.92rem; color: var(--ink-soft); }
+#page-menu label { position: relative; margin: 0; }
+#page-menu label span {
+  display: block;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+#page-menu label:hover span { border-color: var(--ink); }
+#page-menu :checked ~ span { background: var(--ink); border-color: var(--ink); color: white; }
+#page-menu :focus-visible ~ span { outline: 3px solid #5b8def; outline-offset: 2px; }
+#page-menu:not([data-background="dark"]) .on-dark, #page-menu[data-background="dark"] .on-light { display: none; }
+
 /* Dialogs */
 
 dialog {
@@ -191,10 +262,11 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
 #pages label { margin-top: 0; }
 #pages select { width: 100%; }
 
-.ink-sample { --pitch: 58px; padding: 6px 16px; border: 1px solid var(--rule); border-radius: 8px; }
+.ink-sample { --size: 58px; --pitch: 58px; padding: 6px 16px; border: 1px solid var(--rule); border-radius: 8px; }
 
 #saved > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
 #saved .name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+#saved small { display: block; color: var(--ink-soft); }
 
 @media (max-width: 860px) {
   footer { grid-template: "status" auto "speak" auto "style" auto "page" auto / 1fr; gap: 8px; }
@@ -202,14 +274,15 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
 }
 
 @media (max-width: 560px) {
-  :root { --pitch: 56px; }
-  body { padding: 0 10px 10px; }
+  #sheet { --medium: 56px; --margin-at: 32px; }
+  body { width: 100%; padding: 0 10px 10px; }
   header { padding: 4px 4px; }
-  #writing { padding: 8px 44px 16px 14px; background-position: right 32px top 0, 0 calc(var(--first-baseline) + 1px); }
-  #hint { padding: 8px 48px 8px 16px; }
+  #writing { padding: 8px 44px 16px 14px; }
+  #hint { padding: 0 40px 0 8px; font-size: 0.95rem; text-wrap: balance; }
+  #page-menu, [dir="rtl"] #page-menu { inset: 58px 10px auto; }
   #speak { width: 100%; min-height: 62px; }
-  .tools button, .tools select { flex: 1 1 auto; }
-  #handwriting { max-width: 120px; }
+  .tools button, .tools select { flex: 1 1 auto; padding: 8px; }
+  #handwriting { flex-basis: 96px; max-width: 120px; min-width: 0; width: 96px; }
   dialog { padding: 14px 16px 18px; }
   #pages > li { grid-template-columns: 72px 1fr; gap: 12px; }
   #pages .photo { width: 72px; height: 96px; }

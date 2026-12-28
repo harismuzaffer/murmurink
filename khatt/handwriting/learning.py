@@ -1,6 +1,7 @@
 """Learn a hand from written pages whose text is known."""
 import math
 import random
+import unicodedata
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ import numpy as np
 
 from khatt.handwriting import PageProblem
 from khatt.handwriting.base_font import BaseFont
-from khatt.handwriting.cutting import INK, Found, Group, Line, cut_line
+from khatt.handwriting.cutting import INK, Found, Group, Line, cut_line, has_arm
 from khatt.handwriting.drawing import Drawing, Placed, draw_word, gap, left_of, paste
 from khatt.handwriting.letters import MIRRORED, Letter, clean, every_form, split_groups
 from khatt.handwriting.page import InkPage, guess_line_count, line_centres, read_page, split_lines, straighten
@@ -29,7 +30,9 @@ WRONG_TEXT = 0.65
 CLEAR_PAGE = 0.17  # certainly the right way up
 UNREADABLE = 0.30
 FEWEST_LETTERS = 30
+VOWEL_MARKS = 0.05  # harakat per letter; more than the odd shadda or tanwin of ordinary writing
 MAX_CUT_COST = 1.1  # above this the cut does not go through a clean joining stroke
+FAMILY = 4  # letters needed to tell which size is usual
 MAX_SAMPLES = 8  # per letter form
 BORROWED_COST = 0.8  # a letter made from another letter's body
 UNTESTED_COST = 1.0
@@ -61,10 +64,12 @@ def learn_hand(pages: list[np.ndarray], texts: list[str], progress: Progress) ->
             ink_page, page_lines = take_apart(page, text, reader, font, lambda: progress(done))
         except PageProblem as problem:
             raise PageProblem(problem.code, number) from problem
+        ink_page.ink = np.empty((0, 0), np.float32)  # large, and only the measurements are needed from here on
         ink_pages.append(ink_page)
         lines += page_lines
         progress(0.02 + 0.28 * number / len(pages))
     hand = make_hand(lines, ink_pages, font)
+    lines.clear()
     practise(hand, reader, lambda done: progress(0.3 + 0.4 * done))
     repair_words(hand, reader, COMMON_WORDS, lambda done: progress(0.7 + 0.3 * done))
     progress(1.0)
@@ -89,14 +94,30 @@ def take_apart(grey: np.ndarray, text: str, reader: Reader, font: BaseFont,
     text = "\n".join(" ".join(clean(line).split()) for line in text.splitlines() if line.strip())
     page, layout = find_layout(grey, text, reader, still_wanted) if text else read_layout(grey, reader, still_wanted)
     page.line_height = layout.pitch
+    vowel_marks = has_vowel_marks("".join(map(reader.read, layout.scores)))
     lines = []
     for ink, words in zip(layout.lines, layout.texts):
         if words:
             still_wanted()
-            lines.append(cut_line(ink, words, reader.find([ink], [words])[0], page.stroke, font))
+            lines.append(cut_line(ink, words, reader.find([ink], [words])[0], page.stroke, font, vowel_marks))
+            lines[-1].text_is_guessed = not text
+            make_smaller(lines[-1])
     if not any(line.groups for line in lines):
         raise PageProblem("text_mismatch" if text else "unreadable_page")
     return page, lines
+
+
+def has_vowel_marks(read: str) -> bool:
+    """Whether the page is written with harakat, judged by what the reader sees."""
+    marks = sum(unicodedata.category(letter) == "Mn" for letter in read)
+    return marks > VOWEL_MARKS * sum(map(str.isalpha, read))
+
+
+def make_smaller(line: Line) -> None:
+    """Halve what a finished line takes: the lines of all pages are in memory together."""
+    line.ink = line.ink.astype(np.float16)  # exact to 1/2000, far finer than a photo
+    if line.labels.max() < 2 ** 16:
+        line.labels = line.labels.astype(np.uint16)
 
 
 def find_layout(grey: np.ndarray, text: str, reader: Reader,
@@ -159,10 +180,16 @@ def read_lines(ink: np.ndarray, count: int, reader: Reader,
         still_wanted()
         scores.append(reader.scores([line])[0][0][::-1])
     texts = [" ".join(clean(reader.read(some)).split()) for some in scores]
+    # A printed heading or a drawing between the lines is not learned.
+    texts = [text if doubt_of([some]) < UNREADABLE else "" for text, some in zip(texts, scores)]
+    return Layout(lines, scores, 0.0, pitch, texts), doubt_of(scores)
+
+
+def doubt_of(scores: list[np.ndarray]) -> float:
+    """How unsure the reader is of the letters it sees."""
     # Steps where the best guess is "no letter" say nothing about how well the letters are read.
     letters = [some.max(1)[some.argmax(1) != 0] for some in scores]
-    doubt = -float(np.concatenate(letters).mean()) if any(map(len, letters)) else math.inf
-    return Layout(lines, scores, 0.0, pitch, texts), doubt
+    return -float(np.concatenate(letters).mean()) if any(map(len, letters)) else math.inf
 
 
 def check_page(page: InkPage) -> None:
@@ -233,6 +260,7 @@ def make_hand(lines: list[Line], pages: list[InkPage], font: BaseFont) -> Hand:
     stroke, darkness, line_height = np.median([(p.stroke, p.darkness, p.line_height) for p in pages], 0).tolist()
     hand = Hand(stroke, line_height, darkness, font_size=size, gaps=measure_gaps(lines), samples={},
                 sway=min(float(np.median(sways)), stroke), font=font)
+    leave_out_misnamed(lines)
     own, bodies, marks = [], [], defaultdict(list)
     for line in lines:
         for group in line.groups:
@@ -246,6 +274,39 @@ def make_hand(lines: list[Line], pages: list[InkPage], font: BaseFont) -> Hand:
     hand.samples = {letters: best_of(some) for letters, some in own.items()}
     fill_in(hand, families, marks)
     return hand
+
+
+def leave_out_misnamed(lines: list[Line]) -> None:
+    """Mark letters of a very different size than most of their family, so that they are not learned.
+
+    When a page is read without its text, the reader can overlook a letter or invent one, so that the
+    wrong ink gets the name. It makes the same mistake when it checks the sample later.
+    """
+    sizes, places = defaultdict(list), []
+    for line in lines:
+        for group in line.groups:
+            for k, piece in enumerate(group.pieces):
+                box, letter = bounds(group.owner == k + 1), piece.letter
+                if box and line.text_is_guessed and letter.text == "ك" and has_arm(letter):
+                    piece.misnamed = not shows_arm(group.owner == k + 1, line.stroke)
+                if box and letter.is_arabic and len(letter.text) == 1:
+                    key = (letter.family, letter.joined_right, letter.joined_left)
+                    sizes[key].append((box[3] - box[2], box[1] - box[0]))
+                    if line.text_is_guessed:
+                        places.append((key, piece, sizes[key][-1]))
+    for key, piece, size in places:
+        if len(sizes[key]) >= FAMILY:
+            wide, high = np.abs(np.log(np.array(size) / np.median(sizes[key], 0)))
+            # Joining strokes and quick writing change the width a lot, but the height only a little.
+            if wide > math.log(2.5) or high > math.log(1.7):
+                piece.misnamed = True
+
+
+def shows_arm(mask: np.ndarray, stroke: float) -> bool:
+    """Whether the upper part of a letter is wider than the stem of a lam, which a kaf without its arm looks like."""
+    top, bottom, _, _ = bounds(mask)
+    _, _, left, right = bounds(mask[top:top + max(1, int(0.4 * (bottom - top)))])
+    return right - left > 3.3 * stroke
 
 
 def letter_size(lines: list[Line], font: BaseFont) -> tuple[float, float]:
@@ -318,6 +379,8 @@ def collect(line: Line, group: Group, own: list[Sample], bodies: list[Sample], m
     for i in range(count):
         for j in range(i, count):
             pieces = group.pieces[i:j + 1]
+            if any(p.misnamed for p in pieces):
+                continue
             if max(pieces[0].right_cost, pieces[-1].left_cost) > MAX_CUT_COST:
                 continue
             # One wrong letter spoils the whole run, so the worst letter counts.
@@ -369,7 +432,7 @@ def take_sample(line: Line, group: Group, i: int, j: int, marks: list[int], cost
         rim[:, right_edge:] &= keep[:, right_edge:]
     if last.letter.joined_left:
         rim[:, :left_edge] &= keep[:, :left_edge]
-    ink = np.where(rim, line.ink, 0)[top:bottom, left:right]
+    ink = np.where(rim, line.ink, 0)[top:bottom, left:right].astype(np.float32)
     base = line.baseline_at((left_edge + right_edge) / 2) - top
     # An opening bracket is stored by its shape, which is how it is looked up for drawing.
     letters = tuple(Letter(p.letter.text.translate(MIRRORED), p.letter.joined_right, p.letter.joined_left)
@@ -405,7 +468,7 @@ def take_mark(line: Line, group: Group, k: int) -> Mark:
     mark_ys, mark_xs = np.nonzero(mask)
     top, left = max(0, mark_ys.min() - 2), max(0, mark_xs.min() - 2)
     rim = (cv2.dilate(mask.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ((line.labels == 0) | mask)
-    ink = np.where(rim, line.ink, 0)[top:mark_ys.max() + 3, left:mark_xs.max() + 3]
+    ink = np.where(rim, line.ink, 0)[top:mark_ys.max() + 3, left:mark_xs.max() + 3].astype(np.float32)
     side = piece.letter.mark[0]
     room = ys.min() - mark_ys.max() if side == "above" else mark_ys.min() - ys.max()
     return Mark((np.round(ink * 255) / 255).astype(np.float32), float(room),
@@ -475,8 +538,13 @@ def settle(samples: list[Sample], font_reach: float, stroke: float) -> None:
     """Keep lone letters from floating: how far they reach below the line should agree between samples."""
     reach = []
     for sample in samples:
-        _, top, _, height, _ = largest_stroke(sample)
-        reach.append(top + height - sample.base)
+        mark = sample.letters[0].mark
+        if mark and mark[0] == "below":
+            _, top, _, height, _ = largest_stroke(sample)
+            bottom = top + height
+        else:  # the largest stroke can be a hamza, when the letter itself is in two parts
+            bottom = bounds(sample.ink > INK)[1]
+        reach.append(bottom - sample.base)
     # The base font votes twice, so that a single wrong sample cannot define the letter.
     usual = float(np.median([*reach, font_reach, font_reach]))
     for sample, own in zip(samples, reach):

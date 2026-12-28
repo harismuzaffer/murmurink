@@ -9,6 +9,7 @@ from khatt.handwriting.letters import Letter, order_on_paper, split_groups
 
 INK = 0.35  # ink level that counts as "the pen touched here"
 MARK_ABOVE, MARK_BELOW = 3.2, 1.6  # how far from the writing line dots can be, in letter widths
+MAX_DOT = 3.0  # longest side of a dot in pen widths; harakat are longer
 LOOSE_STROKES = "كطظ"  # letters whose upper stroke is often not connected to the rest
 
 
@@ -38,6 +39,7 @@ class Piece:
     right_cost: float = 0.0  # how unclean the cut is
     left_cost: float = 0.0
     marks: list[int] = field(default_factory=list)  # labels of its dots or hamza
+    misnamed: bool = False  # probably not this letter, so not to be learned
 
 
 @dataclass
@@ -47,7 +49,28 @@ class Group:
     pieces: list[Piece]
     word: int
     labels: list[int] = field(default_factory=list)  # labels of its strokes; empty if it was not found
-    owner: np.ndarray | None = None  # for each pixel: 1 + index of the piece it belongs to
+    box: tuple[slice, slice] | None = None  # the part of the line that `owned` covers
+    owned: np.ndarray | None = None
+    line_shape: tuple[int, int] = (0, 0)
+
+    @property
+    def owner(self) -> np.ndarray:
+        """For each pixel of the line: 1 + index of the piece it belongs to. A copy; assign it to change it.
+
+        Only the part around the letters is kept: whole lines took 300 MB for each page of a phone photo.
+        """
+        whole = np.zeros(self.line_shape, np.uint8)
+        if self.box:
+            whole[self.box] = self.owned
+        return whole
+
+    @owner.setter
+    def owner(self, whole: np.ndarray) -> None:
+        self.line_shape, self.box = whole.shape, None
+        rows, columns = np.flatnonzero(whole.any(1)), np.flatnonzero(whole.any(0))
+        if len(rows):
+            self.box = slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1)
+            self.owned = whole[self.box].astype(np.uint8)  # a copy, so that `whole` can go
 
 
 @dataclass
@@ -61,29 +84,40 @@ class Line:
     pitch: float  # average width of a letter
     stroke: float  # pen width
     groups: list[Group]
+    text_is_guessed: bool = False  # read by the reader, which makes mistakes
 
     def baseline_at(self, x: float) -> float:
         """Row of the writing line at a column."""
         return float(self.baseline[int(np.clip(x, 0, len(self.baseline) - 1))])
 
 
-def cut_line(ink: np.ndarray, text: str, found: list[Found], stroke: float, font: BaseFont) -> Line:
-    """Match the strokes of a line with its letters, and cut connected letters apart."""
+def cut_line(ink: np.ndarray, text: str, found: list[Found], stroke: float, font: BaseFont,
+             vowel_marks: bool = False) -> Line:
+    """Match the strokes of a line with its letters, and cut connected letters apart.
+
+    `vowel_marks` tells that the line has harakat, which are not in the text and must not be learned.
+    """
     solid = (ink > INK).astype(np.uint8)
     _, labels, stats, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
-    pitch = ink.shape[1] / max(1.0, sum(c != " " for c in text) + 0.7 * (text.count(" ") + 1))
+    # Dirt far from the writing must not make the letters seem wider.
+    width = min(ink.shape[1], 1.15 * (max(f.right for f in found) - min(f.left for f in found)))
+    pitch = width / max(1.0, sum(c != " " for c in text) + 0.7 * (text.count(" ") + 1))
     line = Line(ink, labels, stats, find_baseline(ink, pitch), pitch, stroke, groups_on_paper(text, found))
     # Thin pens draw dots as dashes that are wide compared with the stroke.
     pen = max(stroke, 0.12 * pitch)
     speck, small = small_strokes(line, pen)
+    if vowel_marks:
+        small |= floating_strokes(line, pen)
     match_strokes(line, small)
-    release_loose_strokes(line, small)
+    leave_out_neighbours(line)
+    release_loose_strokes(line, small, vowel_marks)
     dots = small & ~speck
+    dot_size = MAX_DOT * pen if vowel_marks else None
     for group in line.groups:
         if group.labels:
             cut_group(line, group, font)
-    give_marks(line, dots, pen)
-    attach_upper_strokes(line, small)
+    give_marks(line, dots, pen, dot_size)
+    attach_upper_strokes(line, small, near=vowel_marks)
     line.groups = [group for group in line.groups if group.labels]
     return line
 
@@ -140,6 +174,16 @@ def small_strokes(line: Line, pen: float) -> tuple[np.ndarray, np.ndarray]:
     speck = (area < 0.4 * line.stroke ** 2) | (darkest < 0.6)
     small[0] = speck[0] = False  # the paper
     return speck, small | speck
+
+
+def floating_strokes(line: Line, pen: float) -> np.ndarray:
+    """Short strokes above or below the letters: harakat, dots and hamzas."""
+    left, top, width, height, area = line.stats.T
+    row = line.baseline[np.clip(left + width // 2, 0, len(line.baseline) - 1)]
+    floats = (top > row + 0.15 * line.pitch) | (top + height < row - 0.3 * line.pitch)
+    floats &= (np.maximum(width, height) < 1.1 * line.pitch) & (area < 2.5 * pen * line.pitch)
+    floats[0] = False  # the paper
+    return floats
 
 
 def is_tiny(group: Group) -> bool:
@@ -206,7 +250,26 @@ def match_tiny_groups(line: Line, small: np.ndarray, middle: np.ndarray) -> None
             small[pick] = False
 
 
-def release_loose_strokes(line: Line, small: np.ndarray) -> None:
+def leave_out_neighbours(line: Line) -> None:
+    """Take a stroke that stands apart from the rest of its group out of the group.
+
+    On a page that is read without its text, the reader overlooks commas and dashes. They would be
+    learned as a part of the letter beside them.
+    """
+    left, _, width, _, area = line.stats.T
+    for group in line.groups:
+        together = sorted(group.labels, key=lambda c: -area[c])[:1]
+        others = group.labels[:]
+        for c in together:  # grows while strokes that touch it are found
+            others = [o for o in others if o not in together]
+            together += [o for o in others if max(left[o] - left[c] - width[c], left[c] - left[o] - width[o])
+                         < 1.5 * line.stroke]
+        apart = sum(area[o] for o in group.labels if o not in together)
+        # When much is left over, nobody knows which part is the letter.
+        group.labels = together if apart < 0.5 * sum(area[c] for c in together) else []
+
+
+def release_loose_strokes(line: Line, small: np.ndarray, vowel_marks: bool) -> None:
     """A letter body is one stroke. A short loose stroke away from the writing line is a dash-like dot
     or a hamza, except over kaf and tah, whose upper stroke may be loose."""
     for group in line.groups:
@@ -217,7 +280,8 @@ def release_loose_strokes(line: Line, small: np.ndarray) -> None:
             x, y, width, height, area = line.stats[c]
             row = line.baseline_at(x + width / 2)
             floats = y > row + 0.15 * line.pitch or y + height < row - 0.3 * line.pitch
-            if floats and max(width, height) < 1.1 * line.pitch and area < 0.5 * line.stats[main, 4]:
+            # With harakat, a fatha beside a letter is likelier than a letter in two parts.
+            if (floats or vowel_marks) and max(width, height) < 1.1 * line.pitch and area < 0.5 * line.stats[main, 4]:
                 small[c] = True
                 group.labels.remove(c)
 
@@ -337,10 +401,15 @@ def runs_of(rows: np.ndarray) -> list[np.ndarray]:
 
 
 # ---------- dots and loose strokes ----------
-def give_marks(line: Line, dots: np.ndarray, pen: float) -> None:
-    """Give each dot or hamza to the nearest letter that needs one on that side."""
+def give_marks(line: Line, dots: np.ndarray, pen: float, dot_size: float | None = None) -> None:
+    """Give each dot or hamza to the nearest letter that needs one on that side.
+
+    With `dot_size`, for lines with harakat, a longer stroke is not taken for dots written as a dash.
+    """
     limits = {"1": 1, "2": 2, "3": 3, "hamza": 1, "madda": 2}
-    pieces = [p for g in line.groups if g.labels for p in g.pieces if p.letter.mark]
+    owners = [(g, k) for g in line.groups if g.labels for k, p in enumerate(g.pieces) if p.letter.mark]
+    pieces = [g.pieces[k] for g, k in owners]
+    spans = [span(g.owner == k + 1) for g, k in owners] if dot_size else []
     pairs = []
     for c in np.flatnonzero(dots):
         x = line.stats[c, 0] + line.stats[c, 2] / 2
@@ -352,17 +421,32 @@ def give_marks(line: Line, dots: np.ndarray, pen: float) -> None:
             if (side == "above" and below > 2.5 * line.stroke) or (side == "below" and below < -line.stroke):
                 continue
             outside = max(0, piece.left - x, x - piece.right)
-            pairs.append((outside + 0.35 * abs(x - (piece.left + piece.right) / 2), number, int(c)))
+            distance = outside + 0.35 * abs(x - (piece.left + piece.right) / 2)
+            away = 0.0
+            if dot_size:
+                if piece.letter.mark[1] in "123" and max(line.stats[c, 2:4]) > dot_size:
+                    continue
+                # Harakat stand further from the letter than its own dots or hamza.
+                top, bottom = line.stats[c, 1], line.stats[c, 1] + line.stats[c, 3]
+                away = max(0, spans[number][0] - bottom, top - spans[number][1])
+            pairs.append((distance + away, distance, number, int(c)))
     used = set()
-    for distance, number, c in sorted(pairs):
+    for _, distance, number, c in sorted(pairs):
         piece = pieces[number]
         if c not in used and distance <= line.pitch and len(piece.marks) < limits[piece.letter.mark[1]]:
             piece.marks.append(c)
             used.add(c)
     for piece in pieces:
-        if piece.marks and not marks_are_complete(line, piece, pen):
+        too_few = dot_size and len(piece.marks) < int(piece.letter.mark[1] if piece.letter.mark[1] in "123" else 1)
+        if piece.marks and (too_few or not marks_are_complete(line, piece, pen)):
             piece.marks = []
     dots[list(used)] = False
+
+
+def span(mask: np.ndarray) -> tuple[int, int]:
+    """First and last row of the marked pixels."""
+    rows = np.flatnonzero(mask.any(1))
+    return (int(rows[0]), int(rows[-1])) if len(rows) else (0, len(mask))
 
 
 def marks_are_complete(line: Line, piece: Piece, pen: float) -> bool:
@@ -384,8 +468,16 @@ def marks_are_complete(line: Line, piece: Piece, pen: float) -> bool:
     return size[0] >= 1.6  # a hamza or madda is a small stroke, not a dot
 
 
-def attach_upper_strokes(line: Line, small: np.ndarray) -> None:
-    """A stroke that nothing claimed, right above a kaf or tah, is the missing part of that letter."""
+def has_arm(letter: Letter) -> bool:
+    """A kaf at the end of a word is written without the long arm."""
+    return letter.text in LOOSE_STROKES and (letter.text != "ك" or letter.joined_left)
+
+
+def attach_upper_strokes(line: Line, small: np.ndarray, near: bool = False) -> None:
+    """A stroke that nothing claimed, right above a kaf or tah, is the missing part of that letter.
+
+    With `near` a flat stroke must almost touch the letter, because it could also be a haraka.
+    """
     claimed = {c for g in line.groups for c in g.labels} | {c for g in line.groups for p in g.pieces for c in p.marks}
     places = [(g, k, p) for g in line.groups if g.labels
               for k, p in enumerate(g.pieces) if p.letter.text in LOOSE_STROKES]
@@ -397,7 +489,10 @@ def attach_upper_strokes(line: Line, small: np.ndarray) -> None:
             continue
         for group, k, piece in places:
             reach = 3 * line.stroke
+            touches = span(group.owner == k + 1)[0] - (y + height) <= line.stroke
+            if near and not (has_arm(piece.letter) and (touches or height > 0.5 * line.pitch)):
+                continue
             if min(x + width, piece.right + reach) - max(x, piece.left - reach) > 0.5 * width:
-                group.owner[line.labels == c] = k + 1
+                group.owner = np.where(line.labels == c, k + 1, group.owner)
                 group.labels.append(c)
                 break

@@ -11,6 +11,7 @@ import pytest
 from browser_tools import wait_for_words
 from khatt.speech.stand_in import SCRIPT, SECONDS_PER_WORD, SECONDS_TO_CORRECT, VOICE_LEVEL
 from test_page import add_handwriting
+from test_page_look import choose
 from written_pages import learn_real_hand, needs_written_pages
 
 WORDS = 80
@@ -49,17 +50,26 @@ RECORD = """(voiceLevel) => {
 }"""
 
 
-@pytest.mark.parametrize("ink", [
-    "standard font", "ink",
-    pytest.param("real ink", marks=[pytest.mark.real_parts, pytest.mark.environment(KHATT_APP="real ink"),
-                                    needs_written_pages]),
+REAL_INK = [pytest.mark.real_parts, pytest.mark.environment(KHATT_APP="real ink"), needs_written_pages]
+
+
+@pytest.mark.parametrize("ink, look", [
+    ("standard font", {}),
+    ("ink", {}),
+    ("ink", {"ink": "blue"}),
+    ("ink", {"ink": "black"}),
+    ("ink", {"background": "dark"}),
+    ("ink", {"background": "dark", "ink": "blue"}),
+    pytest.param("real ink", {}, marks=REAL_INK),
+    pytest.param("real ink", {"ink": "blue"}, marks=REAL_INK),
 ])
-def test_added_delay(page, ink):
+def test_added_delay(page, ink, look):
     if ink == "ink":
         add_handwriting(page)
     if ink == "real ink":
         learn_real_hand(page)
         page.reload()  # as on another day: the handwriting is read from the disk
+    choose(page, **look)
     page.evaluate(RECORD, VOICE_LEVEL)
     page.get_by_role("button", name="Start speaking").click()
     wait_for_words(page, WORDS)
@@ -77,6 +87,6 @@ def test_added_delay(page, ink):
         delays.append(word["time"] - chunks[chunk]["time"])
     assert len(delays) >= WORDS and min(delays) > 0
     middle, late = np.percentile(delays, [50, 95])
-    print(f"\nadded delay, {ink}: {len(delays)} changes, median {middle:.0f} ms, "
+    print(f"\nadded delay, {ink} {look or ''}: {len(delays)} changes, median {middle:.0f} ms, "
           f"95th percentile {late:.0f} ms, maximum {max(delays):.0f} ms, load average {os.getloadavg()[0]:.1f}")
     assert late < LIMIT_MS

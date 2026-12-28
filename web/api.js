@@ -44,16 +44,17 @@ export const api = {
     return inks;
   },
 
-  // pages: a list of {file, text}
-  startLearning(pages) {
+  // pages: a list of {file, text}. With the id of a saved handwriting, its own pages are learned as well.
+  startLearning(pages, improves = null) {
     const form = new FormData();
     for (const { file, text } of pages) {
       form.append("page", file);
       form.append("text", text);
     }
-    return call("POST", "/api/learn", form);
+    return call("POST", improves ? `/api/handwritings/${improves}/pages` : "/api/learn", form);
   },
   learning: (id) => call("GET", `/api/learn/${id}`),
   discard: (id) => call("DELETE", `/api/learn/${id}`),
   save: (id, name) => call("POST", `/api/learn/${id}/save`, { name }),
+  replace: (id) => call("POST", `/api/learn/${id}/replace`),
 };

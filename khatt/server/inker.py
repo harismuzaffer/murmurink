@@ -21,17 +21,26 @@ class Inker:
     def __init__(self, handwritings: Handwritings):
         self.handwritings = handwritings
         self.profiles: dict[str, Profile] = {}
+        self.revisions: dict[str, str] = {}  # part of the ink's address, so that no cache mixes two versions
         self.drawn: OrderedDict[tuple, WordInk] = OrderedDict()
         # One thread: profiles need not be thread-safe, and drawing never competes with itself.
         self.thread = ThreadPoolExecutor(1, thread_name_prefix="ink")
 
     def add_profile(self, handwriting: str, profile: Profile) -> None:
         """Make a freshly learned profile drawable before it is saved."""
+        self.revisions[handwriting] = ""
+        self.profiles[handwriting] = profile
+
+    def replace(self, handwriting: str, profile: Profile, revision: str) -> None:
+        """Draw a saved handwriting with its new version from now on."""
+        self.forget(handwriting)
+        self.revisions[handwriting] = revision
         self.profiles[handwriting] = profile
 
     def forget(self, handwriting: str) -> None:
         """Drop a deleted handwriting."""
         self.profiles.pop(handwriting, None)
+        self.revisions.pop(handwriting, None)
         for key in [key for key in self.drawn if key[0] == handwriting]:
             del self.drawn[key]
 
@@ -47,6 +56,7 @@ class Inker:
             return self.profiles[handwriting]
         try:
             # Stored here, on the drawing thread, so that the next caller in the queue finds it.
+            self.revisions[handwriting] = self.handwritings.revision(handwriting)
             self.profiles[handwriting] = self.handwritings.load(handwriting)
             return self.profiles[handwriting]
         except Problem:
@@ -68,6 +78,8 @@ class Inker:
                 raise Problem("bad_word") from error
             if handwriting not in self.profiles:
                 raise Problem("not_found", 404)  # deleted while this word was being drawn
+            if self.profiles[handwriting] is not profile:
+                return await self.draw(handwriting, word, seed)  # replaced meanwhile: this ink is the old one
             self.drawn[key] = ink
         self.drawn.move_to_end(key)
         ink = self.drawn[key]
@@ -78,8 +90,9 @@ class Inker:
     async def reference(self, handwriting: str, word: str, seed: int) -> dict:
         """Draw a word and return what the page needs to place it. All sizes are in ink pixels."""
         ink = await self.draw(handwriting, word, seed)
+        query = urlencode({"word": word, "seed": seed, "revision": self.revisions[handwriting]})
         return {
-            "src": f"/api/handwritings/{handwriting}/ink.png?{urlencode({'word': word, 'seed': seed})}",
+            "src": f"/api/handwritings/{handwriting}/ink.png?{query}",
             "width": ink.width, "height": ink.height, "baseline": ink.baseline, "advance": ink.advance,
             "line_height": self.profiles[handwriting].line_height,
         }

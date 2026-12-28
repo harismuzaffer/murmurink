@@ -20,10 +20,15 @@ class Cancelled(Exception):
 
 
 class Job:
-    """One attempt to learn a handwriting. Its id becomes the id of the saved handwriting."""
+    """One attempt to learn a handwriting. Its id becomes the id of the saved handwriting.
 
-    def __init__(self, texts: list[str]):
+    If it `improves` a saved handwriting, that one keeps its id, and this id marks the new version.
+    """
+
+    def __init__(self, texts: list[str], improves: str | None = None):
         self.id = new_id()
+        self.improves = improves
+        self.saved_pages = 0  # how many of the pages were there before
         self.texts = texts
         self.pages = []
         self.state = "learning"  # then "ready" or "failed"
@@ -58,10 +63,10 @@ class Learning:
         self.job: Job | None = None
         self.task: asyncio.Task | None = None
 
-    def start(self, files: list[bytes], texts: list[str]) -> Job:
-        """Start learning in the background."""
+    def start(self, files: list[bytes], texts: list[str], improves: str | None = None) -> Job:
+        """Start learning in the background, together with the pages of the handwriting it `improves`."""
         self.discard()
-        self.job = Job(texts)
+        self.job = Job(texts, improves)
         previous = self.task
         self.task = asyncio.create_task(self.run(self.job, files, previous))
         return self.job
@@ -98,7 +103,9 @@ class Learning:
         except PageProblem as problem:
             if problem.code not in MESSAGES:
                 log.error("The handwriting method reported an unknown problem: %s", problem.code)
-            job.problem = Problem(problem.code if problem.code in MESSAGES else "learning_failed", page=problem.page)
+            code = problem.code if problem.code in MESSAGES else "learning_failed"
+            is_saved = problem.page is not None and problem.page <= job.saved_pages
+            job.problem = Problem(code, page=problem.page, **({"saved": True} if is_saved else {}))
         except FileNotFoundError:
             log.exception("The handwriting reader is missing")
             job.problem = Problem("reader_missing", 500)
@@ -114,7 +121,11 @@ class Learning:
 
     def learn(self, job: Job, files: list[bytes]):
         """Runs in a thread, because decoding and learning are slow."""
-        for number, data in enumerate(files, start=1):
+        if job.improves:
+            job.pages, texts = self.handwritings.read_pages(job.improves, job.report)
+            job.saved_pages = len(job.pages)
+            job.texts = texts + job.texts
+        for number, data in enumerate(files, start=job.saved_pages + 1):
             job.report(0)  # notices a cancelled job between pages
             job.pages.append(decode_page(data, number))
         return self.method.learn(job.pages, job.texts, job.report)
@@ -123,13 +134,29 @@ class Learning:
         """Save the learned handwriting under a name."""
         job = self.find(job_id)
         clean_name(name)
+        if job.improves:
+            raise Problem("bad_request")
+        return await self.store(job, self.handwritings.add, job.id, name, job.profile, job.pages, job.texts)
+
+    async def replace(self, job_id: str) -> dict:
+        """Put the learned version in the place of the handwriting it improves."""
+        job = self.find(job_id)
+        if not job.improves:
+            raise Problem("bad_request")
+        saved = await self.store(job, self.handwritings.replace,
+                                 job.improves, job.id, job.profile, job.pages, job.texts)
+        self.inker.forget(job.id)  # the preview
+        self.inker.replace(job.improves, job.profile, job.id)
+        return saved
+
+    async def store(self, job: Job, action, *given) -> dict:
+        """Write a finished job to the disk, once."""
         if job.state != "ready":
             raise Problem("not_ready", 409)
         job.state = "saving"  # a second click must not save twice
         try:
             # On the drawing thread, because a profile must not be drawn with and saved at the same time.
-            saved = await asyncio.get_running_loop().run_in_executor(
-                self.inker.thread, self.handwritings.add, job.id, name, job.profile, job.pages, job.texts)
+            saved = await asyncio.get_running_loop().run_in_executor(self.inker.thread, action, *given)
         except BaseException:
             job.state = "ready"
             raise

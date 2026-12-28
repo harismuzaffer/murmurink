@@ -11,7 +11,7 @@ from khatt.server.handwritings import Handwritings
 from khatt.server.inker import Inker
 from khatt.server.learning import Learning
 from khatt.server.problems import Problem
-from khatt.server.uploads import read_form
+from khatt.server.uploads import MAX_PAGES, read_form
 from khatt.speech import SpeechEngine
 
 log = logging.getLogger(__name__)
@@ -215,20 +215,38 @@ async def ink_picture(request):
     seed = request.query.get("seed", "")
     if not (seed.isascii() and seed.isdigit() and len(seed) <= 3):
         raise Problem("bad_request")
-    ink = await request.app[INKER].draw(request.match_info["id"], request.query.get("word", ""), int(seed))
-    # The same word and seed always give the same ink, and ids are never used twice.
+    handwriting, inker = request.match_info["id"], request.app[INKER]
+    ink = await inker.draw(handwriting, request.query.get("word", ""), int(seed))
+    if request.query.get("revision", "") != inker.revisions[handwriting]:
+        raise Problem("not_found", 404)  # an old address must not bring, and keep in caches, the new ink
+    # The same word, seed and revision always give the same ink, and ids are never used twice.
     headers = {"Cache-Control": "private, max-age=31536000, immutable"}
     return web.Response(body=ink.png, content_type="image/png", headers=headers)
 
 
 @routes.post("/api/learn")
 async def learn(request):
+    return await start_learning(request)
+
+
+@routes.post("/api/handwritings/{id}/pages")
+async def learn_with_more_pages(request):
+    """Learn a saved handwriting again from its own pages and new ones. Nothing changes until `replace`."""
+    handwriting = request.match_info["id"]
+    saved = request.app[HANDWRITINGS].count_pages(handwriting)
+    if saved >= MAX_PAGES:
+        raise Problem("no_room", 409)
+    return await start_learning(request, handwriting, saved)
+
+
+async def start_learning(request, improves: str | None = None, saved: int = 0) -> web.Response:
+    """Read the form and start a job, unless somebody is dictating: both need the processor."""
     if is_listening(request.app):
         raise Problem("listening_now", 409)
-    files, texts = await read_form(request)
+    files, texts = await read_form(request, saved)
     if is_listening(request.app):  # started during the upload
         raise Problem("listening_now", 409)
-    return web.json_response(request.app[LEARNING].start(files, texts).as_dict(), status=202)
+    return web.json_response(request.app[LEARNING].start(files, texts, improves).as_dict(), status=202)
 
 
 @routes.get("/api/learn/{id}")
@@ -248,3 +266,11 @@ async def discard_learning(request):
 async def save_learned(request):
     name = (await read_json(request)).get("name")
     return web.json_response(await request.app[LEARNING].save(request.match_info["id"], name), status=201)
+
+
+@routes.post("/api/learn/{id}/replace")
+async def replace_with_learned(request):
+    """Put the learned version in the place of the saved one that it improves."""
+    if is_listening(request.app):
+        raise Problem("listening_now", 409)  # the words of one recording must not come in two versions
+    return web.json_response(await request.app[LEARNING].replace(request.match_info["id"]))

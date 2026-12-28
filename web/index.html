@@ -11,8 +11,28 @@
 <body>
   <header>
     <h1 data-t="title">Khatt</h1>
-    <button id="language" class="quiet" data-t="otherLanguage"></button>
+    <div>
+      <button id="page-settings" class="quiet" data-t="pageSettings" popovertarget="page-menu"></button>
+      <button id="language" class="quiet" data-t="otherLanguage"></button>
+    </div>
+    <div id="page-menu" popover role="group" data-t-label="pageSettings"></div>
   </header>
+
+  <!-- Gives ink one colour and keeps its soft edges. The colours are the same as --one-ink in style.css. -->
+  <svg class="unseen" aria-hidden="true">
+    <filter id="ink-blue" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 0 0 0.122  0 0 0 0 0.263  0 0 0 0 0.659  0 0 0 1 0"/>
+    </filter>
+    <filter id="ink-black" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 0 0 0.102  0 0 0 0 0.102  0 0 0 0 0.102  0 0 0 1 0"/>
+    </filter>
+    <filter id="ink-light-blue" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 0 0 0.639  0 0 0 0 0.753  0 0 0 0 1  0 0 0 1 0"/>
+    </filter>
+    <filter id="ink-light" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 0 0 0.925  0 0 0 0 0.937  0 0 0 0 0.961  0 0 0 1 0"/>
+    </filter>
+  </svg>
 
   <main id="sheet">
     <div id="writing" dir="rtl" lang="ar" role="region" data-t-label="writing"></div>
@@ -51,12 +71,13 @@
 
   <dialog id="add-dialog" aria-labelledby="add-title">
     <div class="dialog-head">
-      <h2 id="add-title" data-t="addTitle"></h2>
+      <h2 id="add-title"></h2>
       <button class="quiet close" data-t="close"></button>
     </div>
     <p class="problem" role="alert"></p>
 
     <form id="pages-step" novalidate>
+      <p id="improving"></p>
       <p data-t="photoHelp"></p>
       <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="unseen">
       <label for="photos" class="button" data-t="choosePhotos"></label>
@@ -76,12 +97,19 @@
     </div>
 
     <form id="preview-step" novalidate hidden>
-      <h3 data-t="previewTitle"></h3>
+      <div id="old-version">
+        <h3 data-t="oldVersion"></h3>
+        <div id="old-sample" class="ink-sample" dir="rtl" lang="ar"></div>
+      </div>
+      <h3 id="preview-title"></h3>
       <div id="sample" class="ink-sample" dir="rtl" lang="ar"></div>
-      <label for="new-name" data-t="nameLabel"></label>
-      <input id="new-name" maxlength="40" autocomplete="off" dir="auto">
+      <div id="naming">
+        <label for="new-name" data-t="nameLabel"></label>
+        <input id="new-name" maxlength="40" autocomplete="off" dir="auto">
+      </div>
       <div class="actions">
-        <button class="primary" data-t="save"></button>
+        <button class="primary" id="save-learned"></button>
+        <button type="button" id="keep-old" data-t="keepOld"></button>
         <button type="button" id="other-photos" class="quiet" data-t="tryAgain"></button>
       </div>
     </form>

@@ -27,3 +27,15 @@ def make_page(text: str = TEXT, height: int = 150, width: int = 1500) -> np.ndar
             page[top:top + rows, left:right] -= 190 * drawing.ink
             right = left - 24
     return np.clip(page, 0, 255).astype(np.uint8)
+
+
+def rule_page(page: np.ndarray, darkness: float = 170, spacing: int = 75) -> np.ndarray:
+    """Print a notebook's lines over a page: sloping, slightly curved, with a double margin on the left."""
+    height, width = page.shape
+    x, y = np.meshgrid(np.arange(width), np.arange(height))
+    bend = 0.012 * x + 5 * np.sin(x / width * np.pi)
+    level = np.abs((y - bend - 40) % spacing - spacing / 2)
+    margin = np.minimum(np.abs(x - 60 - 0.01 * y), np.abs(x - 74 - 0.01 * y))
+    # Two pixels wide with soft edges, as in a photo.
+    rules = np.clip(2 - np.minimum(level, margin), 0, 1)
+    return np.minimum(page, 245 - darkness * rules).astype(np.uint8)
