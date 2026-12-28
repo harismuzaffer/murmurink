@@ -24,11 +24,12 @@ def written_page(name=PAGE):
     return KHATT / "img" / "proc_images" / f"{name}.jpg", text
 
 
-def upload(page, picture, text):
-    """Choose a picture in the open dialog, type its text and start learning."""
+def upload(page, picture, text=None):
+    """Choose a picture in the open dialog and start learning. Without a text, Khatt reads the page itself."""
     page.locator("#photos").set_input_files(picture)
-    page.get_by_label("This page says").select_option(label="Something else")
-    page.get_by_label("Type exactly").fill(text)
+    if text:
+        page.get_by_label("This page says").select_option(label="Something else")
+        page.get_by_label("Type exactly").fill(text)
     page.get_by_role("button", name="Learn my handwriting").click()
 
 

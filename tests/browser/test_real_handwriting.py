@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.real_parts, needs_written_pages]
 def test_dictate_in_a_learned_hand(page):
     page.get_by_role("button", name="Add my handwriting").click()
     shoot(page, "hand_dialog")
-    upload(page, *written_page())
+    upload(page, written_page()[0])  # the photo is all that a user has to give
     steps = watch_progress(page)
     print("\nlearning progress (seconds, share):", steps)
     shoot(page, "hand_preview")
@@ -50,9 +50,9 @@ def pictures_that_are_not_pages(folder):
 
 
 def test_unusable_pages(page, tmp_path):
-    handwritten, text = written_page()
+    handwritten, _ = written_page()
     wrong_text = "هذا نص آخر لا علاقة له بالصفحة المكتوبة ولا بكلماتها " * 5
-    cases = [(picture, text) for picture in pictures_that_are_not_pages(tmp_path)] + [(handwritten, wrong_text)]
+    cases = [(picture, None) for picture in pictures_that_are_not_pages(tmp_path)] + [(handwritten, wrong_text)]
     page.get_by_role("button", name="Add my handwriting").click()
     problem = page.locator("#add-dialog .problem")
     answers = []
@@ -65,5 +65,5 @@ def test_unusable_pages(page, tmp_path):
         page.get_by_role("button", name="Remove: Page 1").click()
     assert "No handwriting was found" in answers[0]
     for answer in answers[1:3]:
-        assert "does not look like" in answer or "does not match" in answer
+        assert "does not look like" in answer or "could not read" in answer
     assert "does not match its text" in answers[3]

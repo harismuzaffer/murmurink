@@ -1,4 +1,5 @@
 """Learn a hand from written pages whose text is known."""
+import math
 import random
 from collections import defaultdict
 from collections.abc import Callable
@@ -23,6 +24,11 @@ MAX_INK_SHARE = 0.25  # no written page is covered by this much ink
 # guessed line count: 0.03 to 0.38 for the right text (one 0.55, one 0.81), 0.75 or more for any other.
 GOOD_READING = 0.25  # no other line count needs a try
 WRONG_TEXT = 0.65
+# Doubt is how unsure the reader is of the letters it sees, 0 for certain. Measured on 14 pages of 7 writers:
+# 0.06 to 0.12 the right way up, at least 0.21 when turned. Photos of other things gave fewer than 30 letters or 0.8.
+CLEAR_PAGE = 0.17  # certainly the right way up
+UNREADABLE = 0.30
+FEWEST_LETTERS = 30
 MAX_CUT_COST = 1.1  # above this the cut does not go through a clean joining stroke
 MAX_SAMPLES = 8  # per letter form
 BORROWED_COST = 0.8  # a letter made from another letter's body
@@ -41,7 +47,11 @@ Progress = Callable[[float], None]
 
 
 def learn_hand(pages: list[np.ndarray], texts: list[str], progress: Progress) -> Hand:
-    """Learn from greyscale pages. Raises PageProblem when a page cannot be used."""
+    """Learn from greyscale pages. Raises PageProblem when a page cannot be used.
+
+    A page with an empty text is read by the reader itself. It misreads some letters, but shapes that it
+    cannot read back as the letter they were taken for are dropped later, in `practise`.
+    """
     reader, font = Reader(), BaseFont()
     progress(0.02)
     lines, ink_pages = [], []
@@ -77,7 +87,7 @@ def take_apart(grey: np.ndarray, text: str, reader: Reader, font: BaseFont,
                still_wanted: Callable[[], None] = lambda: None) -> tuple[InkPage, list[Line]]:
     """Read one page and cut its lines into letters. `still_wanted` is called often and may raise to cancel."""
     text = "\n".join(" ".join(clean(line).split()) for line in text.splitlines() if line.strip())
-    page, layout = find_layout(grey, text, reader, still_wanted)
+    page, layout = find_layout(grey, text, reader, still_wanted) if text else read_layout(grey, reader, still_wanted)
     page.line_height = layout.pitch
     lines = []
     for ink, words in zip(layout.lines, layout.texts):
@@ -85,7 +95,7 @@ def take_apart(grey: np.ndarray, text: str, reader: Reader, font: BaseFont,
             still_wanted()
             lines.append(cut_line(ink, words, reader.find([ink], [words])[0], page.stroke, font))
     if not any(line.groups for line in lines):
-        raise PageProblem("text_mismatch")
+        raise PageProblem("text_mismatch" if text else "unreadable_page")
     return page, lines
 
 
@@ -110,6 +120,49 @@ def find_layout(grey: np.ndarray, text: str, reader: Reader,
             layout.texts = break_into_lines(layout.scores, text.split(), reader)
             return page, layout
     raise PageProblem("text_mismatch")
+
+
+def read_layout(grey: np.ndarray, reader: Reader,
+                still_wanted: Callable[[], None] = lambda: None) -> tuple[InkPage, Layout]:
+    """Find the lines of the page and read the words on each, turning a sideways page if needed."""
+    page = read_page(grey)
+    if page is None:
+        raise PageProblem("blank_page")
+    check_page(page)
+    upright, readings = page.ink, []
+    for quarter_turns in (0, 1, 3, 2):
+        ink = straighten(np.ascontiguousarray(np.rot90(upright, quarter_turns))) if quarter_turns else upright
+        guess = guess_line_count(ink)
+        for count in dict.fromkeys([guess, guess + 1, max(1, guess - 1)]):
+            layout, doubt = read_lines(ink, count, reader, still_wanted)
+            if sum(letter.isalpha() for words in layout.texts for letter in words) >= FEWEST_LETTERS:
+                readings.append((doubt, ink, layout))
+            if quarter_turns and doubt > UNREADABLE:
+                break  # other line counts will not help in a wrong direction, and make a refusal slower
+        if readings and min(doubt for doubt, _, _ in readings) < CLEAR_PAGE:
+            break
+    if not readings:
+        raise PageProblem("unreadable_page")
+    doubt, page.ink, layout = min(readings, key=lambda reading: reading[0])
+    if doubt > UNREADABLE:
+        raise PageProblem("unreadable_page")
+    return page, layout
+
+
+def read_lines(ink: np.ndarray, count: int, reader: Reader,
+               still_wanted: Callable[[], None]) -> tuple[Layout, float]:
+    """Split a page into this many lines and read them. Also returns the reader's doubt."""
+    centres = line_centres(ink, count)
+    pitch = float(np.median(np.diff(centres))) if len(centres) > 1 else float(ink.shape[0])
+    lines, scores = split_lines(ink, len(centres)), []
+    for line in lines:
+        still_wanted()
+        scores.append(reader.scores([line])[0][0][::-1])
+    texts = [" ".join(clean(reader.read(some)).split()) for some in scores]
+    # Steps where the best guess is "no letter" say nothing about how well the letters are read.
+    letters = [some.max(1)[some.argmax(1) != 0] for some in scores]
+    doubt = -float(np.concatenate(letters).mean()) if any(map(len, letters)) else math.inf
+    return Layout(lines, scores, 0.0, pitch, texts), doubt
 
 
 def check_page(page: InkPage) -> None:
@@ -386,6 +439,8 @@ def is_unclear(sample: Sample, hand: Hand) -> bool:
 
     The reader guesses such a letter from the rest of the word, so its check does not notice.
     """
+    if not (sample.ink > INK).any():
+        return True  # only the faint edge of a stroke
     letter = sample.letters[0]
     if len(sample.letters) > 1:
         return False

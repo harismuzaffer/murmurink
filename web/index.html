@@ -57,15 +57,15 @@
     <p class="problem" role="alert"></p>
 
     <form id="pages-step" novalidate>
-      <h3 data-t="writeStep"></h3>
-      <p data-t="writeHelp"></p>
-      <div id="passage" dir="rtl" lang="ar" role="group" data-t-label="suggestedText"></div>
-      <p data-t="ownHelp"></p>
-      <h3 data-t="photoStep"></h3>
       <p data-t="photoHelp"></p>
       <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="unseen">
       <label for="photos" class="button" data-t="choosePhotos"></label>
       <ol id="pages"></ol>
+      <details>
+        <summary data-t="noPage"></summary>
+        <p data-t="writeHelp"></p>
+        <div id="passage" dir="rtl" lang="ar" role="group" data-t-label="suggestedText"></div>
+      </details>
       <div class="actions"><button class="primary" id="learn" data-t="learn"></button></div>
     </form>
 

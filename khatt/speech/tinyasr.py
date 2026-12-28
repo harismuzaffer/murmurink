@@ -1,5 +1,6 @@
 """Live Arabic recognition with TinyASR, through its C interface (models/speech/tinyasr/source/include/tinyasr.h)."""
 import ctypes
+import os
 import json
 import weakref
 from pathlib import Path
@@ -11,7 +12,7 @@ from khatt.speech.settling import Settler, Word
 from khatt.speech.setup import FOLDER, LIBRARY, installed
 
 LANGUAGE = b"ar"  # the pack also has dialect codes such as ar-EG
-THREADS = 4  # more were not faster on 8 cores
+THREADS = min(4, os.cpu_count() or 1)  # more were not faster on 8 cores
 DEFAULT_BEAM = 0
 ERROR_LENGTH = 512
 

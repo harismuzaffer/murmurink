@@ -5,7 +5,12 @@ so that no downloaded code runs.
 """
 import json
 import math
+import os
 from pathlib import Path
+
+# Torch keeps prepared code for every picture width it meets. Lines have hundreds of widths, and on
+# processors with AVX-512 that grew by over 1 GB while learning one page. Read when torch loads.
+os.environ.setdefault("ONEDNN_PRIMITIVE_CACHE_CAPACITY", "16")
 
 import cv2
 import numpy as np
@@ -20,7 +25,7 @@ MODEL_FOLDER = Path(__file__).resolve().parents[2] / "models" / "handwriting" / 
 HEIGHT = 96
 STRETCH = 1.5  # the model was trained on lines widened by this much
 MIN_WIDTH = 384
-THREADS = 4
+THREADS = min(4, os.cpu_count() or 1)  # more threads than processors made learning several times slower
 WIDTH, LAYERS, HEADS = 512, 6, 8
 
 

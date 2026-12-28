@@ -1,4 +1,6 @@
 """Learning from whole pages. Needs the reader's weights, and takes minutes."""
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -107,3 +109,30 @@ def test_cancelling_works_while_the_text_is_matched():
     with pytest.raises(Cancelled):
         imitation.learn([make_page()], ["نص آخر"], cancel)
     assert max(calls) < 0.3
+
+
+@pytest.mark.parametrize("quarter_turns", [0, 1, 2, 3])
+def test_a_page_without_a_text_is_read(reader, quarter_turns):
+    _, layout = learning.read_layout(np.rot90(make_page(), quarter_turns), reader)
+    read, wanted = "".join("".join(layout.texts).split()), "".join(TEXT.split())
+    assert len(layout.texts) == len(TEXT.splitlines())
+    # Turning blurs this small drawn page. The one real page tried sideways went from 6% to 13% misread.
+    assert learning.edit_distance(read, wanted) < (0.4 if quarter_turns % 2 else 0.15) * len(wanted)
+
+
+def test_a_hand_is_learned_from_the_picture_alone(monkeypatch):
+    monkeypatch.setattr(learning, "COMMON_WORDS", FEW_WORDS)
+    hand = imitation.learn([make_page()], [""], lambda done: None).hand
+    assert sum(not s.from_font for some in hand.samples.values() for s in some) > 20
+
+
+def test_a_photo_without_a_text_is_refused():
+    noise = np.random.default_rng(0).integers(0, 255, (60, 80), np.uint8)
+    code, page = problem_of([np.kron(noise, np.ones((15, 15), np.uint8))], [""])
+    assert code in ("not_handwriting", "unreadable_page") and page == 1
+
+
+def test_a_scrap_of_faint_ink_is_not_a_letter(profile):
+    sample = next(some[0] for some in profile.hand.samples.values() if len(some[0].letters) == 1)
+    faint = dataclasses.replace(sample, ink=np.full_like(sample.ink, learning.INK / 2))
+    assert learning.is_unclear(faint, profile.hand)

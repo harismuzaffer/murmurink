@@ -90,3 +90,9 @@ Not tested by anyone: real microphone, real phone photo, the suggested passage c
   Noise 15 dB +4.3 points, 5 dB +15.4; silence and noise 0 words; settled words changed 0 times in 89 clips.
   Dialect 20.6% (Najdi 13.5, Khaliji 25.3, Hijazi 28.1). Women scored worse in both sources, intervals overlap. Small sets.
 - Findings 21-26 fixed according to the app agent (114 server and 39 browser tests); the orchestrator is testing them with the real parts.
+
+## 28 Dec, after the exams
+- Exams finished (T1): speech passes every limit; handwriting misses likeness (0.246, limit 0.24) and one bad input, whose crash is fixed.
+- A page no longer needs its text: Khatt reads the photo itself (`read_layout` in `khatt/handwriting/learning.py`). Exams not repeated since.
+- Live at murmurink.xyz through `deploy/`. Learning on that server ran out of memory: fixed with a small oneDNN cache and fewer threads.
+- Open: a real phone photo and microphone, likeness limit, reader model without a licence.

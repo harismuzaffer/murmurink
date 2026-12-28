@@ -15,13 +15,13 @@ Lighter words may still change. Press Ctrl+C in the terminal to stop Khatt.
 
 ## Add your handwriting
 
-1. Click **Add my handwriting** and copy the passage by hand: dark pen, plain white paper, same line breaks.
-   Two written copies give a closer result than one.
-2. Photograph the page flat, in even light, filling the picture. JPG, PNG or WebP; iPhone HEIC is not supported.
-3. Upload the photo. Learning takes between half a minute and a minute, once.
-4. Check the preview, name it, save it, and choose it in the list.
+1. Take a photo of any Arabic page you have written: dark pen, plain paper, flat, in even light, filling the picture.
+   JPG, PNG or WebP; iPhone HEIC is not supported. Two pages give a closer result than one.
+2. Click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about a minute, once.
+3. Check the preview, name it and save it. It is then in use.
 
-A page you wrote earlier also works, if you type exactly what it says.
+Khatt reads the page itself. If the preview has wrong letters, choose **Something else** under *This page says* and type
+what the page says. No written page yet? The same window has a text to copy that contains every form of every letter.
 
 ## Good to know
 
@@ -43,13 +43,18 @@ uv run python -m khatt.handwriting.download
 
 This was only run on the computer Khatt was built on. A fresh install is not tested.
 
+## On the server
+
+`deploy/ship.sh` uploads this folder to the server and restarts Khatt there. `deploy/murmurink.caddy` is the Caddy part:
+it needs a password hash from `caddy hash-password`. Handwritings on the server are kept in `~/khatt/data`.
+
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
 | Khatt says the speech model is missing | Run the setup commands above |
 | The page cannot reach Khatt | Check that it is still running in the terminal, then reload; your text is kept |
-| The page's writing does not match its text | Type the text exactly as written, in the same order, and check that the photo is sharp |
+| Khatt could not read this page | Use a sharper, brighter photo of an Arabic page, or type what it says |
 | Text appears late | Close heavy programs; speech needs about 2 of 16 processor threads |
 
 ## Before giving Khatt to anyone else

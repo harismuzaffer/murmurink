@@ -55,11 +55,14 @@ async def read_limited(part, limit: int, code: str, page: int) -> bytes:
 
 
 def check_text(text: str, page: int) -> str:
-    """Return the page's text with tidy line breaks, or say what is wrong with it."""
+    """Return the page's text with tidy line breaks, or say what is wrong with it.
+
+    An empty text is fine: the page is then read by the app itself.
+    """
     lines = [" ".join(line.split()) for line in text.splitlines()]
     text = "\n".join(line for line in lines if line)
     if not text:
-        raise Problem("no_text", page=page)
+        return ""
     if len(text) > MAX_TEXT_CHARACTERS:
         raise Problem("text_too_long", page=page)
     if not re.search(r"[\u0621-\u064a]", text):

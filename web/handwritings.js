@@ -8,6 +8,7 @@ import { explain, localNumber, t } from "./strings.js";
 const MAX_PAGES = 8; // the same limits as in khatt/server/uploads.py
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const POLL_EVERY = 300;
+const FROM_PHOTO = "photo"; // Khatt reads the page itself
 const SUGGESTED = "suggested";
 const OWN_TEXT = "own";
 
@@ -85,7 +86,7 @@ export class AddDialog {
       for (const file of files) {
         this.pages.push({
           file, address: URL.createObjectURL(file), text: "",
-          choice: this.pages.length ? OWN_TEXT : SUGGESTED, // the suggested text fits on one page
+          choice: FROM_PHOTO,
         });
       }
       this.showPages();
@@ -106,6 +107,7 @@ export class AddDialog {
     removeButton.addEventListener("click", () => this.removePage(page));
 
     const choice = make("select", { id: `choice-${index}` },
+      new Option(t("fromPhoto"), FROM_PHOTO),
       new Option(t("suggestedText"), SUGGESTED),
       new Option(t("ownText"), OWN_TEXT));
     choice.value = page.choice;
@@ -163,8 +165,8 @@ export class AddDialog {
     if (!this.pages.length) throw new Problem("no_pages");
     return this.pages.map(({ file, choice, text }, i) => {
       if (file.size > MAX_FILE_BYTES) throw new Problem("file_too_big", { page: i + 1 });
-      const says = choice === OWN_TEXT ? text : PASSAGE;
-      if (!says.trim()) throw new Problem("no_text", { page: i + 1 });
+      const says = { [FROM_PHOTO]: "", [SUGGESTED]: PASSAGE, [OWN_TEXT]: text }[choice];
+      if (choice === OWN_TEXT && !says.trim()) throw new Problem("no_text", { page: i + 1 });
       return { file, text: says };
     });
   }

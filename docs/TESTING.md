@@ -67,7 +67,7 @@ Limits:
   modern pages is **not tested**. The archive writers do use separate pages, but one document each.
 - `modern_1`/`modern_2` and `modern_3`/`modern_6` write alike and are sometimes swapped. Rank 2 is normal there.
 - Added ruled lines confuse it on modern pages. Judge output on plain paper.
-- It has not been tried on generated writing: **not tested**.
+- Tried on generated writing in T1a; see docs/tickets/T1.md.
 
 ### Legibility: `legibility.py`
 `uv run python legibility.py lines.jsonl`, rows with `image` and `reference`. One text line per picture, 1600 px wide.
@@ -75,15 +75,15 @@ The reader is Nuqta-Arabic-OCR 0.8B on llama.cpp, 4 threads, 7 to 9 s per line o
 
 | Condition (lenient) | Lines | Character errors | Word errors |
 |---|---|---|---|
-| Real handwriting | **10 of 56** | 6.8% | 25.3% |
+| Real handwriting | 56 of 56 | 6.9% | 25.9% |
 | Printed text | 16 | 0.1% | 0.6% |
 | Handwriting, slightly warped | 16 | 11.7% | 30.2% |
 | Handwriting without dots | 16 | 28.4% | 70.4% |
 | Handwriting scrambled | 16 | 78.6% | 130.2% |
 
-It **does react to bad writing**, in the right order. But the real-handwriting baseline is provisional: the run was
-stopped early to free the CPU, and covers only `modern_1` (7 lines) and `modern_2` (3). To finish it (about 8 minutes):
-`uv run python calibrate_legibility.py real`. Archive writers: not tested.
+It **does react to bad writing**, in the right order. The real-handwriting baseline covers all 56 lines (28 Dec); the
+first 10 lines gave 6.8%, so the limit did not change. To repeat it: `uv run python calibrate_legibility.py real`.
+Archive writers: not tested.
 The reader is a language model and can guess likely words, so read a sample yourself too.
 
 ## Pass/fail limits
@@ -100,10 +100,10 @@ The reader is a language model and can guess likely words, so read a sample your
 | 6 s pauses, long clip | at most 3 points worse than the same clean clips; no lost sentence | judgement |
 | Likeness, 8 modern writers | rank 1 for at least 6, rank 1 or 2 for all, median distance at most 0.24 | real pages: 7 of 8 rank first in this direction, all within 2, median 0.16; 0.243 is the SAQR threshold |
 | Likeness, 7 archive writers | rank 1 for at least 6 | real pages: 7 of 7 |
-| Legibility, the 56 modern lines | character errors at most 5 points above real handwriting: 12% now | provisional baseline; warped writing scores 11.7%, writing without dots 28.4% |
+| Legibility, the 56 modern lines | character errors at most 5 points above real handwriting: 12% now | full baseline 6.9%; warped writing scores 11.7%, writing without dots 28.4% |
 | Bad inputs | the `expected` result for all 16, no crash | manifest |
 
-Set the speech limits again once ticket R1 has a clean baseline, and the legibility limit after the full run.
+These limits were set before the T1a exam and were not moved after it.
 
 ## Rebuilding
 

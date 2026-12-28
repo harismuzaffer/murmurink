@@ -84,10 +84,16 @@ async def test_too_many_pages(client):
 
 
 @pytest.mark.parametrize("text, code", [
-    ("", "no_text"), (" \n ", "no_text"), ("hello", "no_arabic"), ("ا" * 6000, "text_too_long"),
+    ("hello", "no_arabic"), ("ا" * 6000, "text_too_long"),
 ])
 async def test_bad_text(client, text, code):
     assert (await problem_with(client, form(picture(), texts=[text])))["code"] == code
+
+
+@pytest.mark.parametrize("text", ["", " \n "])
+async def test_a_page_needs_no_text(client, text):
+    response = await client.post("/api/learn", data=form(picture(), texts=[text]))
+    assert response.status == 202
 
 
 async def test_broken_forms(client):
