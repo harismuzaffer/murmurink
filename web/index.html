@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <!-- Filled in by khatt/server/app.py when there are accounts; read by account.js. -->
+  <meta name="khatt-account" content="">
   <title>Khatt</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
@@ -23,9 +25,19 @@
       <button id="speech-settings" class="quiet" data-t="speechSettings" popovertarget="speech-menu"></button>
       <button id="page-settings" class="quiet" data-t="pageSettings" popovertarget="page-menu"></button>
       <button id="language" class="quiet" data-t="otherLanguage"></button>
+      <button id="open-account" class="quiet" data-t="account" popovertarget="account-menu" hidden></button>
     </div>
     <div id="speech-menu" class="menu" popover role="group" data-t-label="speechSettings"></div>
     <div id="page-menu" class="menu" popover role="group" data-t-label="pageSettings"></div>
+    <div id="account-menu" class="menu" popover role="group" data-t-label="accountMenu">
+      <p><span data-t="loggedInAs"></span><strong><bdi id="account-name"></bdi></strong></p>
+      <p id="is-owner" data-t="isOwner"></p>
+      <button id="open-people" data-t="people"></button>
+      <button id="change-password" data-t="changePassword"></button>
+      <button id="log-out" data-t="logOut"></button>
+      <button id="log-out-everywhere" data-t="logOutEverywhere"></button>
+      <button id="delete-account" class="danger-text" data-t="deleteAccount"></button>
+    </div>
   </header>
 
   <!-- Gives ink one colour and keeps its soft edges. The colours are the same as --one-ink in style.css. -->
@@ -110,13 +122,12 @@
 
   <dialog id="add-dialog" aria-labelledby="add-title">
     <div class="dialog-head">
-      <h2 id="add-title"></h2>
+      <h2 id="add-title" data-t="addTitle"></h2>
       <button class="quiet close" data-t="close"></button>
     </div>
     <p class="problem" role="alert"></p>
 
     <form id="pages-step" novalidate>
-      <p id="improving"></p>
       <p data-t="photoHelp"></p>
       <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="unseen">
       <label for="photos" class="button" data-t="choosePhotos"></label>
@@ -136,19 +147,14 @@
     </div>
 
     <form id="preview-step" novalidate hidden>
-      <div id="old-version">
-        <h3 data-t="oldVersion"></h3>
-        <div id="old-sample" class="ink-sample" dir="rtl" lang="ar"></div>
-      </div>
-      <h3 id="preview-title"></h3>
+      <h3 id="preview-title" data-t="previewTitle"></h3>
       <div id="sample" class="ink-sample" dir="rtl" lang="ar"></div>
       <div id="naming">
         <label for="new-name" data-t="nameLabel"></label>
         <input id="new-name" maxlength="40" autocomplete="off" dir="auto">
       </div>
       <div class="actions">
-        <button class="primary" id="save-learned"></button>
-        <button type="button" id="keep-old" data-t="keepOld"></button>
+        <button class="primary" id="save-learned" data-t="save"></button>
         <button type="button" id="other-photos" class="quiet" data-t="tryAgain"></button>
       </div>
     </form>
@@ -176,6 +182,64 @@
     <p class="problem" role="alert"></p>
     <ul id="own-list"></ul>
     <p id="no-words" data-t="noWords"></p>
+  </dialog>
+
+  <!-- For accounts; account-menu.js and people.js. The hidden names are for password managers. -->
+  <dialog id="password-dialog" aria-labelledby="password-title">
+    <div class="dialog-head">
+      <h2 id="password-title" data-t="changePassword"></h2>
+      <button class="quiet close" data-t="close"></button>
+    </div>
+    <p class="problem" role="alert"></p>
+    <form method="post" novalidate>
+      <input class="account-name" name="username" autocomplete="username" hidden>
+      <label for="old-password" data-t="oldPassword"></label>
+      <input id="old-password" type="password" autocomplete="current-password" dir="ltr">
+      <label for="new-password" data-t="newPassword"></label>
+      <input id="new-password" type="password" autocomplete="new-password" dir="ltr" aria-describedby="new-password-help">
+      <p id="new-password-help" class="help" data-t="passwordHelp"></p>
+      <div class="actions"><button class="primary" data-t="changePassword"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="leave-dialog" aria-labelledby="leave-title">
+    <div class="dialog-head">
+      <h2 id="leave-title"></h2>
+      <button class="quiet close" data-t="close"></button>
+    </div>
+    <p class="problem" role="alert"></p>
+    <form method="post" novalidate>
+      <p id="leave-help"></p>
+      <div id="leave-password">
+        <input class="account-name" name="username" autocomplete="username" hidden>
+        <label for="delete-password" data-t="yourPassword"></label>
+        <input id="delete-password" type="password" autocomplete="current-password" dir="ltr">
+      </div>
+      <div class="actions">
+        <button class="danger" id="leave"></button>
+        <button type="button" id="stay" data-t="cancel"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="people-dialog" aria-labelledby="people-title">
+    <div class="dialog-head">
+      <h2 id="people-title" data-t="people"></h2>
+      <button class="quiet close" data-t="close"></button>
+    </div>
+    <p class="problem" role="alert"></p>
+    <p data-t="inviteHelp"></p>
+    <form id="invite" novalidate>
+      <label for="invite-note" data-t="inviteFor"></label>
+      <div class="in-row">
+        <input id="invite-note" maxlength="40" autocomplete="off" dir="auto">
+        <button class="primary" data-t="invite"></button>
+      </div>
+    </form>
+    <div id="new-link" role="status"></div>
+    <div id="open-links"></div>
+    <h3 data-t="accounts"></h3>
+    <ul id="people"></ul>
   </dialog>
 </body>
 </html>

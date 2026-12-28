@@ -5,10 +5,10 @@ import time
 import numpy as np
 import pytest
 
-from helpers import add_handwriting
+from helpers import add_handwriting, place
 from khatt.handwriting import stand_in as handwriting
 from khatt.server import dictation
-from khatt.server.app import DICTATIONS, ENGINE, INKER
+from khatt.server.app import ENGINE, TURNS
 from khatt.speech import Transcript
 from khatt.speech.stand_in import SCRIPT, SECONDS_PER_WORD
 
@@ -164,7 +164,7 @@ async def test_second_tab_is_told_to_wait_until_the_first_leaves(client):
     second = await client.ws_connect("/ws/dictate")
     assert (await second.receive_json(timeout=5))["code"] == "busy"
     await first.close()
-    while client.app[DICTATIONS]:
+    while client.app[TURNS].dictations:
         await asyncio.sleep(0.01)
     assert (await dictate(client, [VOICE] * 50)).words
 
@@ -280,7 +280,7 @@ async def test_leaving_after_stop_makes_room_at_once(client):
     await asyncio.sleep(0.2)
     started = time.perf_counter()
     await socket.close()  # returns once the server has noticed
-    while client.app[DICTATIONS]:
+    while client.app[TURNS].dictations:
         await asyncio.sleep(0.01)
     assert time.perf_counter() - started < 0.5
 
@@ -295,7 +295,7 @@ async def test_new_dictation_need_not_wait_for_late_ink(client, monkeypatch):
     await socket.send_bytes(VOICE * 90)
     await socket.send_json({"type": "stop"})
     await Page(socket).read_until_final()
-    assert client.app[DICTATIONS], "all ink is drawn already, so this tests nothing"
+    assert client.app[TURNS].dictations, "all ink is drawn already, so this tests nothing"
     page = await dictate(client, [VOICE] * 50)
     assert page.words
 
@@ -326,7 +326,7 @@ async def test_stopping_the_server_ends_a_dictation(client):
 async def test_a_handwriting_is_read_only_once(client, monkeypatch):
     """The dictation and its first words all ask for it at the same time."""
     one = await add_handwriting(client)
-    inker = client.app[INKER]
+    inker = place(client).inker
     inker.forget(one)
     loads = []
     load = handwriting.load

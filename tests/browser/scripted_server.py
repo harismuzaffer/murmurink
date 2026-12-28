@@ -27,7 +27,7 @@ class Speaker:
         page.route("**/api/abilities", lambda route: route.fulfill(json=abilities))
         page.route("**/api/words", self.answer_words)
         page.route("**/api/harakat", self.answer_harakat)
-        page.route_web_socket("**/ws/dictate", self.connect)
+        page.route_web_socket("**/ws/dictate*", self.connect)
         page.reload()
         expect(page.locator(".typing")).to_be_editable()
 

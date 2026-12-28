@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Khatt: device test</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/engine/test-page.css">
+  <script type="module" src="/static/engine/test-page.js"></script>
+</head>
+<body>
+  <header>
+    <span class="name" data-t="title">Khatt</span>
+    <button id="language" class="quiet" data-t="otherLanguage"></button>
+  </header>
+
+  <main>
+    <noscript><p>Khatt needs JavaScript. يحتاج «خط» إلى JavaScript.</p></noscript>
+    <h1 data-t="heading"></h1>
+    <p data-t="intro"></p>
+
+    <div id="choices">
+      <fieldset>
+        <legend data-t="spoken"></legend>
+        <label><input type="radio" name="spoken" value="ar" checked> <span data-t="arabic"></span></label>
+        <label><input type="radio" name="spoken" value="en"> <span data-t="english"></span></label>
+      </fieldset>
+      <label id="harakat-choice"><input type="checkbox" id="harakat"> <span data-t="harakat"></span></label>
+      <label><input type="checkbox" id="long"> <span data-t="long"></span></label>
+    </div>
+
+    <div class="buttons">
+      <button id="check" class="primary" data-t="check"></button>
+      <button id="talk" class="primary"></button>
+    </div>
+    <p id="state" role="status"></p>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <p id="problem" role="alert"></p>
+
+    <section id="result" hidden aria-live="polite">
+      <h2 id="verdict"></h2>
+      <p id="meaning"></p>
+      <table id="numbers"></table>
+      <button id="copy" class="quiet" data-t="copy"></button>
+    </section>
+
+    <p id="text"></p>
+    <p id="credit" class="help"><span data-t="credit"></span>
+      <a href="/engine-files/engine-source.tar.gz" download data-t="source"></a></p>
+  </main>
+</body>
+</html>

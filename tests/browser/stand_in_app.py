@@ -8,7 +8,7 @@ import os
 import time
 
 from khatt import parts
-from khatt.__main__ import read_options, serve
+from khatt.__main__ import open_accounts, read_options, serve
 from khatt.handwriting import stand_in
 from khatt.speech.stand_in import ScriptedEngine, ScriptedSession
 
@@ -40,4 +40,5 @@ if __name__ == "__main__":
     if "INK_SECONDS" in os.environ:
         stand_in.FontProfile = SlowProfile
     method = parts.handwriting if os.environ.get("KHATT_APP") == "real ink" else stand_in
-    serve(Engine(), method, read_options())
+    options = read_options()
+    serve(Engine(), method, options, open_accounts(options))

@@ -8,7 +8,7 @@ import pytest
 from helpers import add_handwriting
 from khatt.handwriting import stand_in
 from khatt.server import dictation
-from khatt.server.app import DICTATIONS, HARAKAT, create_app
+from khatt.server.app import HARAKAT, TURNS, create_app
 from khatt.server.inker import is_writable
 from khatt.speech import Transcript
 from khatt.speech.stand_in import ScriptedEngine
@@ -242,7 +242,7 @@ async def test_a_new_dictation_need_not_wait_for_harakat(marking_client, vowels)
     socket = await listen(marking_client, harakat=True)
     await socket.send_json({"type": "stop"})
     await Page(socket).read_until_final()
-    assert marking_client.app[DICTATIONS]
+    assert marking_client.app[TURNS].dictations
     assert (await dictate(marking_client, [VOICE])).words
 
 

@@ -10,7 +10,7 @@ The measurements behind the limits are in docs/tickets/W2.md.
 """
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -31,6 +31,9 @@ MAYBE = {3: 0.10, 4: 0.16, 5: 0.24, 6: 0.28, 7: 0.36}
 MOST_STRENGTH = 7
 MAYBE_CONSONANTS = 3
 WORTH_A_WORD = 0.2  # a word at the edge of a phrase must bring the sound at least this much nearer (a vowel is 0.25)
+# Words that often come after a phrase, so they are not surely its misheard end ("Shukra in the morning").
+FOLLOWERS = frozenset("i im ive ill id am you we he she it they this that is are was a an the all and or but so if"
+                      " in on at to of for from with my your our will can".split())
 CLEAR_LEAD = 0.05  # a second phrase that is this near makes the choice a guess
 
 
@@ -124,7 +127,7 @@ def squeeze(sound: str) -> str:
     return REPEATED.sub(r"\1\2", sound)
 
 
-# What it costs to take one sound for another; anything else costs 1.2.
+# What it costs to take one sound for another; anything else costs UNLIKE.
 NEAR = """
     sz .4  sS .4  sT .4  zT .4  zJ .5  zd .6  CJ .4  CS .4  SJ .5  Ct .6  dt .4  dT .4  tT .4  dJ .6
     kg .4  kh .6  gh .6  bp .3  fv .3  bv .4  pf .5  bf .6  vw .3  fw .5  mn .5  lr .6
@@ -133,7 +136,8 @@ NEAR = """
 EASILY_LOST = {"a": 0.25, "i": 0.25, "u": 0.25, "h": 0.35, "w": 0.4, "y": 0.4, "r": 0.5}
 ALL_SOUNDS = "abdfghiklmnprstuvwyzSCJT"
 DROP = {sound: EASILY_LOST.get(sound, 1.0) for sound in ALL_SOUNDS}
-CHANGE = {one: {other: 0.0 if one == other else 1.2 for other in ALL_SOUNDS} for one in ALL_SOUNDS}
+UNLIKE = 1.2
+CHANGE = {one: {other: 0.0 if one == other else UNLIKE for other in ALL_SOUNDS} for one in ALL_SOUNDS}
 for (one, other), cost in zip(NEAR[::2], NEAR[1::2]):
     CHANGE[one][other] = CHANGE[other][one] = float(cost)
 CHEAPEST_CHANGE, CHEAPEST_DROP = 0.3, 0.5  # of the strong consonants in the lists above
@@ -202,6 +206,21 @@ class Index:
     def cost(self, words: str, phrase: Phrase) -> float:
         """How far some words are from one phrase, not divided by its length."""
         return min(distance(sound_of(words), sound) for sound in self.sounds[phrase])
+
+    def is_cut_off(self, words: str, phrase: Phrase) -> bool:
+        """Whether the last strong consonant is still to come: "asalam will like" has no m for "alaikum"."""
+        heard = sound_of(words)
+        whole = min(self.sounds[phrase], key=lambda sound: distance(heard, sound))
+        mine, last = heard.translate(NOT_STRONG)[-1:], whole.translate(NOT_STRONG)[-1:]
+        return bool(mine and last) and CHANGE[mine][last] >= UNLIKE
+
+    def is_completed(self, words: list[str], phrase: Phrase) -> bool:
+        """Whether the last word brings the missing end: "asalam will like" + "him", but not + "my" or "I'm"."""
+        shorter, whole = " ".join(words[:-1]), " ".join(words)
+        ends_alike = (sound_of(whole)[-1:] in VOWELS) == (sound_of(phrase.fine[0])[-1:] in VOWELS)
+        return (len(words) > 1 and words[-1] not in FOLLOWERS and ends_alike
+                and self.is_cut_off(shorter, phrase) and not self.is_cut_off(whole, phrase)
+                and self.cost(whole, phrase) < self.cost(shorter, phrase))
 
     def _nearest(self, sound: str) -> tuple[Phrase, float, bool] | None:
         """The phrase that sounds most like this, how far it is per consonant, and whether it is the only one near."""
@@ -342,18 +361,25 @@ def matches(texts: list[str], index: Index) -> Iterator[Match]:
                 break
             if pieces[stop - 1]:
                 match = judge(start, stop, joined, pieces, any(rare[start:stop]), index)
-                if match and (match.phrase is None or is_tight(match, pieces, index)):
-                    yield match
+                if match and (match.phrase is None or is_tight(match, texts, pieces, index)):
+                    match = with_its_end(match, texts, pieces, index)
+                    if match:
+                        yield match
             if stop < len(texts) and is_new_sentence(texts[stop - 1], texts[stop]):
                 break
 
 
-def is_tight(match: Match, pieces: list[str], index: Index) -> bool:
+def is_tight(match: Match, texts: list[str], pieces: list[str], index: Index) -> bool:
     """Whether every word at the edges belongs to the phrase: "al hamdulillah I" must not swallow the "I"."""
     words = pieces[match.start:match.stop]
     if " ".join(filter(None, words)) in index.listed:
         return True
     cost = index.cost(" ".join(words), match.phrase)
+    has_pause = len(words) > 1 and ends_with_mark(texts[match.stop - 2])
+    brings_the_end = not has_pause and index.is_completed(words, match.phrase)
+    if len(words) > 1 and words[-1] in index.ordinary and not brings_the_end:
+        if index.is_cut_off(" ".join(words[:-1]), match.phrase) and not index.is_cut_off(" ".join(words), match.phrase):
+            return False  # "asalam will like my": the m is there, but "my" is no end of "alaikum"
     for first in range(len(words)):
         for last in range(first + 1, len(words) + 1):
             inner = " ".join(filter(None, words[first:last]))
@@ -366,9 +392,25 @@ def is_tight(match: Match, pieces: list[str], index: Index) -> bool:
             near = index.nearest(sound_of(inner)) if index.ordinary.issuperset(filter(None, others)) else None
             if near and near[0] != match.phrase and near[1] <= match.distance:
                 return False  # "of Iqbel it" is Iqbal and two ordinary words, not Iqbaliyat
-            if index.cost(inner, match.phrase) < cost + WORTH_A_WORD * left_out:
+            is_without_end = (first, last) == (0, len(words) - 1)
+            worth = 0 if brings_the_end and is_without_end else WORTH_A_WORD * left_out
+            if index.cost(inner, match.phrase) < cost + worth:
                 return False
     return True
+
+
+def with_its_end(match: Match, texts: list[str], pieces: list[str], index: Index) -> Match | None:
+    """Do not surely replace a part of a phrase, because the rest would stay behind as a scrap."""
+    words = pieces[match.start:match.stop]
+    if match.phrase is None or "".join(words) in index.known:
+        return match
+    if words[-1] in FOLLOWERS and len(words) > 1:
+        return replace(match, is_sure=False)
+    if ends_with_mark(texts[match.stop - 1]) or not index.is_cut_off(" ".join(words), match.phrase):
+        return match
+    if match.stop == len(texts):
+        return None  # the end may be the next word, and a fix that is sent now would be in its way
+    return replace(match, is_sure=False)
 
 
 def judge(start: int, stop: int, joined: str, pieces: list[str], is_rare: bool, index: Index) -> Match | None:
@@ -400,12 +442,18 @@ def judge(start: int, stop: int, joined: str, pieces: list[str], is_rare: bool, 
 
 
 SENTENCE_END = re.compile(r"[.?!؟۔]\W*$")
+MARK_AT_END = re.compile(r"[.,;:?!،؛؟۔]\W*$")
 ENDING = re.compile(r"(['’]s)?([^\w]*)$")
 
 
 def is_new_sentence(word: str, following: str) -> bool:
     """Whether a sentence ends between two words. The recogniser also puts full stops inside strange phrases."""
     return bool(SENTENCE_END.search(word)) and not following[:1].islower()
+
+
+def ends_with_mark(word: str) -> bool:
+    """Whether the recogniser heard a pause after a word."""
+    return bool(MARK_AT_END.search(word))
 
 
 def without_ending(word: str) -> tuple[str, str]:

@@ -1,13 +1,16 @@
 // Calls to the local server.
+import { accountHeaders } from "./account.js";
 import { Problem } from "./problem.js";
 
+const LOGIN_ENDED = ["not_logged_in", "account_changed"]; // app.js then leaves the page
+
 async function call(method, path, body) {
-  const options = { method };
+  const options = { method, headers: { ...accountHeaders } };
   if (body instanceof FormData) {
     options.body = body;
   } else if (body) {
     options.body = JSON.stringify(body);
-    options.headers = { "Content-Type": "application/json" };
+    options.headers["Content-Type"] = "application/json";
   }
   let response;
   try {
@@ -22,7 +25,10 @@ async function call(method, path, body) {
   } catch (error) {
     throw new Problem("bad_answer", { cause: error });
   }
-  if (!response.ok) throw new Problem(content.code, content);
+  if (!response.ok) {
+    if (LOGIN_ENDED.includes(content.code)) document.dispatchEvent(new Event("khatt-login-ended"));
+    throw new Problem(content.code, content);
+  }
   return content;
 }
 
@@ -57,17 +63,30 @@ export const api = {
     return inks;
   },
 
-  // pages: a list of {file, text}. With the id of a saved handwriting, its own pages are learned as well.
-  startLearning(pages, improves = null) {
+  // pages: a list of {file, text}
+  startLearning(pages) {
     const form = new FormData();
     for (const { file, text } of pages) {
       form.append("page", file);
       form.append("text", text);
     }
-    return call("POST", improves ? `/api/handwritings/${improves}/pages` : "/api/learn", form);
+    return call("POST", "/api/learn", form);
   },
   learning: (id) => call("GET", `/api/learn/${id}`),
   discard: (id) => call("DELETE", `/api/learn/${id}`),
   save: (id, name) => call("POST", `/api/learn/${id}/save`, { name }),
-  replace: (id) => call("POST", `/api/learn/${id}/replace`),
+
+  logOut: () => call("POST", "/api/logout"),
+  logOutEverywhere: () => call("DELETE", "/api/account/sessions"),
+  changePassword: (old, password) => call("PUT", "/api/account/password", { old, new: password }),
+  deleteAccount: (password) => call("POST", "/api/account/delete", { password }),
+
+  // For the owner. A new link is {address, expires, ...}; its address is never given again.
+  people: () => call("GET", "/api/accounts"),
+  invite: (note) => call("POST", "/api/links", { note }),
+  withdraw: (link) => call("DELETE", `/api/links/${link}`),
+  resetLink: (id, password) => call("POST", `/api/accounts/${id}/reset`, { password }),
+  block: (id, password) => call("POST", `/api/accounts/${id}/block`, { password }),
+  unblock: (id) => call("DELETE", `/api/accounts/${id}/block`),
+  removePerson: (id, password) => call("POST", `/api/accounts/${id}/delete`, { password }),
 };

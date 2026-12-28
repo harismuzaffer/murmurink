@@ -9,7 +9,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from khatt.server.problems import Problem
 
-MAX_PAGES = 8
+MAX_PAGES = 5
 MAX_FILE_BYTES = 25 * 1024 * 1024
 MAX_TEXT_CHARACTERS = 5_000
 MAX_PIXELS = 60_000_000
@@ -17,26 +17,21 @@ MIN_LONG_SIDE = 800
 FORMATS = ("JPEG", "PNG", "WEBP")
 
 
-async def read_form(request: web.Request, saved: int = 0) -> tuple[list[bytes], list[str]]:
-    """Read the `page` files and `text` fields of the learning form; they pair up in order.
-
-    `saved` pages exist already: they count towards the limit, and the new ones are numbered after them.
-    """
-    room = MAX_PAGES - saved
-    too_many = Problem("too_many_new", room=room) if saved else Problem("too_many_pages")
+async def read_form(request: web.Request) -> tuple[list[bytes], list[str]]:
+    """Read the `page` files and `text` fields of the learning form; they pair up in order."""
     if request.content_type != "multipart/form-data":
         raise Problem("bad_request")
     files, texts = [], []
     try:
         async for part in await request.multipart():
             if part.name == "page":
-                if len(files) == room:
-                    raise too_many
-                files.append(await read_limited(part, MAX_FILE_BYTES, "file_too_big", saved + len(files) + 1))
+                if len(files) == MAX_PAGES:
+                    raise Problem("too_many_pages")
+                files.append(await read_limited(part, MAX_FILE_BYTES, "file_too_big", len(files) + 1))
             elif part.name == "text":
-                if len(texts) == room:
-                    raise too_many
-                raw = await read_limited(part, MAX_TEXT_CHARACTERS * 4, "text_too_long", saved + len(texts) + 1)
+                if len(texts) == MAX_PAGES:
+                    raise Problem("too_many_pages")
+                raw = await read_limited(part, MAX_TEXT_CHARACTERS * 4, "text_too_long", len(texts) + 1)
                 texts.append(raw.decode("utf-8"))
             else:
                 raise Problem("bad_request")
@@ -46,7 +41,7 @@ async def read_form(request: web.Request, saved: int = 0) -> tuple[list[bytes], 
         raise Problem("no_pages")
     if len(files) != len(texts):
         raise Problem("bad_request")
-    return files, [check_text(text, number) for number, text in enumerate(texts, start=saved + 1)]
+    return files, [check_text(text, number) for number, text in enumerate(texts, start=1)]
 
 
 async def read_limited(part, limit: int, code: str, page: int) -> bytes:

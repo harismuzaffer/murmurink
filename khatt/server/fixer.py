@@ -50,6 +50,18 @@ class Fixer:
     def find_slips(self, words, language, _):
         return [] if self.slips is None else self.slips.find(words, language)
 
+    def forget(self) -> None:
+        """Forget all words that were asked about, because somebody deletes everything. The finders keep recent ones."""
+        self.thread.submit(clear_caches, [self.phrases, self.slips])
+
     def close(self) -> None:
         """Stop the thread."""
         self.thread.shutdown(wait=False, cancel_futures=True)
+
+
+def clear_caches(modules: list[ModuleType | None]) -> None:
+    """Empty every `lru_cache` of these modules."""
+    for module in filter(None, modules):
+        for function in vars(module).values():
+            if hasattr(function, "cache_clear"):
+                function.cache_clear()

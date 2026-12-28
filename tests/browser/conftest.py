@@ -32,7 +32,8 @@ FAKE_MICROPHONE = {
 class Server:
     """The app in its own process, on a free port and a temporary data folder."""
 
-    def __init__(self, data, module, environment):
+    def __init__(self, data, module, environment, *options):
+        self.options = options
         self.module = module
         self.environment = ENVIRONMENT | environment
         with socket.socket() as free:
@@ -44,7 +45,8 @@ class Server:
 
     def start(self):
         self.process = subprocess.Popen(
-            [sys.executable, "-m", self.module, "--port", str(self.port), "--data", str(self.data)], cwd=PROJECT, env=self.environment)
+            [sys.executable, "-m", self.module, "--port", str(self.port), "--data", str(self.data),
+             *self.options], cwd=PROJECT, env=self.environment)
         for _ in range(100):
             try:
                 urllib.request.urlopen(self.address, timeout=1).close()

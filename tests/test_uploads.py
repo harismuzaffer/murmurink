@@ -12,10 +12,9 @@ from aiohttp import FormData
 from PIL import Image
 from yarl import URL
 
-from helpers import add_handwriting, picture, wait_for_job
+from helpers import add_handwriting, picture, place, wait_for_job
 from khatt.handwriting import stand_in
 from khatt.server import app, handwritings, learning, uploads
-from khatt.server.app import INKER, LEARNING
 
 TEXT = "نص حكيم"
 
@@ -80,7 +79,7 @@ async def test_picture_with_too_many_pixels_is_not_decoded(client, monkeypatch):
 
 
 async def test_too_many_pages(client):
-    assert (await problem_with(client, form(*[picture()] * 9)))["code"] == "too_many_pages"
+    assert (await problem_with(client, form(*[picture()] * 6)))["code"] == "too_many_pages"
 
 
 @pytest.mark.parametrize("text, code", [
@@ -117,7 +116,7 @@ async def test_file_name_is_ignored(client, data):
     await client.post(f"/api/learn/{job['id']}/save", json={"name": "../../evil"})
     names = {str(path.relative_to(data.parent)) for path in data.parent.rglob("*") if path.is_file()}
     folder = f"data/handwritings/{job['id']}"
-    assert names == {"data/.gitignore", f"{folder}/meta.json", f"{folder}/page_1.png", f"{folder}/profile.json"}
+    assert names == {"data/.gitignore", f"{folder}/meta.json", f"{folder}/profile.json"}
 
 
 async def test_phone_photo_is_turned_upright(client, data):
@@ -172,7 +171,7 @@ async def test_rename_delete_and_bad_names(client, data):
         assert (await (await client.patch(f"/api/handwritings/{one}", json={"name": name})).json())["code"] == "bad_name"
     renamed = await (await client.patch(f"/api/handwritings/{one}", json={"name": "  جديد \n"})).json()
     assert renamed["name"] == "جديد"
-    assert json.loads((data / "handwritings" / one / "meta.json").read_text())["texts"] == [TEXT]
+    assert json.loads((data / "handwritings" / one / "meta.json").read_text())["pages"] == 1
     assert (await client.delete(f"/api/handwritings/{one}")).status == 204
     assert not (data / "handwritings" / one).exists()
     assert (await client.delete(f"/api/handwritings/{one}")).status == 404
@@ -214,7 +213,7 @@ async def test_word_that_cannot_be_drawn_is_left_out(client, monkeypatch):
 async def test_handwriting_saved_in_an_old_form(client, data):
     """The method refuses it; the user is told what to do."""
     one = await add_handwriting(client)
-    client.app[INKER].forget(one)
+    place(client).inker.forget(one)
     (data / "handwritings" / one / "profile.json").write_text("{}")
     response = await client.post(f"/api/handwritings/{one}/words", json={"words": []})
     assert (await response.json())["code"] == "unreadable_handwriting"
@@ -246,8 +245,8 @@ async def test_learning_stops_when_the_page_is_gone(client, monkeypatch):
     monkeypatch.setattr(stand_in, "LEARNING_SECONDS", 5)
     monkeypatch.setattr(learning, "FORGOTTEN_AFTER", 0.2)
     await client.post("/api/learn", data=form(picture()))
-    await asyncio.wait_for(client.app[LEARNING].task, 2)
-    assert not client.app[LEARNING].is_running
+    await asyncio.wait_for(place(client).learning.task, 2)
+    assert not place(client).learning.is_running
 
 
 async def test_crash_while_drawing_costs_one_word_only(client, monkeypatch):
@@ -270,7 +269,7 @@ async def test_page_that_comes_back_late_hears_that_learning_stopped(client, mon
     monkeypatch.setattr(stand_in, "LEARNING_SECONDS", 5)
     monkeypatch.setattr(learning, "FORGOTTEN_AFTER", 0.2)
     job = await (await client.post("/api/learn", data=form(picture()))).json()
-    await asyncio.wait_for(client.app[LEARNING].task, 2)
+    await asyncio.wait_for(place(client).learning.task, 2)
     job = await (await client.get(f"/api/learn/{job['id']}")).json()
     assert (job["state"], job["error"]["code"]) == ("failed", "learning_stopped")
 
@@ -337,7 +336,7 @@ async def learned(client):
 
 
 @pytest.mark.parametrize("error", [OSError, RuntimeError])
-async def test_failed_save_leaves_no_photos(client, data, monkeypatch, error):
+async def test_failed_save_leaves_nothing(client, data, monkeypatch, error):
     def fail(*_):
         raise error("bug")
 
@@ -356,7 +355,7 @@ async def test_unfinished_handwriting_is_never_listed(client, data, monkeypatch)
         write_json(path, content)
         listed.extend(handwritings.Handwritings.all(store))
 
-    store = client.app[app.HANDWRITINGS]
+    store = place(client).handwritings
     monkeypatch.setattr(handwritings, "write_json", look_then_write)
     await add_handwriting(client)
     assert listed == []
@@ -384,5 +383,5 @@ async def test_files_are_on_the_disk_before_the_handwriting_appears(client, data
     monkeypatch.setattr(os, "fsync", note)
     one = await add_handwriting(client)
     unfinished = data / "handwritings" / f".{one}"
-    assert {unfinished / name for name in ("page_1.png", "profile.json", "meta.json")} <= set(flushed)
+    assert {unfinished / name for name in ("profile.json", "meta.json")} <= set(flushed)
     assert flushed[-1] == data / "handwritings"

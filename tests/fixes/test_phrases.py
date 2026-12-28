@@ -83,6 +83,40 @@ BEFORE = "I a and he to my is we in so the as all said".split()
 AFTER = "I a and he to my is we in so are here or us".split()
 
 
+@pytest.mark.parametrize("text, right", [
+    ("Asalam will like him everyone", "Assalamu alaikum everyone"),  # "him" is the end of "alaikum"
+    ("He said, asalam will like him.", "He said, Assalamu alaikum."),
+])
+def test_an_ordinary_word_that_is_the_missing_end_goes_too(text, right):
+    assert fixed(text) == right
+
+
+@pytest.mark.parametrize("text", [
+    "asalam will like my friends", "asalam will like I'm Ali", "asalam will like it everyone", "I'll have Julila, I am fine",
+])
+def test_an_unsure_end_is_only_suggested(text):
+    found = fixes(text)
+    assert [(fix.start, fix.stop, fix.is_sure) for fix in found] == [(0, 3, False)]
+
+
+@pytest.mark.parametrize("text", [
+    "Shukra in the morning", "Alhandoli all is good", "a salam or lake in the house",
+    "hiderbard you know", "Barakalu fique I'm fine",
+])
+def test_a_word_that_often_follows_is_never_surely_taken(text):
+    assert all(fix.stop <= len(text.split()) - 2 for fix in fixes(text) if fix.is_sure)
+
+
+def test_a_phrase_without_its_end_waits_for_the_next_word():
+    # The server drops a fix that overlaps an earlier one, so half a phrase must not be fixed first.
+    assert fixes("asalam will like") == []
+    assert fixed("asalam will like.") == "Assalamu alaikum."
+
+
+def test_a_name_after_ill_have_stays():
+    assert fixes("I'll have Jalila call you and I'll have Juliana too") == []
+
+
 def lost_neighbours(spellings, language="en", own=(), before=BEFORE, after=AFTER):
     """Ordinary words beside a phrase that a fix, sure or not, would take away."""
     listed = {simple(spelling) for spelling in spellings}

@@ -16,7 +16,7 @@ Lighter words may still change. Press Ctrl+C in the terminal to stop Khatt.
 ## Add your handwriting
 
 1. Take a photo of any Arabic page you have written: dark pen, plain paper, flat, in even light, filling the picture.
-   JPG, PNG or WebP; iPhone HEIC is not supported. Two pages give a closer result than one.
+   JPG, PNG or WebP; iPhone HEIC is not supported. Two pages give a closer result than one; five is the most.
 2. Click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about half a minute for three photos, once.
 3. Check the preview, name it and save it. It is then in use.
 
@@ -26,11 +26,11 @@ what the page says. No written page yet? The same window has a text to copy that
 ## Good to know
 
 - Your text stays in Firefox on this computer, unencrypted, until you press **Clear**.
-- Handwritings and their photos are stored in `data/handwritings/`. **Manage** renames or deletes them.
+- Handwritings are stored in `data/handwritings/`. **Manage** renames or deletes them. Your photos are not kept: once learning has
+  ended only the learned ink is left. Handwritings from older versions still have their photos in their folder, `page_1.png` and so on.
 - **Page** at the top changes the writing size, line spacing, paper, background and ink colour. The browser remembers it, and
   **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
-- To make a handwriting better, open **Manage** and press **Add pages**. Khatt learns again from the saved and the new
-  photos together (8 pages at most) and shows both versions. The old one stays until you press **Use the new version**.
+- A saved handwriting does not change. For a better one, add a new handwriting from more or better photos, then delete the old one.
 - Click a word to correct it, or click anywhere and type. This also works while you speak; only the lighter words are locked.
   Ctrl+Z takes back any change.
 - **New line**, **New paragraph** and **Title** under the page work while you speak and afterwards. The small bar shows where the
@@ -56,7 +56,10 @@ This was only run on the computer Khatt was built on. A fresh install is not tes
 ## On the server
 
 `deploy/ship.sh` uploads this folder to the server and restarts Khatt there. `deploy/murmurink.caddy` is the Caddy part:
-it needs a password hash from `caddy hash-password`. Handwritings on the server are kept in `~/khatt/data`.
+it needs a password hash from `caddy hash-password`. The data on the server is kept in `~/khatt/data`.
+
+Khatt can also ask everybody to log in with an account of their own (`--accounts`). This is built but switched off, and not released:
+`docs/tickets/L1.md` says how to use it and what is left to do. Until then the shared password of Caddy protects the server.
 
 ## If something goes wrong
 
@@ -80,8 +83,9 @@ it needs a password hash from `caddy hash-password`. Handwritings on the server 
 | `khatt/speech/` | Live recognition |
 | `khatt/handwriting/` | Learning a hand and drawing words |
 | `khatt/harakat/` | Adding harakat to Arabic words |
-| `khatt/server/`, `web/` | Local server and page |
-| `tests/` | Tests: `uv run pytest --ignore tests/browser` |
+| `khatt/server/`, `web/` | Server and page |
+| `khatt/accounts/` | Login, invitations and limits, for a server that several people use |
+| `tests/` | Tests: `uv run pytest`, or without the slow part `uv run pytest --ignore tests/browser` |
 | `evaluation/`, `testdata/` | Final exams and their data. Some of it is non-commercial: do not ship it |
 | `experiments/` | Research code; the app does not use it |
 | `docs/ARCHITECTURE.md` | How the parts connect |

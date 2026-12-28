@@ -1,4 +1,6 @@
 // Connects the controls, the writing area and the server.
+import { account, isStillMine, watchLogin } from "./account.js";
+import { AccountMenu } from "./account-menu.js";
 import { api } from "./api.js";
 import { Dictation } from "./dictation.js";
 import { AddDialog, ManageDialog } from "./handwritings.js";
@@ -15,7 +17,7 @@ import { Paper } from "./paper.js";
 import { Phone } from "./phone.js";
 import { Problem } from "./problem.js";
 import { SpeechOptions } from "./speech-options.js";
-import { read, write } from "./storage.js";
+import { forgetAll, read, write } from "./storage.js";
 import { explain, localNumber, switchLanguage, t, translatePage } from "./strings.js";
 
 const REMEMBER = "khatt-handwriting";
@@ -25,6 +27,9 @@ const QUIET_SECONDS = 5;
 const LOUD_LEVEL = 0.15; // fills the ring around the button
 
 const LASTING = ["cleared", "addingHarakat", "stillWorking"]; // messages that are true for as long as they stand
+
+// After these the login may be over. A connection that is refused for that reason gives no reason at all.
+const LOGIN_PROBLEMS = ["logged_out", "server_down"];
 
 const find = (id) => document.getElementById(id);
 const speak = find("speak");
@@ -38,6 +43,7 @@ let message = null; // {key or problem, values}, kept so that it can be translat
 let undoClear = null;
 const keptText = new KeptText();
 let keeping = null; // timer of the next save of the text
+let isLeaving = false; // the text in this browser is removed, and must not be stored again
 
 const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: onMoved, buttons: find("layout-tools") });
 const phone = new Phone(paper);
@@ -49,13 +55,13 @@ const offer = new Offer(find("offer"), { onLeft: () => speak.focus() });
 const corrections = new Corrections(paper.editor, offerOwnWord);
 const ownWordsDialog = new OwnWordsDialog();
 const look = new Look(find("sheet"), find("page-menu"), { onChange: showLook });
-const addDialog = new AddDialog({ onSaved: useNew, onImproved: showImproved });
+const addDialog = new AddDialog({ onSaved: useNew });
 const manageDialog = new ManageDialog({
   getList: refreshList,
-  onAddPages: (one) => addDialog.open(one),
   onRenamed: showRenamed,
   onRemoved: dropRemoved,
 });
+new AccountMenu({ onPasswordChanged: () => say("passwordChanged"), onLeaving: stopKeeping });
 
 // --- Messages
 
@@ -68,6 +74,7 @@ function complain(problem) {
   if (!(problem instanceof Problem)) console.error(problem);
   message = { problem };
   showMessage();
+  if (account && LOGIN_PROBLEMS.includes(problem.code)) checkLogin();
 }
 
 const hasProblem = () => Boolean(message?.problem) || ["tooQuiet", "noSpeech"].includes(message?.key);
@@ -105,7 +112,7 @@ function onMoved() {
 
 function onTextChanged() {
   showTools();
-  keeping ??= setTimeout(keepText, KEEP_EVERY);
+  if (!isLeaving) keeping ??= setTimeout(keepText, KEEP_EVERY);
 }
 
 function keepText() {
@@ -115,6 +122,34 @@ function keepText() {
 }
 
 addEventListener("pagehide", () => keeping && keepText());
+
+// --- The login
+
+function stopKeeping() {
+  isLeaving = true;
+  clearTimeout(keeping);
+  keeping = null;
+}
+
+// The text stays in the browser under this account, and is there again after the next login.
+function goToLogin() {
+  if (keeping) keepText();
+  location.replace("/"); // leads to the login, or to the page of whoever is logged in now
+}
+
+async function checkLogin() {
+  if (!(await isStillMine())) goToLogin();
+}
+
+document.addEventListener("khatt-login-ended", goToLogin);
+
+watchLogin((isForgotten) => {
+  if (isForgotten) {
+    stopKeeping();
+    forgetAll(); // the other tab could not reach what belongs to this tab only
+  }
+  goToLogin();
+});
 
 // --- Speaking
 
@@ -132,7 +167,7 @@ function showTools() {
   find("speak-short").textContent = t({ idle: "start_short", listening: "stop_short" }[state] ?? "wait_short");
   speak.setAttribute("aria-label", label);
   const idle = state === "idle";
-  for (const id of ["handwriting", "add", "manage", "page-settings", "speech-settings"]) find(id).disabled = !idle;
+  for (const id of ["handwriting", "add", "manage", "page-settings", "speech-settings", "open-account"]) find(id).disabled = !idle;
   for (const id of ["copy", "save-picture", "clear"]) find(id).disabled = !idle || paper.isEmpty;
   find("manage").hidden = !saved.length;
   find("speech-settings").hidden = options.isEmpty;
@@ -154,6 +189,7 @@ async function startSpeaking() {
   find("more").hidePopover();
   find("page-menu").hidePopover(); // settled words must not move while somebody speaks
   find("speech-menu").hidePopover();
+  find("account-menu").hidePopover();
   setState("starting");
   say(null);
   await loaded; // the button may be pressed before the page knows the chosen handwriting
@@ -282,19 +318,10 @@ function showRenamed(handwriting) {
   showChoices();
 }
 
-function showImproved(handwriting) {
-  showRenamed(handwriting);
-  if (current === handwriting.id) paper.redraw(); // the new version has new ink addresses
-  say("improved", { name: handwriting.name, count: localNumber(handwriting.pages) });
-}
-
 // The saved handwritings as they are now: another tab may have changed them.
 async function refreshList() {
-  const before = saved.find((one) => one.id === current);
   saved = await api.handwritings();
-  const after = saved.find((one) => one.id === current);
-  if (current && !after) choose(null);
-  else if (after?.revision !== before?.revision) paper.redraw();
+  if (current && !saved.some((one) => one.id === current)) choose(null);
   showChoices();
   showTools();
   return saved;

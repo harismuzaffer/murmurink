@@ -1,0 +1,19 @@
+[package]
+name = "khatt-engine"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "TinyASR for Khatt's web page: its C interface, plus what JavaScript needs to call it."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# build.py puts the pinned and patched source there
+tinyasr = { path = "../tinyasr", features = ["c-api"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

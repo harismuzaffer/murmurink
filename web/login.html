@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Khatt</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/login.css">
+  <script type="module" src="/static/login.js"></script>
+</head>
+<body>
+  <header>
+    <span class="name" data-t="title">Khatt</span>
+    <button id="language" class="quiet" data-t="otherLanguage"></button>
+  </header>
+
+  <main>
+    <noscript><p>Khatt needs JavaScript. يحتاج «خط» إلى JavaScript.</p></noscript>
+    <!-- One form for logging in, an invitation and a new password; login.js shows the parts that are needed.
+         method="post": if the script fails, a password must never end up in the address. -->
+    <form id="entry" method="post" novalidate hidden aria-labelledby="heading">
+      <h1 id="heading" tabindex="-1"></h1>
+      <p id="intro"></p>
+      <p id="problem" role="alert"></p>
+
+      <div class="field" id="name-field">
+        <label for="name" data-t="name"></label>
+        <input id="name" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" dir="auto">
+        <p id="name-help" class="help" data-t="nameHelp"></p>
+      </div>
+
+      <div class="field" id="password-field">
+        <label for="password"></label>
+        <div class="with-button">
+          <input id="password" name="password" type="password" dir="ltr" autocapitalize="none" spellcheck="false">
+          <button type="button" id="show" class="quiet" aria-controls="password"></button>
+        </div>
+        <p id="password-help" class="help" data-t="passwordHelp"></p>
+      </div>
+
+      <button id="send" class="primary"></button>
+      <p id="working" role="status"></p>
+      <p id="forgotten" class="help" data-t="forgotten"></p>
+      <button type="button" id="to-login" class="quiet" data-t="toLogin"></button>
+    </form>
+  </main>
+</body>
+</html>

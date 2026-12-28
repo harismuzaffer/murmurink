@@ -1,0 +1,18 @@
+# NOT IN USE: for a later release with accounts, see docs/tickets/L1.md. Khatt with its own accounts. Use this instead of murmurink.caddy only when the app runs with --accounts and the login
+# has been tried: without the shared password nothing else protects it.
+#
+# Leave trusted_proxies out: Caddy must write X-Forwarded-For itself, because the limits on tries go by that address.
+# Leave the access log off: the addresses of ink pictures contain the words that people have spoken.
+murmurink.xyz {
+	# Five photos of 25 MB, and a little for the rest.
+	request_body {
+		max_size 130MB
+	}
+	reverse_proxy 127.0.0.1:8765
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+		-Server
+	}
+}

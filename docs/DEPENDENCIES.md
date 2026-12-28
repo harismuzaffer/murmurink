@@ -6,7 +6,7 @@ Python packages are pinned in `uv.lock`. The web page uses no libraries, fonts o
 
 | Dependency | Why | Licence |
 |---|---|---|
-| aiohttp | Web server, WebSocket and uploads in one package | Apache 2.0 and MIT |
+| aiohttp | Web server, WebSocket and uploads in one package; at least 3.14, for `web.RequestKey` | Apache 2.0 and MIT |
 | numpy | Audio samples and page pictures as arrays | BSD-3-Clause |
 | pillow | Checks and decodes uploaded pictures; draws the stand-in handwriting of the tests | MIT-CMU |
 | opencv-python-headless | Cleans page pictures and warps ink | Apache 2.0 |
@@ -33,6 +33,10 @@ In the group `setup` of `pyproject.toml`, which the group `dev` includes. The se
 | Playpen Sans Arabic, in `khatt/handwriting/fonts/` | Letters that the user's page does not contain | SIL OFL 1.1 |
 | Model `rakansuliman/arabic-htr-small`, 81 MB, downloaded once and converted to `reader.onnx` by `uv run python -m khatt.handwriting.download` | Finds the letters on the user's page | **No licence stated.** Private use only for now; must not be redistributed |
 | Model Ichkil v0.3.0 (`ichkil/ichkil`), 22 MB, installed by `uv run python -m khatt.harakat.setup` | Adds harakat | MIT, stated by its author. Part of its training text is non-commercial: see `docs/tickets/H2.md` |
+| Two recordings in `web/engine/samples/`, from Google's FLEURS | Speech for the device test page | CC BY 4.0 |
+
+The program for the browser in `models/browser/` (not in git) is TinyASR (GPL-3.0-or-later) and Khatt's own code. Its source is offered
+beside it on the test page. Only building it needs Rust nightly 2026-12-15, kept apart from the user's own Rust: see `browser/README.md`.
 
 The page asks for the installed font Noto Naskh Arabic and falls back to any Arabic font.
 The stand-in handwriting uses Fedora's PakType Naskh, Droid Kufi, Vazirmatn and Noto Naskh; only the tests use it.

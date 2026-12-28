@@ -15,7 +15,7 @@ from khatt.server.app import create_app
 from khatt.speech import Transcript
 from khatt.speech.stand_in import ScriptedEngine
 from test_dictation import VOICE, use
-from test_speech_options import FATHA, StandInVowels, answers, listen
+from test_dictation_options import FATHA, StandInVowels, answers, listen
 
 
 @dataclass(frozen=True)

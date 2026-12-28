@@ -31,25 +31,22 @@ def is_writable(word: str) -> bool:
 
 
 class Inker:
-    """Draws words for saved handwritings and for the one being previewed."""
+    """Draws words for the saved handwritings of one person and for the one being previewed.
 
-    def __init__(self, handwritings: Handwritings):
+    `thread` is shared by all: one thread, because profiles need not be thread-safe, and drawing never competes
+    with itself.
+    """
+
+    def __init__(self, handwritings: Handwritings, thread: ThreadPoolExecutor):
         self.handwritings = handwritings
         self.profiles: dict[str, Profile] = {}
         self.revisions: dict[str, str] = {}  # part of the ink's address, so that no cache mixes two versions
         self.drawn: OrderedDict[tuple, WordInk] = OrderedDict()
-        # One thread: profiles need not be thread-safe, and drawing never competes with itself.
-        self.thread = ThreadPoolExecutor(1, thread_name_prefix="ink")
+        self.thread = thread
 
     def add_profile(self, handwriting: str, profile: Profile) -> None:
         """Make a freshly learned profile drawable before it is saved."""
         self.revisions[handwriting] = ""
-        self.profiles[handwriting] = profile
-
-    def replace(self, handwriting: str, profile: Profile, revision: str) -> None:
-        """Draw a saved handwriting with its new version from now on."""
-        self.forget(handwriting)
-        self.revisions[handwriting] = revision
         self.profiles[handwriting] = profile
 
     def forget(self, handwriting: str) -> None:
@@ -93,8 +90,6 @@ class Inker:
                 raise Problem("bad_word") from error
             if handwriting not in self.profiles:
                 raise Problem("not_found", 404)  # deleted while this word was being drawn
-            if self.profiles[handwriting] is not profile:
-                return await self.draw(handwriting, word, seed)  # replaced meanwhile: this ink is the old one
             self.drawn[key] = ink
         self.drawn.move_to_end(key)
         ink = self.drawn[key]
@@ -111,7 +106,3 @@ class Inker:
             "width": ink.width, "height": ink.height, "baseline": ink.baseline, "advance": ink.advance,
             "line_height": self.profiles[handwriting].line_height,
         }
-
-    def close(self) -> None:
-        """Stop the drawing thread."""
-        self.thread.shutdown(wait=False, cancel_futures=True)

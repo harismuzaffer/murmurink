@@ -309,3 +309,15 @@ def test_whole_flow_by_keyboard(page):
         seen.append(page.evaluate("document.activeElement.id"))
     assert [name for name in ("handwriting", "add", "copy", "save-picture", "clear") if name in seen] == \
         ["handwriting", "add", "copy", "save-picture", "clear"], seen
+
+
+def test_without_accounts_nothing_shows_them(page):
+    """Neither the menu nor the names in the browser's storage change."""
+    expect(page.locator("#open-account")).to_be_hidden()
+    assert page.locator("dialog[open], #account-menu:popover-open").count() == 0
+    speak(page, 4)
+    page.wait_for_timeout(700)
+    assert page.evaluate("Object.keys(localStorage).every((key) => !key.includes('@'))")
+    page.set_viewport_size({"width": 375, "height": 720})
+    page.locator("#open-more").click()
+    expect(page.locator("#open-account")).to_be_hidden()

@@ -14,6 +14,7 @@ speech engine --words so far--> handwriting renderer --word images--> browser pa
 | `khatt/speech/` | Live recognition | `SpeechEngine.open() -> Session`; `Session.feed(pcm: float32 array) -> Transcript or None`; `Session.finish() -> Transcript` | B1 |
 | `khatt/handwriting/` | Page to profile, text to ink | `learn(pages, texts, progress) -> Profile`; `Profile.save(folder)` / `load(folder)`; `Profile.draw_word(word, seed) -> WordInk` | B2, B3 |
 | `khatt/server/` | HTTP, WebSocket, saved handwritings | uses only the interfaces above | B4 |
+| `khatt/accounts/` | Login, invitations, limits; only with `--accounts` | docstring of `__init__.py` | L1 |
 | `web/` | Page: plain HTML, CSS and JavaScript, no build step | the WebSocket messages below | B4 |
 
 - `Transcript`: `settled: list[str]` (will not change) and `newest: list[str]` (may still change).
@@ -30,7 +31,7 @@ speech engine --words so far--> handwriting renderer --word images--> browser pa
 ## Rules
 - Text must never wait for ink: if drawing is late, show the word in the standard font and swap it.
 - Speech work runs off the server's event loop, so audio is never blocked.
-- Uploads: images only, size and dimension limits, decoded safely, stored under `data/handwritings/<id>/`.
+- Uploads: images only, size and dimension limits, decoded safely, never stored.
 - Refuse WebSocket and HTTP requests whose Host or Origin is not this local app.
 
 ## Amendments after B4 (22:38, accepted by the orchestrator)
@@ -42,17 +43,27 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - `Session` has no close: native memory must be freed when the object is deleted. Calls may come from different threads.
 - Settled words are never corrected, not even by `finish()`. After `final: true`, only late ink may follow.
 
-## Adding pages to a saved handwriting
-- `POST /api/handwritings/<id>/pages` takes the same form as `/api/learn` and starts a normal learning job, from the saved pages
-  first and then the new ones. `POST /api/learn/<job>/replace` puts the result in place; `DELETE /api/learn/<job>` keeps the old
-  version. Until `replace` nothing on the disk changes, and the preview is drawn under the job's id.
-- Page numbers in problems count the saved pages first. `saved: true` marks a problem with one of those.
-- `replace` writes the whole new version to `.<id>`, flushes it, and renames it to `.<id>.new`. Then the old folder is renamed to
-  `.<id>`, the new one to `<id>`, and the old one is removed. The next start finishes a replacement that a crash interrupted, so
-  there is always one complete version. `meta.json` is read again just before, so a rename in another tab is kept.
-- Each replacement gives the handwriting a new `revision` (in `meta.json`), which is part of every ink address. Browsers may
-  therefore keep ink for good. An address with an old revision answers 404.
-- A handwriting without its `page_N.png` files is refused (`photos_missing`): learning from the new pages alone would lose the rest.
+## Saved handwritings and photos (H3)
+- A saved handwriting never changes, except its name. On the disk: `ink.npz`, `profile.json`, and `meta.json` with `name`, `created`
+  and `pages` (a count). Photos and the texts of pages are only in memory, and are dropped when learning ends, before the preview.
+- A preview that nobody asks about for 30 minutes is dropped; the page asks every 5 minutes while it is open.
+- Older handwritings may have `page_N.png`, `texts` and a `revision` (part of the ink addresses). They keep working and the program
+  never removes these. A replacement that an older version left unfinished (`.<id>.new`) is still finished at the start.
+
+## Accounts (L1)
+- `khatt/accounts/` knows people, passwords, sessions and links; its docstring is the interface. `--accounts` switches it on. Without
+  it nothing asks for a login, and there is one place for all data, on the old folder.
+- `khatt/server/places.py`: a `Place` holds everything of one person: handwritings, own words, ink, learning. A handler marked
+  `@personal` gets the place of the session's account and must use nothing else. **A new route that shows personal data must be
+  `@personal`**; `tests/test_two_accounts.py` fails for a route that it does not know.
+- `khatt/server/turns.py`: how many may speak, learn or upload at once on the whole server. Raise the numbers there. Codes that end in
+  `_other` mean that somebody else is using it.
+- Data: `data/accounts.db` and `data/accounts/<id>/` with `handwritings/` and `words.json`.
+- The page knows its account from `<meta name="khatt-account">`, sends its id as `X-Khatt-Account` (`?account=` for the WebSocket), and
+  gets 409 `account_changed` if somebody else has logged in since. This only protects against mix-ups; the cookie alone decides.
+- `web/storage.js` adds the account's id to every key, except the language. Logging out removes them; a login that ends by itself does not.
+- Ink has `Vary: Cookie`, so that the next login in the same browser does not get it from the cache. All else under `/api/` is `no-store`.
+- `python -m khatt.accounts … adopt NAME` copies the data from before the accounts into one.
 
 ## The look of the page
 - `web/look.js` holds the choices of the "Page" menu, keeps them in `localStorage` (`khatt-page`) and writes them as data attributes

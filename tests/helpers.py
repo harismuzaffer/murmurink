@@ -5,6 +5,9 @@ import io
 from aiohttp import FormData
 from PIL import Image, ImageDraw
 
+from khatt.server.app import PLACES
+from khatt.server.places import ONLY_ONE
+
 
 def picture(kind="PNG", size=(1200, 900), blank=False, mode="L", **options) -> bytes:
     """An uploaded page: a few dark strokes on white."""
@@ -36,3 +39,8 @@ async def add_handwriting(client, name="خطي") -> str:
     response = await client.post(f"/api/learn/{job['id']}/save", json={"name": name})
     assert response.status == 201
     return (await response.json())["id"]
+
+
+def place(client, account=ONLY_ONE):
+    """What the server has for an account, or for the one user of an app without accounts."""
+    return client.app[PLACES].places[account]

@@ -152,3 +152,28 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - 28 Dec, 22:30. **E3 done** and put into the same release: the sheet has 84% of the height at 375x720 instead of 52%. Not tried on a real phone.
 - 28 Dec, 22:45. **S2, W2, F2, E2, E3 accepted**, 1,082 tests pass together (186 of them for the accounts, which are not released yet). On two
   processors harakat come 1.6 s after a word (median) instead of 4.3 s, words as fast as before.
+- 28 Dec, 22:50. **Released** (e577a54) and checked on the server with real and computer voices: harakat for the last word 1.1 s after speaking ends, final text
+  0.4 to 0.6 s after Stop, a greeting corrected. The image before it is kept there as `khatt-khatt:before-fixes`. Open: one fix leaves a scrap ("him").
+- Now running: L1 stage B with H3, S3, D1, M2, and W2 for the scrap.
+- 28 Dec, 23:15. **W2** scrap fixed, waits for the next update with S3. The orchestrator advised invitations over approving requests; not decided anew by the user.
+  Later idea: offline for daily use (speech, harakat, drawing, corrections on the device; learning once on the server); decided after the phone test of D1.
+
+## Next release after the present tickets: Khatt on the user's own device (the user's decision, 28 Dec, 23:20)
+- **Everything offline in the browser**: speech, harakat, corrections, drawing, and learning a handwriting too. No login needed, because nothing is on the server.
+- Later, not now: a paid option to save one's writings on the server. Only that would need accounts.
+- So L1 is finished and tested, stays switched off (`--accounts`), and is not released now; its security review waits until it is needed.
+- Order: (1) D1 with the phone test, (2) drawing and corrections, (3) learning, the hardest: 450 to 550 MB and an 81 MB reader today, (4) installable, works
+  offline, and a file to back up a handwriting, because browsers may delete their data.
+- Must be solved before giving it to others: the reader's weights have no stated licence, and TinyASR is GPL.
+
+## Decided on 28 Dec, late evening
+- **V1** (running): the interface is designed first (docs/design/), three directions, then the best one is built without asking the user again. Building
+  starts after L1 stage B, because both change web/. Released by itself.
+- Language becomes a dropdown for many languages. In the offline release a language is downloaded when first chosen; only languages tested as good are listed.
+- **Ready-made styles** (the user's wish): the handwriting dropdown also offers existing styles, for example Naskh, Ruqaa and Nastaliq, and a few
+  English handwriting styles. They are fonts with a free licence (check each one), kept in the project, with no learning needed. Built with V1.
+- **English handwriting** learned from the user's pages (Latin script; needs its own reading and drawing): agreed, after the offline release.
+- **M2** also measures: the set language as the starting guess, with a switch only when another language is certain.
+- The built-in phrase list (W2) stays as it is and does not grow.
+- 28 Dec, 23:58. **V1 design done**, direction A "Sheet" accepted by the orchestrator (docs/design/README.md): one sheet on a dark green desk, one main
+  button with the language in it, no red margin. Being built in a copy until L1 stage B is done with web/. To check first: real ink with harakat on 58 px lines.

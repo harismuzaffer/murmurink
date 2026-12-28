@@ -1,0 +1,29 @@
+/* The device test: one plain column. Colours and controls come from style.css. */
+body { height: auto; min-height: 100dvh; width: min(94vw, 680px); }
+header { justify-content: space-between; }
+header .name { font-size: 1.4rem; font-weight: 700; }
+main { padding: 20px 22px; background: var(--paper); border: 1px solid var(--edge); border-radius: 4px; }
+
+fieldset { margin: 0; padding: 0; border: 0; }
+legend { padding: 0; font-weight: 600; }
+#choices label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+#choices fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 8px; }
+.buttons button { flex: 1 1 200px; min-height: 50px; font-weight: 600; }
+button:disabled { opacity: 0.55; cursor: default; }
+main p:empty { display: none; }
+progress { width: 100%; }
+
+#problem { padding: 10px 14px; border-inline-start: 3px solid var(--red); background: #fbeeed; color: #8a1c16; }
+#result { margin: 14px 0; padding: 14px 16px; border: 2px solid var(--edge); border-radius: 8px; }
+#result[data-verdict="fast"] { border-color: #2c7a4b; }
+#result[data-verdict="borderline"] { border-color: #b7791f; }
+#result[data-verdict="slow"] { border-color: var(--red); }
+#numbers { width: 100%; border-collapse: collapse; }
+#numbers th { font-weight: 400; text-align: start; color: var(--ink-soft); }
+#numbers td { font-weight: 600; text-align: end; white-space: nowrap; }
+#numbers th, #numbers td { padding: 6px 0; border-top: 1px solid var(--rule); }
+
+#text { margin: 18px 0; font-size: 1.5rem; line-height: 2; min-height: 3em; overflow-wrap: anywhere; }
+#text .open { color: var(--ink-soft); }
+.help { font-size: 0.85rem; color: var(--ink-soft); }

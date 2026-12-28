@@ -1,4 +1,5 @@
 // One recording: microphone audio to the server, words back.
+import { accountQuery } from "./account.js";
 import { Microphone } from "./microphone.js";
 import { Problem } from "./problem.js";
 
@@ -30,7 +31,7 @@ export class Dictation {
       () => this.stop(new Problem("mic_lost")),
     );
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    this.socket = new WebSocket(`${scheme}://${location.host}/ws/dictate`);
+    this.socket = new WebSocket(`${scheme}://${location.host}/ws/dictate${accountQuery}`);
     this.socket.onopen = () => {
       this.socket.send(JSON.stringify({ type: "start", ...this.wishes }));
       this.waiting.forEach((message) => this.socket.send(message));

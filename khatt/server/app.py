@@ -1,28 +1,35 @@
 """Routes, and the check that every request comes from this app's own page."""
+import asyncio
+import html
+import json
 import logging
+from functools import wraps
 from pathlib import Path
 from types import ModuleType
 
 from aiohttp import WSCloseCode, web
 from yarl import URL
 
+from khatt.accounts import Accounts
+from khatt.accounts.web import ACCOUNTS, SESSION, connect
 from khatt.handwriting import HandwritingMethod
 from khatt.server.dictation import Dictation
 from khatt.server.fixer import Fixer
-from khatt.server.handwritings import Handwritings
 from khatt.server.harakat import Harakat
-from khatt.server.inker import MAX_WORD, Inker
-from khatt.server.learning import Learning
-from khatt.server.own_words import OwnWords
+from khatt.server.inker import MAX_WORD
+from khatt.server.places import ONLY_ONE, Places
 from khatt.server.problems import Problem
-from khatt.server.uploads import MAX_PAGES, read_form
+from khatt.server.turns import MAX_LEARNERS, MAX_UPLOADS, Recording, Turns
+from khatt.server.uploads import read_form
 from khatt.speech import SpeechEngine
 
 log = logging.getLogger(__name__)
 
 WEB = Path(__file__).resolve().parents[2] / "web"
+ENGINE_FILES = WEB.parent / "models" / "browser"  # for recognising speech in the browser; browser/build.py makes them
 MAX_WORDS = 200  # in one request for ink or harakat; the page splits longer texts
 MAX_AUDIO_MESSAGE = 64 * 1024
+NOBODY = '<meta name="khatt-account" content="">'  # in index.html
 LOCAL_NAMES = {"127.0.0.1", "localhost"}
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; "
@@ -31,15 +38,24 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
+# Only for the device test and its workers: WebAssembly, and shared memory for several threads.
+DEVICE_TEST = ("/static/browser-test.html", "/static/engine/")
+DEVICE_TEST_HEADERS = {
+    "Content-Security-Policy": HEADERS["Content-Security-Policy"] + "; script-src 'self' 'wasm-unsafe-eval'",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+}
+
+MAX_HANDWRITINGS = 10  # of one account
+UPLOAD_SECONDS = 600
+TIDY_EVERY = 20  # seconds
+QUIET_SECONDS = 180  # without a word, after which somebody else may have the turn
 
 ENGINE = web.AppKey("engine", SpeechEngine)
 FIXER = web.AppKey("fixer", Fixer)
 HARAKAT = web.AppKey("harakat", Harakat)
-HANDWRITINGS = web.AppKey("handwritings", Handwritings)
-INKER = web.AppKey("inker", Inker)
-LEARNING = web.AppKey("learning", Learning)
-OWN_WORDS = web.AppKey("own_words", OwnWords)
-DICTATIONS = web.AppKey("dictations", set)
+PLACES = web.AppKey("places", Places)
+TURNS = web.AppKey("turns", Turns)
 SITE = web.AppKey("site", str)  # public name behind an HTTPS proxy, or empty
 
 routes = web.RouteTableDef()
@@ -47,54 +63,126 @@ routes = web.RouteTableDef()
 
 def create_app(engine: SpeechEngine, method: HandwritingMethod, data: Path, site: str = "",
                harakat: ModuleType | None = None, phrases: ModuleType | None = None,
-               slips: ModuleType | None = None) -> web.Application:
+               slips: ModuleType | None = None, accounts: Accounts | None = None) -> web.Application:
     """Build the app around a speech engine, a handwriting method and a data folder.
 
     `site` is the one public name to answer to, when an HTTPS proxy on this machine passes requests on.
     `harakat` is the module that adds them (khatt.harakat); without it the page does not offer them.
     `phrases` and `slips` look for fixes (khatt.fixes); an app without them sends none.
+    With `accounts` everybody has to log in and has a place of their own; the app closes them at the end.
+    Without them there is no login, and everything is directly in `data`.
     """
     app = web.Application(middlewares=[guard, explain_problems])
     app[ENGINE] = engine
     app[HARAKAT] = Harakat(harakat)
-    app[HANDWRITINGS] = Handwritings(data, method)
     app[FIXER] = Fixer(phrases, slips)
-    app[OWN_WORDS] = OwnWords(data)
-    app[INKER] = Inker(app[HANDWRITINGS])
-    app[LEARNING] = Learning(method, app[HANDWRITINGS], app[INKER])
-    app[DICTATIONS] = set()
     app[SITE] = site
+    if accounts:
+        app[PLACES] = Places(accounts.folder, method, MAX_LEARNERS, MAX_HANDWRITINGS)
+        connect(app, accounts, lambda account: stop_ended(app, account))
+    else:
+        app[PLACES] = Places(lambda _: data, method, MAX_LEARNERS)
+        with app[PLACES].open(ONLY_ONE):
+            pass  # makes the folder and finishes what a crash interrupted
+    app[TURNS] = Turns(app[PLACES])
     app.add_routes(routes)
     app.router.add_static("/static", WEB)
     app.on_response_prepare.append(add_headers)
+    app.cleanup_ctx.append(keep_tidy)
     app.on_shutdown.append(close_dictations)
     app.on_cleanup.append(clean_up)
     return app
 
 
+def personal(handler):
+    """Give a handler the place of the person who asks, as its second argument. The account comes from the
+    login only, never from the request."""
+    @wraps(handler)
+    async def run(request: web.Request):
+        with request.app[PLACES].open(account_of(request)) as place:
+            return await handler(request, place)
+    return run
+
+
+def account_of(request: web.Request) -> str:
+    """The id of the account that is logged in."""
+    return request[SESSION].account.id if ACCOUNTS in request.app else ONLY_ONE
+
+
 async def add_headers(request: web.Request, response: web.StreamResponse) -> None:
-    """Security headers, and no stale page after an update."""
+    """Security headers, no stale page after an update, and nothing personal in the browser's cache."""
     response.headers.update(HEADERS)
-    response.headers.setdefault("Cache-Control", "no-cache")
+    if request.path.startswith(DEVICE_TEST):
+        response.headers.update(DEVICE_TEST_HEADERS)
+    response.headers.setdefault("Cache-Control", "no-store" if request.path.startswith("/api/") else "no-cache")
 
 
 async def close_dictations(app: web.Application) -> None:
     """Let the server stop while somebody is dictating."""
-    for dictation in set(app[DICTATIONS]):
+    for dictation in list(app[TURNS].dictations):
         await dictation.socket.close(code=WSCloseCode.GOING_AWAY)
 
 
 async def clean_up(app: web.Application) -> None:
-    app[LEARNING].discard()
-    app[INKER].close()
+    app[PLACES].close()
     app[HARAKAT].close()
     app[FIXER].close()
 
 
-def is_listening(app: web.Application) -> bool:
-    """Whether somebody is dictating. One that only waits for late ink does not count."""
-    return any(not dictation.final_sent for dictation in app[DICTATIONS])
+# --- When a login ends
 
+async def stop_ended(app: web.Application, account: str) -> None:
+    """Stop what was opened with sessions that are over. For a closed account that is everything."""
+    accounts, places = app[ACCOUNTS], app[PLACES]
+    is_closed = all(one.id != account for one in accounts.all())
+    sessions = {session["id"] for session in accounts.sessions(account)}
+    for dictation, recording in list(app[TURNS].dictations.items()):
+        if recording.account == account and recording.session.id not in sessions:
+            await end_dictation(dictation, "logged_out")
+    if not sessions:
+        places.drop_preview(account)
+    if is_closed:
+        await places.close_place(account)
+        app[FIXER].forget()
+
+
+async def end_dictation(dictation: Dictation, code: str) -> None:
+    """Close a dictation from outside. The page keeps the words it has."""
+    try:
+        await dictation.report(Problem(code))
+    except ConnectionError:
+        log.info("A browser had left before its dictation was closed")
+    await dictation.socket.close()
+
+
+async def keep_tidy(app: web.Application):
+    """Runs beside the app: ends what nobody would end otherwise."""
+    async def go_on() -> None:
+        while True:
+            await asyncio.sleep(TIDY_EVERY)
+            try:
+                await tidy(app)
+            except Exception:
+                log.exception("Tidying up failed; it is tried again soon")
+
+    task = asyncio.create_task(go_on())
+    yield
+    task.cancel()
+
+
+async def tidy(app: web.Application) -> None:
+    """Drop forgotten previews. With accounts, also end dictations of old sessions and those without any words."""
+    app[PLACES].drop_forgotten_previews()
+    if ACCOUNTS not in app:
+        return
+    for dictation, recording in list(app[TURNS].dictations.items()):
+        if recording.session.expires <= app[ACCOUNTS].clock():
+            await end_dictation(dictation, "logged_out")
+        elif recording.quiet_seconds(dictation) > QUIET_SECONDS:
+            await end_dictation(dictation, "too_quiet")
+
+
+# --- For every request
 
 def is_local(request: web.Request) -> bool:
     """Whether the request is addressed to this app and was made by its own page.
@@ -150,35 +238,48 @@ async def read_json(request: web.Request) -> dict:
     return content
 
 
+# --- Routes
+
 @routes.get("/")
 async def page(request):
-    return web.FileResponse(WEB / "index.html")
+    """The page. With accounts it also says whose page it is, which web/account.js reads."""
+    if ACCOUNTS not in request.app:
+        return web.FileResponse(WEB / "index.html")
+    account = request[SESSION].account
+    whose = html.escape(json.dumps({"id": account.id, "name": account.name, "role": account.role}))
+    text = (WEB / "index.html").read_text(encoding="utf-8").replace(NOBODY, NOBODY.replace('""', f'"{whose}"'))
+    return web.Response(text=text, content_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+@routes.get(r"/engine-files/{file:[\w-][\w.-]*}")
+async def engine_file(request):
+    """A program or model for the browser. A route and not a static folder, so that it needs the login."""
+    path = ENGINE_FILES / request.match_info["file"]
+    if not path.is_file():
+        raise web.HTTPNotFound
+    return web.FileResponse(path)
 
 
 @routes.get("/ws/dictate")
-async def dictate(request):
+@personal
+async def dictate(request, place):
     socket = web.WebSocketResponse(max_msg_size=MAX_AUDIO_MESSAGE)
     await socket.prepare(request)
-    if is_listening(request.app):
-        # Two recordings at once would make both too slow on this processor.
-        return await refuse(socket, "busy")
-    if request.app[LEARNING].is_running:
-        return await refuse(socket, "learning_now")
-    dictation = Dictation(socket, request.app[ENGINE], request.app[INKER], request.app[HARAKAT],
-                          request.app[FIXER], request.app[OWN_WORDS])
-    request.app[DICTATIONS].add(dictation)
+    account, turns = account_of(request), request.app[TURNS]
+    try:
+        turns.check_dictation(account)
+    except Problem as problem:
+        await socket.send_json(problem.as_dict())
+        await socket.close()
+        return socket
+    dictation = Dictation(socket, request.app[ENGINE], place.inker, request.app[HARAKAT],
+                          request.app[FIXER], place.own_words)
+    turns.dictations[dictation] = Recording(account, request[SESSION] if ACCOUNTS in request.app else None)
     try:
         await dictation.run()
     finally:
-        request.app[DICTATIONS].discard(dictation)
+        del turns.dictations[dictation]
         await socket.close()
-    return socket
-
-
-async def refuse(socket: web.WebSocketResponse, code: str) -> web.WebSocketResponse:
-    """Say why a dictation cannot start."""
-    await socket.send_json(Problem(code).as_dict())
-    await socket.close()
     return socket
 
 
@@ -190,16 +291,18 @@ async def abilities(request):
 
 
 @routes.get("/api/words")
-async def own_words(request):
+@personal
+async def own_words(request, place):
     """The words that the user taught Khatt."""
-    return web.json_response({"words": request.app[OWN_WORDS].words})
+    return web.json_response({"words": place.own_words.words})
 
 
 @routes.put("/api/words")
-async def replace_own_words(request):
+@personal
+async def replace_own_words(request, place):
     """Take a new list in the place of the old one."""
-    request.app[OWN_WORDS].replace(await read_json(request))
-    return await own_words(request)
+    place.own_words.replace(await read_json(request))
+    return web.json_response({"words": place.own_words.words})
 
 
 @routes.post("/api/harakat")
@@ -225,34 +328,38 @@ def is_text(word) -> bool:
 
 
 @routes.get("/api/handwritings")
-async def list_handwritings(request):
-    return web.json_response(request.app[HANDWRITINGS].all())
+@personal
+async def list_handwritings(request, place):
+    return web.json_response(place.handwritings.all())
 
 
 @routes.patch("/api/handwritings/{id}")
-async def rename_handwriting(request):
+@personal
+async def rename_handwriting(request, place):
     name = (await read_json(request)).get("name")
-    return web.json_response(request.app[HANDWRITINGS].rename(request.match_info["id"], name))
+    return web.json_response(place.handwritings.rename(request.match_info["id"], name))
 
 
 @routes.delete("/api/handwritings/{id}")
-async def delete_handwriting(request):
-    request.app[HANDWRITINGS].delete(request.match_info["id"])
-    request.app[INKER].forget(request.match_info["id"])
+@personal
+async def delete_handwriting(request, place):
+    place.handwritings.delete(request.match_info["id"])
+    place.inker.forget(request.match_info["id"])
     return web.Response(status=204)
 
 
 @routes.post("/api/handwritings/{id}/words")
-async def draw_words(request):
+@personal
+async def draw_words(request, place):
     """Ink for a list of {"text", "seed"}. A word that cannot be drawn gives null."""
     words = (await read_json(request)).get("words")
     if not isinstance(words, list) or len(words) > MAX_WORDS or not all(map(is_word, words)):
         raise Problem("bad_request")
     inks = []
-    await request.app[INKER].open(request.match_info["id"])  # an empty list only gets it ready
+    await place.inker.open(request.match_info["id"])  # an empty list only gets it ready
     for word in words:
         try:
-            inks.append(await request.app[INKER].reference(request.match_info["id"], word["text"], word["seed"]))
+            inks.append(await place.inker.reference(request.match_info["id"], word["text"], word["seed"]))
         except Problem as problem:
             if problem.code != "bad_word":
                 raise
@@ -270,66 +377,58 @@ def is_word(word) -> bool:
 
 
 @routes.get("/api/handwritings/{id}/ink.png")
-async def ink_picture(request):
+@personal
+async def ink_picture(request, place):
     seed = request.query.get("seed", "")
     if not (seed.isascii() and seed.isdigit() and len(seed) <= 3):
         raise Problem("bad_request")
-    handwriting, inker = request.match_info["id"], request.app[INKER]
+    handwriting, inker = request.match_info["id"], place.inker
     ink = await inker.draw(handwriting, request.query.get("word", ""), int(seed))
     if request.query.get("revision", "") != inker.revisions[handwriting]:
-        raise Problem("not_found", 404)  # an old address must not bring, and keep in caches, the new ink
+        raise Problem("not_found", 404)  # an address from before a replacement must not bring the new ink
     # The same word, seed and revision always give the same ink, and ids are never used twice.
-    headers = {"Cache-Control": "private, max-age=31536000, immutable"}
+    # But the browser's cache may give it only to the same login, not to the next person at this computer.
+    headers = {"Cache-Control": "private, max-age=31536000, immutable", "Vary": "Cookie"}
     return web.Response(body=ink.png, content_type="image/png", headers=headers)
 
 
 @routes.post("/api/learn")
-async def learn(request):
-    return await start_learning(request)
-
-
-@routes.post("/api/handwritings/{id}/pages")
-async def learn_with_more_pages(request):
-    """Learn a saved handwriting again from its own pages and new ones. Nothing changes until `replace`."""
-    handwriting = request.match_info["id"]
-    saved = request.app[HANDWRITINGS].count_pages(handwriting)
-    if saved >= MAX_PAGES:
-        raise Problem("no_room", 409)
-    return await start_learning(request, handwriting, saved)
-
-
-async def start_learning(request, improves: str | None = None, saved: int = 0) -> web.Response:
+@personal
+async def learn(request, place):
     """Read the form and start a job, unless somebody is dictating: both need the processor."""
-    if is_listening(request.app):
-        raise Problem("listening_now", 409)
-    files, texts = await read_form(request, saved)
-    if is_listening(request.app):  # started during the upload
-        raise Problem("listening_now", 409)
-    return web.json_response(request.app[LEARNING].start(files, texts, improves).as_dict(), status=202)
+    account, turns = account_of(request), request.app[TURNS]
+    turns.check_learning(account)
+    place.handwritings.check_room()
+    if turns.uploads >= MAX_UPLOADS:
+        raise Problem("too_many_uploads", 409)
+    turns.uploads += 1
+    try:
+        async with asyncio.timeout(UPLOAD_SECONDS):
+            files, texts = await read_form(request)
+    except TimeoutError as error:
+        raise Problem("upload_too_slow", 408) from error
+    finally:
+        turns.uploads -= 1
+    turns.check_learning(account)  # somebody may have started during the upload
+    return web.json_response(place.learning.start(files, texts).as_dict(), status=202)
 
 
 @routes.get("/api/learn/{id}")
-async def learning_progress(request):
-    return web.json_response(request.app[LEARNING].find(request.match_info["id"]).as_dict())
+@personal
+async def learning_progress(request, place):
+    return web.json_response(place.learning.find(request.match_info["id"]).as_dict())
 
 
 @routes.delete("/api/learn/{id}")
-async def discard_learning(request):
-    learning = request.app[LEARNING]
-    learning.find(request.match_info["id"])
-    learning.discard()
+@personal
+async def discard_learning(request, place):
+    place.learning.find(request.match_info["id"])
+    place.learning.discard()
     return web.Response(status=204)
 
 
 @routes.post("/api/learn/{id}/save")
-async def save_learned(request):
+@personal
+async def save_learned(request, place):
     name = (await read_json(request)).get("name")
-    return web.json_response(await request.app[LEARNING].save(request.match_info["id"], name), status=201)
-
-
-@routes.post("/api/learn/{id}/replace")
-async def replace_with_learned(request):
-    """Put the learned version in the place of the saved one that it improves."""
-    if is_listening(request.app):
-        raise Problem("listening_now", 409)  # the words of one recording must not come in two versions
-    return web.json_response(await request.app[LEARNING].replace(request.match_info["id"]))
+    return web.json_response(await place.learning.save(request.match_info["id"], name), status=201)

@@ -1,4 +1,4 @@
-"""The user's own words: names and terms that the recogniser misspells. Kept in data/words.json."""
+"""The user's own words: names and terms that the recogniser misspells. Kept in words.json."""
 import json
 import logging
 from pathlib import Path
@@ -18,7 +18,20 @@ class OwnWords:
 
     def __init__(self, data: Path):
         self.file = data / "words.json"
-        self.words = self.read()
+        self.seen = None  # the state of the file that `known` was read from
+        self.known: list[dict] = []
+
+    @property
+    def words(self) -> list[dict]:
+        """The list as it is on the disk: `python -m khatt.accounts adopt` may bring one while the server runs."""
+        try:
+            details = self.file.stat()
+            state = (details.st_ino, details.st_mtime_ns, details.st_size)
+        except OSError:
+            state = None
+        if state is None or state != self.seen:
+            self.known, self.seen = self.read(), state
+        return self.known
 
     def read(self) -> list[dict]:
         """The saved list. One that cannot be read counts as empty, so that dictation still works."""
@@ -38,7 +51,6 @@ class OwnWords:
         except OSError as error:
             log.exception("The user's own words could not be saved")
             raise Problem("storage_failed", 500) from error
-        self.words = words
 
 
 def clean(content) -> list[dict]:

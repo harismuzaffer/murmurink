@@ -5,15 +5,19 @@ MESSAGES = {
     "bad_request": "Khatt did not understand this request. Reload the page and try again. Your text is kept.",
     "busy": "Khatt is already listening in another tab. Stop it there first.",
     "learning_now": "Khatt is learning a handwriting, which needs the whole processor. Try again in a few minutes.",
+    "busy_other": "Somebody else is speaking to Khatt right now. It can only listen to one person at a time. Please try again in a few minutes.",
+    "learning_other": "Khatt is learning somebody else's handwriting right now, which takes about a minute. Please try again soon.",
+    "listening_other": "Somebody else is speaking to Khatt right now, and learning would slow that down. Please try again in a few minutes.",
+    "too_many_uploads": "Khatt is receiving other pictures right now. Please try again in a minute.",
+    "upload_too_slow": "The pictures took too long to arrive. Try a better connection or smaller pictures.",
+    "too_quiet": "Khatt stopped listening, because it heard no words for a few minutes and others may be waiting. Your text is kept.",
+    "logged_out": "You have been logged out. Your text is kept.",
     "speech_failed": "The speech recogniser stopped working. Your text is kept; press the button to go on.",
     "speech_stuck": "The speech recogniser stopped answering, so your last words may be missing. Your text is kept; press the button to go on.",
     "harakat_failed": "Khatt could not add harakat. Your text is unchanged.",
     "too_slow": "This computer could not keep up, so Khatt stopped listening. What you said until then is written. Close other programs before you go on.",
     "no_pages": "Choose at least one picture of your handwriting.",
-    "too_many_pages": "That is too many pictures. Use at most 8 pages.",
-    "too_many_new": "At most {room} new pictures fit, because a handwriting holds 8 pages in all.",
-    "no_room": "This handwriting already has 8 pages, which is the most it can hold.",
-    "photos_missing": "The photos of this handwriting are not stored here, so pages cannot be added to it. Add it again as a new handwriting, with all its photos.",
+    "too_many_pages": "That is too many pictures. Use at most 5 pages.",
     "text_too_long": "The text for this page is too long. One page holds at most 5,000 characters.",
     "no_arabic": "The text for this page has no Arabic letters.",
     "file_too_big": "This picture is larger than 25 MB. Use a smaller one.",
@@ -33,6 +37,8 @@ MESSAGES = {
     "bad_own_words": "Khatt can remember at most 500 words of your own, each with 1 to 60 characters.",
     "not_found": "This handwriting no longer exists.",
     "unreadable_handwriting": "This saved handwriting can no longer be read. Delete it and add it again.",
+    "too_many_handwritings": "You have {limit} handwritings, which is the most Khatt keeps for one person. Delete one first.",
+    "preview_gone": "This preview is no longer there. Learn the handwriting again from your photos.",
     "not_ready": "This handwriting is not ready to be saved.",
     "bad_name": "Give the handwriting a name of 1 to 40 characters.",
     "bad_word": "This word is too long, or has letters that a handwriting does not have.",
@@ -50,8 +56,12 @@ class Problem(Exception):
         super().__init__(MESSAGES[code].format(**details))
         self.code = code
         self.status = status
-        self.page = page  # counted from 1; the saved pages of a handwriting come before the new ones
+        self.page = page  # counted from 1
         self.details = details
+
+    def without_origin(self) -> "Problem":
+        """The same problem without the error that caused it, whose traceback would keep the user's photos in memory."""
+        return Problem(self.code, self.status, self.page, **self.details)
 
     def as_dict(self) -> dict:
         """The JSON form sent to the page."""
