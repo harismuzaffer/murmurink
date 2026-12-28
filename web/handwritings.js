@@ -1,6 +1,6 @@
 // The two dialogs: add a handwriting or pages to one, and manage the saved ones.
 import { api } from "./api.js";
-import { drawSample } from "./paper.js";
+import { drawSample } from "./word.js";
 import { PASSAGE } from "./passages.js";
 import { Problem } from "./problem.js";
 import { explain, localNumber, t } from "./strings.js";

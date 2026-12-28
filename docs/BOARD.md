@@ -105,3 +105,15 @@ Not tested by anyone: real microphone, real phone photo, the suggested passage c
 - 28 Dec, 11:30. **H1, A1, A2 done and live.** Orchestrator's run on the combined code: 139 server, 110 handwriting, 27 speech tests, and the
   real upload flow in Firefox pass. Five 12-megapixel pages peak at 1.34 GB, so 8 such pages may still be too much for the server (1.8 GB).
   Left: short pieces of printed lines on some letters; likeness on unruled pages slightly worse (0.154 to 0.162).
+
+## 28 Dec, afternoon: editing, layout, harakat, languages
+The user approved this order: free editing, also while speaking; spoken layout commands and titles; harakat; English and Urdu in a
+normal font. Correcting oneself while speaking comes last and is **not** in this round. Contract: end of docs/ARCHITECTURE.md.
+- **E1** page agent: free editing, layout on the page, switches for the rest. **S1** speech and server agent: commands, languages, messages.
+  **H2** harakat agent: the model and harakat in the writer's own hand. In progress, in parallel; the orchestrator tests, commits, deploys.
+- **Changed by the user:** no spoken commands. Clear buttons on the page for new line, new paragraph and title instead, also while
+  speaking. S1 removes its command code, E1 builds the buttons. The contract is updated.
+- 28 Dec, 14:00. **E1, S1, H2 done.** Orchestrator's run on the combined code: 221 server, 32 speech, 212 handwriting and harakat, 172 page tests
+  and 5 with real speech and handwriting in Firefox pass. Known miss, as before this round: 95th percentile 502 ms on the natural clip
+  (limit 500; old page 518-525 ms on the same day). Harakat: about 1 word in 6 has a wrong mark in short phrases.
+- **P1** (research): faster and smaller learning of a handwriting. Report will be docs/research/faster-learning.md.

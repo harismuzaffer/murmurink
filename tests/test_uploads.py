@@ -181,7 +181,7 @@ async def test_rename_delete_and_bad_names(client, data):
 @pytest.mark.parametrize("bad_id", ["..", "%2e%2e", "..%2f..", "0123456789ab", "ABCDEF012345", "a" * 500])
 async def test_ids_cannot_leave_the_folder(client, data, bad_id):
     (data / "meta.json").write_text("{}")  # what "handwritings/.." would find
-    for path in [f"/api/handwritings/{bad_id}", f"/api/handwritings/{bad_id}/ink.png?word=a&seed=0"]:
+    for path in [f"/api/handwritings/{bad_id}", f"/api/handwritings/{bad_id}/ink.png?word=%D8%A7&seed=0"]:
         method = client.get if "ink" in path else client.delete
         assert (await method(URL(path, encoded=True))).status in (404, 405)
     assert (data / "meta.json").exists()

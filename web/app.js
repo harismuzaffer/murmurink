@@ -3,9 +3,12 @@ import { api } from "./api.js";
 import { Dictation } from "./dictation.js";
 import { AddDialog, ManageDialog } from "./handwritings.js";
 import { KeptText } from "./kept-text.js";
+import { Layout } from "./layout.js";
 import { Look } from "./look.js";
-import { Paper } from "./paper.js";
+import { toPicture } from "./page-picture.js";
+import { Paper, plainText } from "./paper.js";
 import { Problem } from "./problem.js";
+import { SpeechOptions } from "./speech-options.js";
 import { read, write } from "./storage.js";
 import { explain, localNumber, switchLanguage, t, translatePage } from "./strings.js";
 
@@ -28,7 +31,9 @@ let undoClear = null;
 const keptText = new KeptText();
 let keeping = null; // timer of the next save of the text
 
-const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onTextChanged });
+const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: showEditTools, buttons: find("layout-tools") });
+const layout = new Layout(paper.editor);
+const options = new SpeechOptions(find("speech-menu"), { onChange: showSpeechChoice });
 const look = new Look(find("sheet"), find("page-menu"), { onChange: showLook });
 const addDialog = new AddDialog({ onSaved: useNew, onImproved: showImproved });
 const manageDialog = new ManageDialog({
@@ -61,6 +66,11 @@ function showMessage() {
 
 // --- Keeping the text
 
+function onEdited() {
+  if (message?.key === "stopped") say(null); // the user has found out how
+  onTextChanged();
+}
+
 function onTextChanged() {
   showTools();
   keeping ??= setTimeout(keepText, KEEP_EVERY);
@@ -87,19 +97,30 @@ function setState(next) {
 function showTools() {
   find("speak-label").textContent = t({ idle: "start", listening: "stop" }[state] ?? state);
   const idle = state === "idle";
-  for (const id of ["handwriting", "add", "manage", "page-settings"]) find(id).disabled = !idle;
+  for (const id of ["handwriting", "add", "manage", "page-settings", "speech-settings"]) find(id).disabled = !idle;
   for (const id of ["copy", "save-picture", "clear"]) find(id).disabled = !idle || paper.isEmpty;
   find("manage").hidden = !saved.length;
+  find("speech-settings").hidden = options.isEmpty;
   find("hint").hidden = !idle || !paper.isEmpty;
+  find("hint").textContent = t(`hint_${options.language}`);
+  paper.setBlankDirection(options.language === "en" ? "ltr" : "rtl");
+  showEditTools();
+}
+
+function showEditTools() {
+  const { editor } = paper;
+  find("make-title").setAttribute("aria-pressed", layout.isTitle);
+  find("undo-edit").disabled = !editor.history.done.length;
+  find("redo-edit").disabled = !editor.history.undone.length;
 }
 
 async function startSpeaking() {
   find("page-menu").hidePopover(); // settled words must not move while somebody speaks
+  find("speech-menu").hidePopover();
   setState("starting");
   say(null);
   await loaded; // the button may be pressed before the page knows the chosen handwriting
-  paper.setLive(true);
-  dictation = newDictation();
+  dictation = newDictation(paper.startRecording());
   try {
     await dictation.start();
   } catch (problem) {
@@ -112,17 +133,20 @@ async function startSpeaking() {
   silence.start();
 }
 
-function newDictation() {
-  const recording = []; // the words of this recording; earlier ones stay above it
+function newDictation(recording) {
   const handwriting = current;
   const dictation = new Dictation({
-    handwriting,
+    wishes: { handwriting, ...options.wishes },
     onText({ settled_from: from, words }) {
       // Late ink, after the user has chosen another handwriting. Before the end nothing may be dropped.
       if (dictation.ended && handwriting !== current) return;
       paper.update(recording, from, words);
       onTextChanged();
       if (message?.key === "tooQuiet") say("listening");
+    },
+    onHarakat({ words }) {
+      paper.addHarakat(recording, words, handwriting === current);
+      onTextChanged();
     },
     onLevel(level) {
       speak.style.setProperty("--level", Math.min(1, level / LOUD_LEVEL).toFixed(2));
@@ -141,8 +165,8 @@ function newDictation() {
 function finishSpeaking(recording, problem) {
   silence.stop();
   // Without a final text from the server, what is on the page is all there will be.
-  recording.forEach((word) => word.update({ settled: true }));
-  paper.setLive(false);
+  paper.endRecording();
+  onTextChanged();
   setState("idle");
   if (problem) complain(problem);
   else say(recording.length ? "stopped" : "noSpeech");
@@ -168,6 +192,15 @@ const silence = {
 speak.addEventListener("click", () => {
   if (state === "idle") startSpeaking();
   else if (state === "listening") dictation.stop();
+});
+
+// While somebody speaks, Enter is a new line and never the Stop button, which has the focus after Start was
+// pressed. The space bar still stops.
+document.addEventListener("keydown", (event) => {
+  const isElsewhere = document.activeElement === speak || document.activeElement === document.body;
+  if (event.key !== "Enter" || state === "idle" || !isElsewhere) return;
+  event.preventDefault();
+  if (!event.repeat && state !== "starting") layout.newLine(); // the key may still be down from Start
 });
 
 // --- Handwriting
@@ -241,6 +274,41 @@ choice.addEventListener("change", () => choose(choice.value));
 find("add").addEventListener("click", () => addDialog.open());
 find("manage").addEventListener("click", () => manageDialog.open());
 
+// --- How Khatt listens
+
+async function showSpeechChoice(name, isStored) {
+  showTools();
+  if (name === "harakat") await switchHarakat();
+  if (!isStored) say("speechNotKept");
+}
+
+// Also for the text that is on the page already.
+async function switchHarakat() {
+  const wanted = options.chosen.harakat;
+  const words = paper.words;
+  if (wanted === "off") {
+    await paper.rewrite(words, words.map(plainText), (word, text) => {
+      Object.assign(word, { text, plain: null });
+      return true;
+    });
+    onTextChanged();
+    if (words.length) say("harakatRemoved");
+    return;
+  }
+  if (!words.length) return;
+  say("addingHarakat");
+  try {
+    const marked = await api.addHarakat(paper.wordsByLine().map((line) => line.map((word) => word.text)));
+    if (options.chosen.harakat !== wanted) return; // switched off again while waiting
+    await paper.rewrite(words, marked, (word, text) => word.addHarakat(text));
+    onTextChanged();
+    if (message?.key === "addingHarakat") say("harakatAdded");
+  } catch (problem) {
+    complain(problem);
+    options.set("harakat", "off");
+  }
+}
+
 // --- The page as a whole
 
 function showLook(isStored) {
@@ -260,7 +328,7 @@ find("copy").addEventListener("click", async () => {
 
 find("save-picture").addEventListener("click", async () => {
   try {
-    const address = URL.createObjectURL(await paper.toPicture());
+    const address = URL.createObjectURL(await toPicture(paper));
     const link = document.createElement("a");
     link.href = address;
     link.download = "khatt.png";
@@ -285,9 +353,19 @@ find("undo").addEventListener("click", () => {
   showTools();
   say(null);
   keepText();
-  paper.redraw(); // the handwriting may have been changed since
   speak.focus();
 });
+
+for (const [id, act] of Object.entries({
+  "new-line": () => layout.newLine(),
+  "new-paragraph": () => layout.newParagraph(),
+  "make-title": () => layout.toggleTitle(),
+  "undo-edit": () => paper.editor.undo(),
+  "redo-edit": () => paper.editor.redo(),
+})) {
+  find(id).addEventListener("mousedown", (event) => event.preventDefault()); // the cursor stays in the text
+  find(id).addEventListener("click", act);
+}
 
 find("language").addEventListener("click", () => {
   switchLanguage();
@@ -297,6 +375,7 @@ find("language").addEventListener("click", () => {
 function showLanguage() {
   translatePage();
   look.translate();
+  options.translate();
   showChoices();
   showTools();
   showMessage();
@@ -304,10 +383,19 @@ function showLanguage() {
 
 // The text of the last visit and the saved handwritings.
 async function load() {
-  const [text] = await Promise.all([keptText.open(), loadHandwritings()]);
+  const [text] = await Promise.all([keptText.open(), loadHandwritings(), loadAbilities()]);
   paper.restore(text);
   showTools();
   paper.redraw(); // also reads the handwriting, which takes a second, before the first word needs it
+}
+
+async function loadAbilities() {
+  try {
+    options.allow(await api.abilities());
+  } catch (problem) {
+    console.warn("The page does not know what the server can do, so it offers only the usual", problem);
+  }
+  showTools();
 }
 
 async function loadHandwritings() {

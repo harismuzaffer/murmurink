@@ -26,7 +26,10 @@ class Session(Protocol):
 
 
 class SpeechEngine(Protocol):
-    """Holds the loaded model. Built once, when the app starts."""
+    """Holds the loaded models. Built once, when the app starts."""
 
-    def open(self) -> Session:
+    def languages(self) -> list[str]:
+        """Codes of the languages it can recognise, such as "ar"."""
+
+    def open(self, language: str = "ar") -> Session:
         """Start a new recording."""

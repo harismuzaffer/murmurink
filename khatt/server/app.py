@@ -1,6 +1,7 @@
 """Routes, and the check that every request comes from this app's own page."""
 import logging
 from pathlib import Path
+from types import ModuleType
 
 from aiohttp import WSCloseCode, web
 from yarl import URL
@@ -8,7 +9,8 @@ from yarl import URL
 from khatt.handwriting import HandwritingMethod
 from khatt.server.dictation import Dictation
 from khatt.server.handwritings import Handwritings
-from khatt.server.inker import Inker
+from khatt.server.harakat import Harakat
+from khatt.server.inker import MAX_WORD, Inker
 from khatt.server.learning import Learning
 from khatt.server.problems import Problem
 from khatt.server.uploads import MAX_PAGES, read_form
@@ -17,7 +19,7 @@ from khatt.speech import SpeechEngine
 log = logging.getLogger(__name__)
 
 WEB = Path(__file__).resolve().parents[2] / "web"
-MAX_WORDS = 200  # in one drawing request; the page splits longer texts
+MAX_WORDS = 200  # in one request for ink or harakat; the page splits longer texts
 MAX_AUDIO_MESSAGE = 64 * 1024
 LOCAL_NAMES = {"127.0.0.1", "localhost"}
 HEADERS = {
@@ -29,6 +31,7 @@ HEADERS = {
 }
 
 ENGINE = web.AppKey("engine", SpeechEngine)
+HARAKAT = web.AppKey("harakat", Harakat)
 HANDWRITINGS = web.AppKey("handwritings", Handwritings)
 INKER = web.AppKey("inker", Inker)
 LEARNING = web.AppKey("learning", Learning)
@@ -38,13 +41,16 @@ SITE = web.AppKey("site", str)  # public name behind an HTTPS proxy, or empty
 routes = web.RouteTableDef()
 
 
-def create_app(engine: SpeechEngine, method: HandwritingMethod, data: Path, site: str = "") -> web.Application:
+def create_app(engine: SpeechEngine, method: HandwritingMethod, data: Path, site: str = "",
+               harakat: ModuleType | None = None) -> web.Application:
     """Build the app around a speech engine, a handwriting method and a data folder.
 
     `site` is the one public name to answer to, when an HTTPS proxy on this machine passes requests on.
+    `harakat` is the module that adds them (khatt.harakat); without it the page does not offer them.
     """
     app = web.Application(middlewares=[guard, explain_problems])
     app[ENGINE] = engine
+    app[HARAKAT] = Harakat(harakat)
     app[HANDWRITINGS] = Handwritings(data, method)
     app[INKER] = Inker(app[HANDWRITINGS])
     app[LEARNING] = Learning(method, app[HANDWRITINGS], app[INKER])
@@ -73,6 +79,7 @@ async def close_dictations(app: web.Application) -> None:
 async def clean_up(app: web.Application) -> None:
     app[LEARNING].discard()
     app[INKER].close()
+    app[HARAKAT].close()
 
 
 def is_listening(app: web.Application) -> bool:
@@ -148,7 +155,7 @@ async def dictate(request):
         return await refuse(socket, "busy")
     if request.app[LEARNING].is_running:
         return await refuse(socket, "learning_now")
-    dictation = Dictation(socket, request.app[ENGINE], request.app[INKER])
+    dictation = Dictation(socket, request.app[ENGINE], request.app[INKER], request.app[HARAKAT])
     request.app[DICTATIONS].add(dictation)
     try:
         await dictation.run()
@@ -163,6 +170,35 @@ async def refuse(socket: web.WebSocketResponse, code: str) -> web.WebSocketRespo
     await socket.send_json(Problem(code).as_dict())
     await socket.close()
     return socket
+
+
+@routes.get("/api/abilities")
+async def abilities(request):
+    """What is installed, so that the page offers nothing that cannot work."""
+    return web.json_response({"languages": request.app[ENGINE].languages(),
+                              "harakat": request.app[HARAKAT].installed()})
+
+
+@routes.post("/api/harakat")
+async def add_harakat(request):
+    """The same words with harakat."""
+    words = (await read_json(request)).get("words")
+    if not isinstance(words, list) or len(words) > MAX_WORDS or not all(map(is_text, words)):
+        raise Problem("bad_request")
+    if not request.app[HARAKAT].installed():
+        raise Problem("bad_request")  # the page offers only what /api/abilities names
+    try:
+        # Nobody writes words this long; one endless "word" would keep the model busy for minutes.
+        marked = iter(await request.app[HARAKAT].add([word for word in words if len(word) <= MAX_WORD]))
+        return web.json_response({"words": [next(marked) if len(word) <= MAX_WORD else word for word in words]})
+    except Exception as error:
+        log.exception("Harakat could not be added")
+        raise Problem("harakat_failed", 500) from error
+
+
+def is_text(word) -> bool:
+    """Whether this is one written word."""
+    return isinstance(word, str) and word != "" and not any(c.isspace() for c in word)
 
 
 @routes.get("/api/handwritings")

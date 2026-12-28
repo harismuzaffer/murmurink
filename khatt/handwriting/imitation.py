@@ -9,6 +9,7 @@ import numpy as np
 
 from khatt.handwriting import WordInk
 from khatt.handwriting.drawing import draw_word, trim
+from khatt.handwriting.harakat import HarakatPen, has_harakat, without_harakat
 from khatt.handwriting.letters import Letter
 from khatt.handwriting.samples import Hand, Repair, Sample, group_by_letters
 
@@ -23,14 +24,21 @@ class ImitatedHand:
     def __init__(self, hand: Hand):
         self.hand = hand
         self.line_height = hand.line_height
+        self.harakat = HarakatPen(hand)
         # Made now, because making ten new digits while drawing a number would take too long.
         for character in PREPARED:
             hand.options((Letter(character, False, False),))
 
     def draw_word(self, word: str, seed: int) -> WordInk:
         """Draw a word. Raises ValueError if it has nothing that can be drawn."""
-        ink, baseline = trim(draw_word(self.hand, word, seed))
-        lift, room = self.stray(word, seed)
+        drawing = draw_word(self.hand, word, seed)
+        ink, baseline = trim(drawing)
+        hangs_over = 0  # columns of a mark that reaches over the space after the word
+        if has_harakat(word):
+            marked, hangs_over = self.harakat.add(drawing, word, seed)
+            ink, baseline = trim(marked)
+        # The letters stay where they are when their harakat arrive.
+        lift, room = self.stray(without_harakat(word), seed)
         height, width = ink.shape
         picture = np.empty((height, width, 4), np.uint8)
         picture[:, :, :3] = round(self.hand.darkness)
@@ -38,7 +46,8 @@ class ImitatedHand:
         done, png = cv2.imencode(".png", picture, [cv2.IMWRITE_PNG_COMPRESSION, 1])
         if not done:
             raise RuntimeError("The word could not be stored as a picture")
-        return WordInk(png.tobytes(), width, height, baseline=float(baseline) + lift, advance=float(width) + room)
+        return WordInk(png.tobytes(), width, height, baseline=float(baseline) + lift,
+                       advance=float(width - hangs_over) + room)
 
     def stray(self, word: str, seed: int) -> tuple[float, float]:
         """How far this word sits off the line, and how much its space differs from the usual one."""

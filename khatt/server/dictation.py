@@ -1,8 +1,9 @@
 """One live dictation over a WebSocket: audio in, words and their ink out.
 
-Three tasks do the work side by side. `listen` only collects audio, so the browser is never held up.
+Four tasks do the work side by side. `listen` only collects audio, so the browser is never held up.
 `recognise` feeds the speech engine on its own thread. `publish` sends the newest words; when it
-falls behind it skips straight to the latest text instead of working through a queue.
+falls behind it skips straight to the latest text instead of working through a queue. `add_harakat`
+follows at a distance, one phrase at a time.
 """
 import asyncio
 import json
@@ -14,6 +15,7 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 from khatt.speech import SAMPLE_RATE, SpeechEngine, Transcript
+from khatt.server.harakat import Harakat
 from khatt.server.inker import Inker
 from khatt.server.problems import Problem
 
@@ -30,6 +32,11 @@ ENGINE_PATIENCE = 20  # seconds for one answer of the speech engine, after which
 PATIENCE_PER_SECOND = 4  # and this much more for each second of audio it was given
 SIGN_OF_LIFE = 2  # seconds between messages while the last words are worked out
 VARIANTS = 4  # different drawings of a repeated word
+ARABIC = "ar"
+PHRASE_END = tuple(".؟?!،؛:…")
+SENTENCE_END = tuple(".؟?!…")
+LONG_PHRASE = 15  # words without any mark after which harakat no longer wait for one
+LONG_SENTENCE = 60  # words read together at most (and one phrase more), so that harakat stay quick
 
 
 class Disconnected(Exception):
@@ -39,11 +46,14 @@ class Disconnected(Exception):
 class Dictation:
     """One recording, from the start message to the final text."""
 
-    def __init__(self, socket: web.WebSocketResponse, engine: SpeechEngine, inker: Inker):
+    def __init__(self, socket: web.WebSocketResponse, engine: SpeechEngine, inker: Inker, harakat: Harakat):
         self.socket = socket
         self.engine = engine
         self.inker = inker
+        self.harakat = harakat
         self.handwriting: str | None = None
+        self.language = ARABIC
+        self.wants_harakat = False
         self.audio = bytearray()
         self.audio_changed = asyncio.Event()
         self.stopped = False
@@ -55,6 +65,7 @@ class Dictation:
         self.inks: dict[tuple[str, int], dict | None] = {}  # None: could not be drawn
         self.drawing: dict[tuple[str, int], asyncio.Task] = {}
         self.sent: list[dict] = []
+        self.sent_changed = asyncio.Event()
         self.speech_thread = ThreadPoolExecutor(1, thread_name_prefix="speech")
 
     async def run(self) -> None:
@@ -65,7 +76,9 @@ class Dictation:
                 helpers = [tasks.create_task(self.prepare_ink()), tasks.create_task(self.listen()),
                            tasks.create_task(self.show_life())]
                 tasks.create_task(self.recognise())
+                harakat = tasks.create_task(self.add_harakat())
                 await self.publish()
+                await harakat
                 for task in helpers:
                     task.cancel()
         except* (Disconnected, ConnectionResetError):
@@ -98,6 +111,11 @@ class Dictation:
         if start.get("type") != "start" or not (handwriting is None or isinstance(handwriting, str)):
             raise Problem("bad_request")
         self.handwriting = handwriting
+        # An older page leaves these out.
+        self.language, self.wants_harakat = start.get("language", ARABIC), start.get("harakat", False)
+        # The page offers only the languages that /api/abilities names.
+        if self.language not in self.engine.languages() or not isinstance(self.wants_harakat, bool):
+            raise Problem("bad_request")
 
     @staticmethod
     def parse(message) -> dict:
@@ -159,7 +177,8 @@ class Dictation:
 
     async def recognise(self) -> None:
         """Feed everything that has arrived since the last call, then finish."""
-        session = await self.ask_engine(self.engine.open)
+        other_language = [] if self.language == ARABIC else [self.language]  # Arabic needs no asking
+        session = await self.ask_engine(self.engine.open, *other_language)
         while self.audio or not self.stopped:
             await self.audio_changed.wait()
             self.audio_changed.clear()
@@ -235,7 +254,7 @@ class Dictation:
         try:
             self.inks[key] = await self.inker.reference(self.handwriting, *key)
         except Problem as problem:
-            log.warning("No ink for a word: %s", problem)
+            log.debug("No ink for a word: %s", problem)  # usual in English and Urdu
             self.inks[key] = None
         except Exception:
             log.exception("Drawing a word failed")
@@ -255,3 +274,64 @@ class Dictation:
         self.sent = words
         self.final_sent = final
         await self.socket.send_json({"type": "text", "settled_from": same, "words": words[same:], "final": final})
+        self.sent_changed.set()
+
+    # Harakat
+
+    async def add_harakat(self) -> None:
+        """Send settled words again with harakat, a phrase at a time, until the last one is done.
+
+        Each phrase is read together with its sentence so far, because that gives far better harakat. It may
+        also change the marks of earlier words in this sentence; those are sent again. Older ones never change.
+        """
+        if not (self.wants_harakat and self.language == ARABIC and self.harakat.installed()):
+            return
+        marked: list[str] = []  # the settled words with harakat, as far as they were sent
+        sentence = 0  # where the words begin that are read together
+        while not (self.final_sent and len(marked) == len(self.sent)):
+            await self.sent_changed.wait()
+            self.sent_changed.clear()
+            texts, done = [word["text"] for word in self.sent if word["settled"]], len(marked)
+            stop = phrase_end(texts, done, self.final_sent)
+            if stop == done:
+                continue
+            sentence = next((i for i in range(done, sentence, -1) if texts[i - 1].endswith(SENTENCE_END)), sentence)
+            if done - sentence >= LONG_SENTENCE:
+                sentence = done
+            marked = await self.mark_and_send(texts[:stop], marked, sentence)
+
+    async def mark_and_send(self, texts: list[str], marked: list[str], sentence: int) -> list[str]:
+        """Add harakat to texts[sentence:] and send what differs from `marked`. Returns all words with harakat."""
+        try:
+            fresh = marked[:sentence] + await self.harakat.add(texts[sentence:])
+        except Exception:
+            log.exception("Harakat could not be added")
+            return marked + texts[len(marked):]  # these words simply stay without
+        start = next((i for i, (old, new) in enumerate(zip(marked, fresh)) if old != new), len(marked))
+        answer = []
+        for index in range(start, len(fresh)):
+            # The same seed as without harakat, so that the word keeps its form. One at a time, because
+            # words that were just spoken wait for the same drawing thread.
+            seed = texts[:index].count(texts[index]) % VARIANTS
+            answer.append({"id": index, "text": fresh[index], "ink": await self.ink_with_harakat(fresh[index], seed)})
+        await self.socket.send_json({"type": "harakat", "from": start, "words": answer})
+        return fresh
+
+    async def ink_with_harakat(self, text: str, seed: int) -> dict | None:
+        """The ink of one word, or None if it cannot be drawn."""
+        if self.handwriting is None:
+            return None
+        try:
+            return await self.inker.reference(self.handwriting, text, seed)
+        except Problem as problem:
+            log.warning("No ink for a word with harakat: %s", problem)
+        except Exception:
+            log.exception("Drawing a word with harakat failed")
+        return None
+
+
+def phrase_end(texts: list[str], start: int, is_final: bool) -> int:
+    """Where the last complete phrase of the settled words ends; `start` if there is none after it."""
+    if is_final or len(texts) - start >= LONG_PHRASE:
+        return len(texts)
+    return next((stop for stop in range(len(texts), start, -1) if texts[stop - 1].endswith(PHRASE_END)), start)

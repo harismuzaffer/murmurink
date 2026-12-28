@@ -62,6 +62,10 @@ class ScriptedSession:
 class ScriptedEngine:
     """Stand-in for the real engine; there is no model to load."""
 
-    def open(self):
-        """Start a new recording."""
+    def languages(self):
+        """It pretends to know all the languages of the page."""
+        return ["ar", "en", "ur"]
+
+    def open(self, language="ar"):
+        """Start a new recording. The script is Arabic, whatever language is asked for."""
         return ScriptedSession()

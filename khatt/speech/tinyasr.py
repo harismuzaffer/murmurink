@@ -1,7 +1,8 @@
-"""Live Arabic recognition with TinyASR, through its C interface (models/speech/tinyasr/source/include/tinyasr.h)."""
+"""Live recognition with TinyASR, through its C interface (models/speech/tinyasr/source/include/tinyasr.h)."""
 import ctypes
-import os
 import json
+import os
+import threading
 import weakref
 from pathlib import Path
 
@@ -9,9 +10,9 @@ import numpy as np
 
 from khatt.speech import SAMPLE_RATE, Transcript
 from khatt.speech.settling import Settler, Word
-from khatt.speech.setup import FOLDER, LIBRARY, installed
+from khatt.speech.setup import FOLDER, LIBRARY, PACKS, installed, languages
 
-LANGUAGE = b"ar"  # the pack also has dialect codes such as ar-EG
+ARABIC = "ar"  # its pack also has dialect codes such as ar-EG
 THREADS = min(4, os.cpu_count() or 1)  # more were not faster on 8 cores
 DEFAULT_BEAM = 0
 ERROR_LENGTH = 512
@@ -41,35 +42,63 @@ def load_library(folder: Path) -> ctypes.CDLL:
     return library
 
 
+class Model:
+    """One loaded language pack. Its memory is freed when nothing uses it any more."""
+
+    def __init__(self, library: ctypes.CDLL, folder: Path, language: str):
+        self.library = library
+        self.language = language
+        error = ctypes.create_string_buffer(ERROR_LENGTH)
+        self.handle = library.tinyasr_load_file(
+            str(folder / PACKS[language]).encode(), str(folder / "silero_vad.onnx").encode(), error, ERROR_LENGTH)
+        if not self.handle:
+            raise SpeechError(f"The speech model could not be loaded: {error.value.decode()}")
+        weakref.finalize(self, library.tinyasr_free, self.handle)
+        library.tinyasr_set_threads(self.handle, THREADS)
+
+
 class TinyEngine:
-    """The loaded Arabic model. Sessions share it."""
+    """The recogniser. Arabic is loaded at once, another language when somebody first speaks it."""
 
     def __init__(self, folder: Path = FOLDER):
         if not installed(folder):
             raise SpeechError("The speech recogniser is not installed. Run: uv run python -m khatt.speech.setup")
+        self.folder = folder
         self.library = load_library(folder)
-        error = ctypes.create_string_buffer(ERROR_LENGTH)
-        self.models = self.library.tinyasr_load_file(
-            str(folder / "ar.tzf").encode(), str(folder / "silero_vad.onnx").encode(), error, ERROR_LENGTH)
-        if not self.models:
-            raise SpeechError(f"The speech model could not be loaded: {error.value.decode()}")
-        weakref.finalize(self, self.library.tinyasr_free, self.models)
-        self.library.tinyasr_set_threads(self.models, THREADS)
+        self.arabic = Model(self.library, folder, ARABIC)
+        self.other: Model | None = None  # only the last one used is kept, to save memory
+        self.loading = threading.Lock()  # recordings start on different threads
 
-    def open(self) -> "TinySession":
+    def languages(self) -> list[str]:
+        """Codes of the installed languages."""
+        return languages(self.folder)
+
+    def open(self, language: str = ARABIC) -> "TinySession":
         """Start a new recording."""
-        return TinySession(self)
+        return TinySession(self.model(language))
+
+    def model(self, language: str) -> Model:
+        """The pack of a language, loaded if necessary."""
+        if language == ARABIC:
+            return self.arabic
+        if language not in self.languages():
+            raise SpeechError(f"The language {language!r} is not installed. Run: uv run python -m khatt.speech.setup")
+        with self.loading:
+            if self.other is None or self.other.language != language:
+                self.other = None  # first, so that two of them are never in memory together
+                self.other = Model(self.library, self.folder, language)
+            return self.other
 
 
 class TinySession:
     """One recording. TinyASR sends events; this keeps the words they describe."""
 
-    def __init__(self, engine: TinyEngine):
-        self.engine = engine  # also keeps the shared model alive
-        self.library = engine.library
+    def __init__(self, model: Model):
+        self.model = model  # keeps the shared model alive
+        self.library = model.library
         error = ctypes.create_string_buffer(ERROR_LENGTH)
         self.handle = self.library.tinyasr_session_new(
-            engine.models, LANGUAGE, None, DEFAULT_BEAM, 0, error, ERROR_LENGTH)
+            model.handle, model.language.encode(), None, DEFAULT_BEAM, 0, error, ERROR_LENGTH)
         if not self.handle:
             raise SpeechError(f"A recording could not be started: {error.value.decode()}")
         weakref.finalize(self, self.library.tinyasr_session_free, self.handle)

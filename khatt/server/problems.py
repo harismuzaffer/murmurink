@@ -7,6 +7,7 @@ MESSAGES = {
     "learning_now": "Khatt is learning a handwriting, which needs the whole processor. Try again in about a minute.",
     "speech_failed": "The speech recogniser stopped working. Your text is kept; press the button to go on.",
     "speech_stuck": "The speech recogniser stopped answering, so your last words may be missing. Your text is kept; press the button to go on.",
+    "harakat_failed": "Khatt could not add harakat. Your text is unchanged.",
     "too_slow": "This computer could not keep up, so Khatt stopped listening. What you said until then is written. Close other programs before you go on.",
     "no_pages": "Choose at least one picture of your handwriting.",
     "too_many_pages": "That is too many pictures. Use at most 8 pages.",
@@ -33,7 +34,7 @@ MESSAGES = {
     "unreadable_handwriting": "This saved handwriting can no longer be read. Delete it and add it again.",
     "not_ready": "This handwriting is not ready to be saved.",
     "bad_name": "Give the handwriting a name of 1 to 40 characters.",
-    "bad_word": "This word is too long to draw.",
+    "bad_word": "This word is too long, or has letters that a handwriting does not have.",
     "storage_failed": "Khatt could not write to its data folder. Check that the disk is not full.",
 }
 

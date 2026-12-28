@@ -26,9 +26,22 @@ async function call(method, path, body) {
   return content;
 }
 
-const WORDS_PER_REQUEST = 100;
+const WORDS_PER_REQUEST = 100; // for ink and for harakat
 
 export const api = {
+  abilities: () => call("GET", "/api/abilities"),
+
+  // The same words with harakat. `lines` is a list of lists of words, because the marks depend on the phrase.
+  async addHarakat(lines) {
+    const answer = [];
+    for (const words of inParts(lines)) {
+      const { words: marked } = await call("POST", "/api/harakat", { words });
+      if (marked?.length !== words.length) throw new Problem("bad_answer");
+      answer.push(...marked);
+    }
+    return answer;
+  },
+
   handwritings: () => call("GET", "/api/handwritings"),
   rename: (id, name) => call("PATCH", `/api/handwritings/${id}`, { name }),
   remove: (id) => call("DELETE", `/api/handwritings/${id}`),
@@ -58,3 +71,16 @@ export const api = {
   save: (id, name) => call("POST", `/api/learn/${id}/save`, { name }),
   replace: (id) => call("POST", `/api/learn/${id}/replace`),
 };
+
+// Whole lines together as far as one request holds them. Only a longer line is cut.
+function inParts(lines) {
+  const parts = [[]];
+  for (const line of lines) {
+    if (parts.at(-1).length + line.length > WORDS_PER_REQUEST) parts.push([]);
+    for (const word of line) {
+      if (parts.at(-1).length === WORDS_PER_REQUEST) parts.push([]);
+      parts.at(-1).push(word);
+    }
+  }
+  return parts.filter((part) => part.length);
+}

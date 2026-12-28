@@ -13,6 +13,8 @@ SHOTS = Path(os.environ.get("KHATT_SHOTS", Path(__file__).parent / "screenshots"
 PROJECT = Path(__file__).resolve().parents[2]
 WRITERS = PROJECT / "testdata" / "handwriting"
 
+STOPPED = "Click a word to correct it, or click anywhere and type."
+
 # Notes every change to a word that was already settled, and every settled word that moves.
 WATCH_SETTLED = """() => {
   window.problems = [];
@@ -78,7 +80,7 @@ def test_live_text_in_the_standard_font(page):
     assert page.locator(".word.newest").count() in (2, 3)
     shoot(page, "desktop_standard_live")
     page.get_by_role("button", name="Stop").click()
-    expect(page.locator("#message")).to_have_text("Click a word to correct it.")
+    expect(page.locator("#message")).to_have_text(STOPPED)
     assert page.locator(".word.newest").count() == 0
     assert page.evaluate("problems") == []
 
@@ -90,7 +92,7 @@ def test_live_text_in_ink(page):
     wait_for_words(page, 26)
     shoot(page, "desktop_ink_live")
     page.get_by_role("button", name="Stop").click()
-    expect(page.locator("#message")).to_have_text("Click a word to correct it.")
+    expect(page.locator("#message")).to_have_text(STOPPED)
     words = page.locator("#writing .word").count()
     expect(page.locator("#writing .word img")).to_have_count(words)
     assert page.evaluate("problems") == []
@@ -129,20 +131,15 @@ def test_correcting_a_word_updates_its_ink(page):
     expect(second.locator("img")).to_have_attribute("alt", "مرحبا")
     assert second.locator("img").get_attribute("src") != old
     assert page.locator("#writing .word").nth(2).locator("img").get_attribute("src") == others
-    # With the keyboard only: go one word on, split it in two, then delete the next one.
+    # With the keyboard only: add two words behind it, then delete the last one again.
     count = page.locator("#writing .word").count()
-    page.keyboard.press("ArrowLeft")
-    page.keyboard.press("Enter")
-    page.keyboard.type("يا صديقي")
-    page.keyboard.press("Enter")
+    page.keyboard.type(" يا صديقي")
+    expect(page.locator("#writing .word")).to_have_count(count + 2)
+    page.keyboard.press("Control+Backspace")
+    page.keyboard.press("Backspace")
     expect(page.locator("#writing .word")).to_have_count(count + 1)
-    page.keyboard.press("Enter")
-    page.keyboard.press("Escape")
-    expect(page.locator("#writing .word").nth(2)).to_have_attribute("data-text", "يا")
-    page.keyboard.press("Enter")
-    page.keyboard.press("Delete")
-    page.keyboard.press("Enter")
-    expect(page.locator("#writing .word")).to_have_count(count)
+    expect(page.locator("#writing .word").nth(2).locator("img")).to_have_attribute("alt", "يا")
+    assert page.locator("#writing .word").nth(3).locator("img").get_attribute("src") == others
 
 
 def test_switching_handwriting_and_speaking_again(page):
@@ -182,7 +179,7 @@ def test_copy_picture_clear_and_undo(page, tmp_path):
     assert picture.getextrema()[0] < 80
     page.get_by_role("button", name="Clear").click()
     expect(page.locator("#writing .word")).to_have_count(0)
-    page.get_by_role("button", name="Undo").click()
+    page.get_by_role("button", name="Undo", exact=True).click()
     assert page.locator("#writing .word").count() == len(text.split())
 
 
@@ -301,7 +298,7 @@ def test_whole_flow_by_keyboard(page):
     expect(page.get_by_role("button", name="Start speaking")).to_be_focused()
     page.keyboard.press("Space")
     wait_for_words(page, 4)
-    page.keyboard.press("Enter")
+    page.keyboard.press("Space")  # Enter is a new line while somebody speaks
     expect(page.get_by_role("button", name="Start speaking")).to_be_focused()
     seen = []
     for _ in range(9):

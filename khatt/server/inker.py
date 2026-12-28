@@ -1,11 +1,13 @@
 """Draws words in a handwriting, one at a time on its own thread, and remembers recent ones."""
 import asyncio
 import logging
+import unicodedata
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
 from khatt.handwriting import Profile, WordInk
+from khatt.handwriting.letters import ARABIC_LETTERS
 from khatt.server.handwritings import Handwritings
 from khatt.server.problems import Problem
 
@@ -13,6 +15,19 @@ log = logging.getLogger(__name__)
 
 MAX_WORD = 60
 REMEMBERED_WORDS = 4_000
+# Farsi kaf and ya: a handwriting draws its Arabic ones, and only at the end of a word does the ya look different.
+FARSI_KAF, FARSI_YA = "ک", "ی"
+
+
+def is_writable(word: str) -> bool:
+    """Whether a handwriting has all letters of this word. It is learned from Arabic, so English and most
+    Urdu words are not: their letters would be missing, wrong or not joined."""
+    # The same form that is drawn. It also takes ligature characters apart.
+    text = unicodedata.normalize("NFKC", word)
+    letters = [c for c in text if unicodedata.category(c).startswith("L") and c != "ـ"]
+    if letters and letters[-1] == FARSI_YA:
+        return False
+    return all(c in ARABIC_LETTERS or c in (FARSI_KAF, FARSI_YA) for c in letters)
 
 
 class Inker:
@@ -67,7 +82,7 @@ class Inker:
 
     async def draw(self, handwriting: str, word: str, seed: int) -> WordInk:
         """Draw a word, or return it from memory."""
-        if not 1 <= len(word) <= MAX_WORD or any(c.isspace() for c in word):
+        if not 1 <= len(word) <= MAX_WORD or any(c.isspace() for c in word) or not is_writable(word):
             raise Problem("bad_word")
         key = (handwriting, word, seed)
         if key not in self.drawn:

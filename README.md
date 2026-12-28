@@ -31,7 +31,12 @@ what the page says. No written page yet? The same window has a text to copy that
   **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
 - To make a handwriting better, open **Manage** and press **Add pages**. Khatt learns again from the saved and the new
   photos together (8 pages at most) and shows both versions. The old one stays until you press **Use the new version**.
-- Click a word after stopping to correct it.
+- Click a word to correct it, or click anywhere and type. This also works while you speak; only the lighter words are locked.
+  Ctrl+Z takes back any change.
+- **New line**, **New paragraph** and **Title** under the page work while you speak and afterwards. The small bar shows where the
+  next word will go.
+- **Speech** at the top chooses the language you speak (Arabic, English or Urdu) and adds harakat to Arabic. About 1 word in 6 gets
+  a wrong mark, mostly on its ending, so read them through. English and most Urdu words appear in a normal font.
 - Speak close to the microphone in a quiet room: other voices nearby can add false words.
 - Standard Arabic works best. Dialects are clearly weaker.
 
@@ -43,6 +48,7 @@ Needs Linux, [uv](https://docs.astral.sh/uv/), git and Rust's `cargo`. Internet 
 uv sync
 uv run python -m khatt.speech.setup
 uv run python -m khatt.handwriting.download
+uv run python -m khatt.harakat.setup     # optional: harakat
 ```
 
 This was only run on the computer Khatt was built on. A fresh install is not tested.
@@ -65,6 +71,7 @@ it needs a password hash from `caddy hash-password`. Handwritings on the server 
 
 - TinyASR, the speech engine, is GPL-3.0: you must offer the app's source under the same licence.
 - The handwriting reader model states no licence. Get permission or replace it first.
+- The harakat model is MIT, but part of its training text was for non-commercial use only. `docs/tickets/H2.md` names an alternative.
 
 ## For developers
 
@@ -72,6 +79,7 @@ it needs a password hash from `caddy hash-password`. Handwritings on the server 
 |---|---|
 | `khatt/speech/` | Live recognition |
 | `khatt/handwriting/` | Learning a hand and drawing words |
+| `khatt/harakat/` | Adding harakat to Arabic words |
 | `khatt/server/`, `web/` | Local server and page |
 | `tests/` | Tests: `uv run pytest --ignore tests/browser` |
 | `evaluation/`, `testdata/` | Final exams and their data. Some of it is non-commercial: do not ship it |

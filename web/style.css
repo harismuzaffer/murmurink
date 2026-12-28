@@ -27,7 +27,19 @@ body {
   flex-direction: column;
 }
 
-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; }
+header { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
+header > div:not(.menu) { display: flex; }
+#edit-tools { margin-inline: 20px auto; }
+#edit-tools button { display: flex; align-items: center; padding: 8px 10px; }
+#edit-tools svg, #layout-tools svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 h1 { margin: 0; font-size: 1.4rem; font-weight: 700; }
 h2 { margin: 0; font-size: 1.25rem; }
 h3 { margin: 24px 0 4px; font-size: 1rem; }
@@ -68,13 +80,14 @@ button:hover, .button:hover { border-color: var(--ink); }
   --page-ink: var(--ink);
   --page-soft: var(--ink-soft);
   --page-hover: #edf2fa;
+  --page-selected: #cfdffb;
   --one-ink: ; /* a colour for all ink, or nothing to leave it as it was written */
 }
 #sheet[data-size="small"] { --size: round(var(--medium) * 0.78, 1px); }
 #sheet[data-size="large"] { --size: round(var(--medium) * 1.28, 1px); }
 #sheet[data-spacing="tight"] { --spacing: 0.82; }
 #sheet[data-spacing="wide"] { --spacing: 1.3; }
-#sheet[data-background="cream"] { --page: #fbf6e9; --rule: #e6dcc3; --page-hover: #f3ead2; }
+#sheet[data-background="cream"] { --page: #fbf6e9; --rule: #e6dcc3; --page-hover: #f3ead2; --page-selected: #e9d9a8; }
 #sheet[data-background="grey"] { --page: #f3f3f3; --rule: #d9dbde; --page-hover: #e6e8eb; }
 #sheet[data-background="dark"] {
   --page: #222a3a;
@@ -82,6 +95,7 @@ button:hover, .button:hover { border-color: var(--ink); }
   --margin-line: #7d4b52;
   --page-soft: #a9b4c9;
   --page-hover: #303b50;
+  --page-selected: #44597f;
 }
 #sheet[data-ink="blue"] { --one-ink: #1f43a8; --ink-filter: url("#ink-blue"); }
 #sheet[data-ink="black"] { --one-ink: #1a1a1a; --ink-filter: url("#ink-black"); }
@@ -103,15 +117,20 @@ button:hover, .button:hover { border-color: var(--ink); }
 #sheet:not([data-ink="written"]) .word img, #sheet[data-background="dark"] .word img { filter: var(--ink-filter); }
 
 #writing, .ink-sample {
-  font-family: "Noto Naskh Arabic", "Noto Sans Arabic", serif;
+  font-family: "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Serif", serif;
   font-size: calc(var(--size) * 0.42);
   line-height: var(--pitch);
   word-spacing: 0.14em;
 }
 
 #writing {
+  position: relative;
+  isolation: isolate; /* keeps the marks above the ruled lines and below the words */
   min-height: 100%;
   padding: 12px 84px 24px 32px;
+  cursor: text;
+  user-select: none; /* the editor paints its own selection */
+  -webkit-touch-callout: none;
 }
 #sheet[data-paper="lined"] #writing {
   background:
@@ -120,21 +139,52 @@ button:hover, .button:hover { border-color: var(--ink); }
 }
 
 .baseline-mark { display: inline-block; width: 0; height: 0; }
+.first-line { position: absolute; visibility: hidden; } /* where the first ruled line belongs */
 
-.word { display: inline-block; opacity: 1; transition: opacity 0.25s; }
-.word.newest { opacity: 0.62; }
-.word img { display: inline-block; vertical-align: baseline; max-width: none; }
-.word[role="button"] { cursor: text; border-radius: 4px; }
-.word[role="button"]:hover { background: var(--page-hover); }
-.word input {
-  margin-inline: 8px;
-  height: calc(var(--pitch) * 0.7);
-  min-height: 0;
-  padding: 0 8px;
-  line-height: normal;
-  color: var(--ink);
-  border-color: var(--ink);
+.word { display: inline-block; opacity: 1; transition: opacity 0.25s; border-radius: 4px; overflow-wrap: anywhere; }
+.word.flowing { display: inline; } /* English in the standard font: in boxes its words would stand from right to left */
+.word.newest { opacity: 0.62; cursor: default; }
+#writing:not(:focus-within) .word:not(.newest):hover { background: var(--page-hover); }
+.word img { display: inline-block; vertical-align: baseline; max-width: none; pointer-events: none; }
+
+/* A title takes two ruled lines and stands on the lower one, like every line of it if it is long. The moved
+   half line is needed because a line of text is in the middle of its height. */
+.title { --larger: 1.5; line-height: calc(2 * var(--pitch)); padding-top: calc(var(--pitch) / 2); margin-bottom: calc(var(--pitch) / -2); }
+.title .word, .title .gap { font-size: calc(1em * var(--larger)); line-height: 1; font-weight: 600; }
+
+/* The line that a spoken command has started, before its first word. */
+.pending {
+  display: inline-block;
+  width: 1.6em;
+  height: 3px;
+  border-radius: 2px;
+  background: currentcolor;
+  opacity: 0.4;
 }
+.title .pending { width: 4em; height: 6px; }
+
+/* The cursor, the selection and the text field behind them; editor.js puts them in place. */
+.cursor { position: absolute; width: 2px; margin-left: -1px; background: currentcolor; pointer-events: none; animation: blink 1.1s step-end infinite; }
+@keyframes blink { 55% { opacity: 0; } }
+.marks { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.marks div { position: absolute; border-radius: 6px; }
+.marks .selected { background: var(--page-selected); }
+.marks .correcting { box-shadow: inset 0 0 0 1.5px var(--page-soft); }
+.typing {
+  position: absolute;
+  width: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  resize: none;
+  overflow: hidden;
+  font-size: 16px; /* phones enlarge the page for anything smaller */
+  opacity: 0;
+  pointer-events: none;
+}
+.measuring { position: fixed; top: 0; left: 0; visibility: hidden; white-space: nowrap; font: 30px "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Serif", serif; }
+.typing.under-pointer { width: 20px; pointer-events: auto; }
 
 #hint {
   position: absolute;
@@ -157,8 +207,23 @@ footer {
   gap: 4px 20px;
   align-items: center;
 }
-#status { grid-area: status; min-height: 46px; display: flex; justify-content: center; align-items: center; gap: 8px; }
-#message { margin: 0; text-align: center; color: var(--ink-soft); }
+#layout-tools { grid-area: status; justify-self: start; display: flex; gap: 8px; }
+#layout-tools button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; min-height: 42px; white-space: nowrap; }
+#layout-tools button:active { background: var(--page-hover, #edf2fa); }
+#make-title[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: white; }
+
+/* In the middle, between the layout buttons and as much room on the other side. Two lines of text fit. */
+#status {
+  grid-area: status;
+  justify-self: center;
+  max-width: calc(100% - 850px);
+  min-height: 58px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+#message { margin: 0; text-align: center; line-height: 1.4; color: var(--ink-soft); }
 #message.problem-text, .problem { color: var(--red); }
 .problem:empty { display: none; }
 
@@ -194,9 +259,9 @@ footer {
 #speak[data-state="listening"] .square { display: inline; }
 #speak[data-state="listening"] .microphone { display: none; }
 
-/* The "Page" menu */
+/* The "Speech" and "Page" menus */
 
-#page-menu {
+.menu {
   position: fixed;
   --side: max(3vw, (100vw - 1800px) / 2); /* in line with the page below it */
   inset: 64px var(--side) auto auto;
@@ -209,21 +274,23 @@ footer {
   color: inherit;
   box-shadow: 0 6px 24px rgb(28 44 92 / 0.16);
 }
-[dir="rtl"] #page-menu { inset: 64px auto auto var(--side); }
-#page-menu fieldset { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: none; }
-#page-menu legend { padding: 0; margin: 8px 0 4px; font-size: 0.92rem; color: var(--ink-soft); }
-#page-menu label { position: relative; margin: 0; }
-#page-menu label span {
+[dir="rtl"] .menu { inset: 64px auto auto var(--side); }
+.menu fieldset { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: none; }
+.menu legend { padding: 0; margin: 8px 0 4px; font-size: 0.92rem; color: var(--ink-soft); }
+.menu label { position: relative; margin: 0; }
+.menu label span {
   display: block;
   padding: 6px 12px;
   border: 1px solid var(--edge);
   border-radius: 8px;
   font-size: 0.92rem;
+  line-height: 24px; /* the same for Arabic and English */
   cursor: pointer;
 }
-#page-menu label:hover span { border-color: var(--ink); }
-#page-menu :checked ~ span { background: var(--ink); border-color: var(--ink); color: white; }
-#page-menu :focus-visible ~ span { outline: 3px solid #5b8def; outline-offset: 2px; }
+.menu p { margin: 8px 0 0; font-size: 0.88rem; color: var(--ink-soft); }
+.menu label:hover span { border-color: var(--ink); }
+.menu :checked ~ span { background: var(--ink); border-color: var(--ink); color: white; }
+.menu :focus-visible ~ span { outline: 3px solid #5b8def; outline-offset: 2px; }
 #page-menu:not([data-background="dark"]) .on-dark, #page-menu[data-background="dark"] .on-light { display: none; }
 
 /* Dialogs */
@@ -268,19 +335,31 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
 #saved .name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 #saved small { display: block; color: var(--ink-soft); }
 
+@media (max-width: 1290px) {
+  footer { grid-template: "layout layout layout" auto "status status status" auto "style speak page" auto / 1fr auto 1fr; }
+  #layout-tools { grid-area: layout; justify-self: center; margin-top: 8px; }
+  #status { max-width: none; min-height: 40px; }
+}
+
 @media (max-width: 860px) {
-  footer { grid-template: "status" auto "speak" auto "style" auto "page" auto / 1fr; gap: 8px; }
+  footer { grid-template: "layout" auto "status" auto "speak" auto "style" auto "page" auto / 1fr; gap: 8px; }
   .tools, #page-tools { justify-content: center; }
 }
 
 @media (max-width: 560px) {
   #sheet { --medium: 56px; --margin-at: 32px; }
   body { width: 100%; padding: 0 10px 10px; }
-  header { padding: 4px 4px; }
+  header { padding: 4px 0; gap: 0; }
+  header .quiet { padding: 8px 6px; }
+  h1 { font-size: 1.2rem; }
+  #edit-tools { margin-inline: 4px auto; }
   #writing { padding: 8px 44px 16px 14px; }
   #hint { padding: 0 40px 0 8px; font-size: 0.95rem; text-wrap: balance; }
-  #page-menu, [dir="rtl"] #page-menu { inset: 58px 10px auto; }
+  .menu, [dir="rtl"] .menu { inset: 58px 10px auto; }
   #speak { width: 100%; min-height: 62px; }
+  #layout-tools { width: 100%; gap: 6px; }
+  #layout-tools button { flex: 1 1 auto; min-height: 46px; padding: 8px 6px; }
+  #layout-tools svg { display: none; }
   .tools button, .tools select { flex: 1 1 auto; padding: 8px; }
   #handwriting { flex-basis: 96px; max-width: 120px; min-width: 0; width: 96px; }
   dialog { padding: 14px 16px 18px; }
@@ -288,7 +367,13 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
   #pages .photo { width: 72px; height: 96px; }
 }
 
+@media (max-width: 370px) {
+  h1, #redo-edit { display: none; } /* the tools need the room */
+  header .quiet { padding: 8px 4px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+  .cursor { animation: none; }
   #speak { box-shadow: none; }
 }

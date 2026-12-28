@@ -1,6 +1,7 @@
 // How the writing page looks: the "Page" menu, and remembering what was chosen in it.
 // style.css turns each choice into sizes and colours; here it only becomes a data attribute on the sheet.
 import { read, write } from "./storage.js";
+import { choiceGroup } from "./choices.js";
 import { t } from "./strings.js";
 
 const REMEMBER = "khatt-page";
@@ -41,29 +42,18 @@ export class Look {
   }
 
   group(name) {
-    const group = document.createElement("fieldset");
-    const title = document.createElement("legend");
-    title.textContent = t(`page_${name}`);
-    const choices = (ORDER[name] ?? SETTINGS[name]).map((value) => this.choice(name, value));
-    group.append(title, ...choices);
-    return group;
-  }
-
-  choice(name, value) {
-    const input = document.createElement("input");
-    Object.assign(input, { type: "radio", name, value, checked: this.chosen[name] === value, className: "unseen" });
-    const text = document.createElement("span");
-    text.textContent = t(`${name}_${value}`);
-    const label = document.createElement("label");
-    label.append(input, text);
-    if (name === "ink" && value === "black") {
-      text.className = "on-light";
+    const values = ORDER[name] ?? SETTINGS[name];
+    const group = choiceGroup(name, t(`page_${name}`), values.map((value) => [value, t(`${name}_${value}`)]), this.chosen[name]);
+    if (name === "ink") {
+      // Black ink is shown, and called, white on a dark page.
+      const black = group.querySelector("[value=black]").parentElement;
+      black.lastChild.className = "on-light";
       const onDark = document.createElement("span");
       onDark.className = "on-dark";
       onDark.textContent = t("ink_white");
-      label.append(onDark);
+      black.append(onDark);
     }
-    return label;
+    return group;
   }
 }
 

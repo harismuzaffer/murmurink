@@ -42,7 +42,7 @@ def test_microphone_audio_on_the_wire(page):
     wait_for_words(page, 5)
     page.get_by_role("button", name="Stop").click()
     page.get_by_role("button", name="Start speaking").wait_for()
-    assert json.loads(sent[0]) == {"type": "start", "handwriting": None}
+    assert json.loads(sent[0]) == {"type": "start", "handwriting": None, "language": "ar", "harakat": False}
     assert json.loads(sent[-1]) == {"type": "stop"}
     chunks = sent[1:-1]
     assert {len(chunk) for chunk in chunks[:-1]} == {640}

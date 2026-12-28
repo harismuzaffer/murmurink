@@ -5,11 +5,13 @@ import { Problem } from "./problem.js";
 const PATIENCE = 15000; // ms without any message after stop; the server sends one every 2 seconds
 
 export class Dictation {
-  // onText(message) for each update, onLevel(0..1) for each chunk, onStopping() when recording stops,
+  // onText(message) for each update, onHarakat(message) for marks that come later, onLevel(0..1) for each chunk, onStopping() when recording stops,
   // onWaiting() while the last words take long, onEnd(problem or null) exactly once.
-  constructor({ handwriting, onText, onLevel, onStopping, onWaiting, onEnd }) {
-    this.handwriting = handwriting;
+  // `wishes` is what the start message says besides its type: handwriting, language, harakat.
+  constructor({ wishes, onText, onHarakat, onLevel, onStopping, onWaiting, onEnd }) {
+    this.wishes = wishes;
     this.onText = onText;
+    this.onHarakat = onHarakat;
     this.onLevel = onLevel;
     this.onStopping = onStopping;
     this.onWaiting = onWaiting;
@@ -28,7 +30,7 @@ export class Dictation {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     this.socket = new WebSocket(`${scheme}://${location.host}/ws/dictate`);
     this.socket.onopen = () => {
-      this.socket.send(JSON.stringify({ type: "start", handwriting: this.handwriting }));
+      this.socket.send(JSON.stringify({ type: "start", ...this.wishes }));
       this.waiting.forEach((message) => this.socket.send(message));
       this.waiting = [];
     };
@@ -54,6 +56,10 @@ export class Dictation {
     }
     if (message.type === "working") {
       this.onWaiting();
+      return;
+    }
+    if (message.type === "harakat") {
+      this.onHarakat(message);
       return;
     }
     // Ink that was late may still arrive after the final text.

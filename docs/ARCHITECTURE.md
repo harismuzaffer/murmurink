@@ -60,3 +60,34 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - Ink pictures come from the server as they were written. A colour is an SVG filter over the picture (`index.html`), so no picture
   is drawn or loaded again. A dark background always uses light ink.
 - `paper.toPicture()` reads the same CSS values. The colours of the filters are the same as `--one-ink`: change both together.
+
+## Layout, editing, harakat and languages (contract for tickets E1, S1, H2; the orchestrator owns this section)
+**Text of the page.** Plain text is the saved and copied form: `\n` ends a line, an empty line separates paragraphs, and a line
+that starts with `# ` is a title. Text saved by older versions (no line breaks) stays valid.
+
+**Start message** gains optional fields; a missing one means the default, so old pages keep working:
+`{"type":"start","handwriting":…, "language":"ar"|"en"|"ur" (ar), "harakat":bool (false)}`.
+
+**Layout is made by hand only**, with buttons and keys on the page, also while speaking. There are no spoken commands: the user
+decided this, because a command could swallow words that were meant for the page. So the server knows nothing about layout, and
+text messages keep their old form. The page puts a break or title that is chosen while speaking after the words now shown.
+
+**Harakat** come later than the words, because they depend on the whole phrase. They never change letters, only add marks:
+`{"type":"harakat","from":n,"words":[{"id","text","ink"}]}` for words that are settled. A message
+may repeat words of the current sentence with other marks, never those of an earlier one, and may come after `final: true`. A word that the user has edited keeps the
+user's version. `POST /api/harakat {"words":[…]} -> {"words":[…]}` does the same for text that is already on the page (200 words at most).
+Python side: `khatt/harakat/` with `load() -> Vowels` and `Vowels.add(words: list[str]) -> list[str]`: same length, and removing the
+harakat gives the input back exactly. `installed() -> bool`; without the model the option is hidden, not broken.
+
+**Languages.** `GET /api/abilities -> {"languages":["ar",…],"harakat":bool}` says what is installed. Words the handwriting cannot
+write have `ink: null` and are shown in a normal font. Harakat are for Arabic only.
+
+**Editing while speaking.** Settled words belong to the page: the user may change, remove or add any of them, also during a
+dictation. Words that are not settled are locked. Server word ids keep counting recognised words, whatever the user edits, so
+the page keeps its own link between an id and what now stands on the page.
+
+| Ticket | Owner of |
+|---|---|
+| E1 | `web/`, `tests/browser/` |
+| S1 | `khatt/speech/`, `khatt/server/`, `deploy/`, `tests/*.py`, `tests/speech/` |
+| H2 | `khatt/harakat/`, `khatt/handwriting/`, `tests/harakat/`, `tests/handwriting/` |

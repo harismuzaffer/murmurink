@@ -9,9 +9,9 @@ TESTDATA = Path(__file__).resolve().parents[2] / "testdata"
 CHUNK = 320  # 20 ms
 
 
-def read_clip(clip_id: str) -> tuple[np.ndarray, str]:
+def read_clip(clip_id: str, manifest: str = "manifest.jsonl") -> tuple[np.ndarray, str]:
     """One recorded clip and its transcript."""
-    for line in (TESTDATA / "speech" / "manifest.jsonl").read_text().splitlines():
+    for line in (TESTDATA / "speech" / manifest).read_text().splitlines():
         entry = json.loads(line)
         if entry["id"] == clip_id:
             with wave.open(str(TESTDATA / entry["file"])) as recording:

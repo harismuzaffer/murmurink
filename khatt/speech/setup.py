@@ -25,6 +25,14 @@ MODELS = {
     "silero_vad.onnx": ("models/silero_vad.onnx.gz",
                         "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
 }
+# Packs that the app can do without: it then offers fewer languages.
+MORE_LANGUAGES = {
+    "en-es-it-pt.tzf": ("models/en-es-it-pt.tzf.gz",
+                        "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"),
+    "hi-mr-ur.tzf": ("models/hi-mr-ur.tzf.gz", "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"),
+}
+# Language code of the app: the pack that recognises it
+PACKS = {"ar": "ar.tzf", "en": "en-es-it-pt.tzf", "ur": "hi-mr-ur.tzf"}
 
 
 class SetupError(Exception):
@@ -44,19 +52,18 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def download(source: Path) -> None:
-    """Fetch the pinned commit. Git checks every file against the commit id."""
+def download(source: Path, paths: list[str]) -> None:
+    """Fetch these paths of the pinned commit. Git checks every file against the commit id."""
     source.mkdir()
     run("git", "init", "--quiet", folder=source)
     run("git", "remote", "add", "origin", REPOSITORY, folder=source)
     run("git", "fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", COMMIT, folder=source)
-    packs = [path for path, _ in MODELS.values()]
-    run("git", "checkout", "--quiet", COMMIT, "--", *SOURCES, *packs, folder=source)
+    run("git", "checkout", "--quiet", COMMIT, "--", *paths, folder=source)
 
 
-def unpack_models(source: Path, target: Path) -> None:
-    """Unpack the Arabic pack and the voice detector, and check them."""
-    for name, (packed, expected) in MODELS.items():
+def unpack(models: dict[str, tuple[str, str]], source: Path, target: Path) -> None:
+    """Unpack downloaded models and check them."""
+    for name, (packed, expected) in models.items():
         fresh = target / f"{name}.new"  # a running app may have the old file open
         with gzip.open(source / packed) as compressed, open(fresh, "wb") as output:
             shutil.copyfileobj(compressed, output)
@@ -88,10 +95,15 @@ def keep_source(source: Path, target: Path) -> None:
 
 
 def installed(folder: Path = FOLDER) -> bool:
-    """Whether a complete, current installation is in place."""
+    """Whether the recogniser is in place and current, with Arabic at least."""
     stamp = folder / "version.txt"
     return stamp.exists() and stamp.read_text() == version() and all(
         (folder / name).exists() for name in [LIBRARY, *MODELS])
+
+
+def languages(folder: Path = FOLDER) -> list[str]:
+    """The languages that can be recognised, Arabic first."""
+    return [language for language, pack in PACKS.items() if (folder / pack).exists()]
 
 
 def version() -> str:
@@ -99,34 +111,53 @@ def version() -> str:
     return f"{COMMIT} {sha256(PATCH)}\n"
 
 
-def install(folder: Path = FOLDER) -> None:
-    """Download, check, build and put everything in `folder`."""
-    for tool in ("git", "cargo"):
+def need(*tools: str) -> None:
+    """Stop with a clear message if a program is missing."""
+    for tool in tools:
         if not shutil.which(tool):
             raise SetupError(f"`{tool}` is needed to install the speech recogniser")
+
+
+def install(folder: Path = FOLDER) -> None:
+    """Download, check and build the recogniser with its Arabic pack, and put everything in `folder`."""
+    need("git", "cargo")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "version.txt").unlink(missing_ok=True)  # a half-finished installation must not look complete
     with tempfile.TemporaryDirectory(dir=folder) as temporary:
         source = Path(temporary) / "tinyasr"
         print("Downloading TinyASR and its Arabic pack (about 35 MB)...", flush=True)
-        download(source)
-        unpack_models(source, folder)
+        download(source, SOURCES + [path for path, _ in MODELS.values()])
+        unpack(MODELS, source, folder)
         print("Building (about a minute)...", flush=True)
         build(source, folder)
         keep_source(source, folder)
     (folder / "version.txt").write_text(version())
 
 
-def main() -> None:
-    """Install unless it is already done."""
-    if installed():
-        print(f"The speech recogniser is already installed in {FOLDER}")
+def add_languages(folder: Path = FOLDER) -> None:
+    """Download and check the packs of the other languages that are missing. Nothing is built again."""
+    missing = {name: model for name, model in MORE_LANGUAGES.items() if not (folder / name).exists()}
+    if not missing:
         return
+    need("git")
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        source = Path(temporary) / "tinyasr"
+        print(f"Downloading {len(missing)} more language packs (about 32 MB each)...", flush=True)
+        download(source, [path for path, _ in missing.values()])
+        unpack(missing, source, folder)
+
+
+def main() -> None:
+    """Install whatever is missing."""
     try:
-        install()
+        if installed():
+            print(f"The speech recogniser is already installed in {FOLDER}")
+        else:
+            install()
+        add_languages()
     except SetupError as error:
         sys.exit(f"Setup failed. {error}")
-    print(f"Done. Installed in {FOLDER}")
+    print(f"Done. Languages: {', '.join(languages())}")
 
 
 if __name__ == "__main__":

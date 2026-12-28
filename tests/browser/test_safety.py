@@ -3,9 +3,8 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_tools import wait_for_words
-from test_page import add_handwriting, speak
+from test_page import STOPPED, add_handwriting, speak
 
-STOPPED = "Click a word to correct it."
 KEEP_STREAM = """() => {
   const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia = async (wish) => (window.stream = await real(wish));
@@ -113,7 +112,7 @@ def test_undo_after_a_new_choice_uses_the_new_handwriting(page):
     page.get_by_role("button", name="Clear").click()
     page.get_by_label("Handwriting", exact=True).select_option("")
     # Choosing leaves the message, and with it Undo, in place.
-    page.get_by_role("button", name="Undo").click()
+    page.get_by_role("button", name="Undo", exact=True).click()
     expect(page.locator("#writing .word").first).to_be_visible()
     expect(page.locator("#writing img")).to_have_count(0)
 

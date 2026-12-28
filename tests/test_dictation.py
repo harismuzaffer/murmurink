@@ -42,10 +42,10 @@ class Page:
             self.words[message.json()["settled_from"]:] = message.json()["words"]
 
 
-async def dictate(client, chunks, choice=None):
+async def dictate(client, chunks, choice=None, **wishes):
     """Send chunks and return the page after the final text."""
     socket = await client.ws_connect("/ws/dictate")
-    await socket.send_json({"type": "start", "handwriting": choice})
+    await socket.send_json({"type": "start", "handwriting": choice, **wishes})
     for chunk in chunks:
         await socket.send_bytes(chunk)
         await asyncio.sleep(0.001)
@@ -132,7 +132,9 @@ async def test_unknown_handwriting_leaves_the_text(client):
     assert page.words and all(word["ink"] is None for word in page.words)
 
 
-@pytest.mark.parametrize("first", ["not json", "[]", "{}", '{"type":"stop"}', '{"type":"start","handwriting":5}'])
+@pytest.mark.parametrize("first", ["not json", "[]", "{}", '{"type":"stop"}', '{"type":"start","handwriting":5}',
+                                   '{"type":"start","language":5}', '{"type":"start","language":["ar"]}',
+                                   '{"type":"start","harakat":1}'])
 async def test_bad_start(client, first):
     socket = await client.ws_connect("/ws/dictate")
     await socket.send_str(first)
@@ -173,8 +175,13 @@ class FakeEngine:
     def __init__(self, feed, final=Transcript()):
         self.feed = feed
         self.finish = lambda: final
+        self.asked = []  # the language of each recording
 
-    def open(self):
+    def languages(self):
+        return ["ar", "en"]
+
+    def open(self, language="ar"):
+        self.asked.append(language)
         return self
 
 

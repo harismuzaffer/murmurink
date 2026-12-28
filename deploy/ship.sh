@@ -4,8 +4,11 @@ set -eu
 SERVER=${1:-65.108.51.88}
 cd "$(dirname "$0")/.."
 ssh "$SERVER" 'mkdir -p khatt/data'
+# The model that adds harakat is optional: without it the page does not offer them.
+harakat=
+if [ -d models/harakat ]; then harakat=models/harakat; fi
 # --relative keeps the folders; only what the app needs to run is sent, never local handwritings or test data.
 rsync -az --relative --delete --exclude __pycache__ --exclude source \
-    khatt web models/speech/tinyasr models/handwriting/htr-small pyproject.toml uv.lock "$SERVER:khatt/"
+    khatt web models/speech/tinyasr models/handwriting/htr-small $harakat pyproject.toml uv.lock "$SERVER:khatt/"
 rsync -az deploy/Dockerfile deploy/compose.yml deploy/murmurink.caddy "$SERVER:khatt/"
 ssh "$SERVER" 'cd khatt && docker compose up -d --build'

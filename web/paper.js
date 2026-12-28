@@ -1,153 +1,184 @@
-// The writing area: words in reading order, each drawn in ink or in the standard font.
+// The writing area: lines of words, some already settled and some still being recognised.
 //
-// Every word sits on the shared baseline because its picture takes no height of its own: negative
-// margins cancel it (see place()). A word is only touched when its own text or ink changes.
-import { PASSAGE } from "./passages.js";
+// `tokens` (see tokens.js) is the text that belongs to the user, who may change it at any time (editor.js).
+// Dictated words are only ever added at its end. Those that may still change are shown after it and are locked.
+import { matchingCounts } from "./breaks.js";
+import { Editor } from "./editor.js";
+import { directionOf, Word } from "./word.js";
+import { fromPlainText, isLine, Line, toPlainText, withoutHarakat } from "./tokens.js";
 
-const INK_PATIENCE = 80; // ms to wait for a picture before showing the word in the standard font
 const VARIANTS = 4; // the same number as in khatt/server/dictation.py
-const SAVE_SCALE = 2;
-const MAX_CANVAS_HEIGHT = 30000; // Firefox refuses canvases taller than 32767
-
-class Word {
-  constructor(text, seed = 0) {
-    this.text = text;
-    this.seed = seed;
-    this.ink = null;
-    this.settled = true;
-    this.editing = false; // an input is in its place, which late ink must not push out
-    this.shown = null; // what is on screen: a picture address, or the text itself
-    this.element = document.createElement("span");
-    this.element.className = "word";
-  }
-
-  update({ text = this.text, ink = this.ink, settled = this.settled }) {
-    this.text = text;
-    this.ink = ink;
-    this.settled = settled;
-    this.element.dataset.text = text;
-    this.element.classList.toggle("newest", !settled);
-    return this.draw();
-  }
-
-  async draw() {
-    const { ink, text } = this;
-    const wanted = ink ? ink.src : text;
-    if (this.shown === wanted || this.editing) return;
-    if (!ink) {
-      this.showText();
-      return;
-    }
-    // The old word stays until the new picture is decoded, so nothing blinks.
-    const isCurrent = () => !this.editing && this.ink?.src === ink.src && this.shown !== ink.src;
-    const late = setTimeout(() => isCurrent() && this.showText(), INK_PATIENCE);
-    const picture = new Image();
-    picture.src = ink.src;
-    try {
-      await picture.decode();
-      if (isCurrent()) this.showInk(picture, ink);
-    } catch {
-      // The picture is gone, for example because the server stopped. The word must still be readable.
-      if (isCurrent()) this.showText();
-    } finally {
-      clearTimeout(late);
-    }
-  }
-
-  showText() {
-    this.element.replaceChildren(this.text);
-    this.shown = this.text;
-  }
-
-  showInk(picture, ink) {
-    picture.alt = this.text;
-    place(picture, ink);
-    this.element.replaceChildren(picture);
-    this.shown = ink.src;
-  }
-}
-
-// The box in which a word is corrected.
-function correctionInput(word) {
-  const input = document.createElement("input");
-  input.value = word.text;
-  input.dir = "rtl";
-  input.lang = "ar";
-  input.style.width = `max(${word.element.offsetWidth}px, 5em)`;
-  return input;
-}
-
-// Sizes the picture relative to the writing size, with its baseline on the line's baseline.
-function place(picture, ink) {
-  const size = (pixels) => `calc(var(--size) * ${pixels / ink.line_height})`;
-  picture.style.width = size(ink.width);
-  picture.style.height = size(ink.height);
-  picture.style.marginTop = size(-ink.baseline);
-  picture.style.marginBottom = size(ink.baseline - ink.height);
-  picture.style.marginLeft = size(ink.advance - ink.width);
-}
+const URDU = /[ٹڈڑںےہھۓ]/;
 
 export class Paper {
   // drawInk(words) returns their ink, or null if another handwriting was chosen in the meantime.
-  // onChange() is called after any change by hand.
-  constructor(sheet, writing, { drawInk, onChange }) {
+  // `options` go to the editor: onChange() is called after any change by hand, onPlace() when the cursor moves
+  // to another place, `buttons` holds the layout buttons.
+  constructor(sheet, writing, { drawInk, ...options }) {
     this.sheet = sheet; // scrolls
-    this.writing = writing; // holds the words
+    this.writing = writing;
     this.drawInk = drawInk;
-    this.onChange = onChange;
-    this.words = [];
+    this.tokens = [new Line()];
+    this.recording = []; // the words of the current recording, by their number on the server
+    this.breaks = []; // {count, line}: lines started behind `count` words of the recording, see breaks.js
+    this.pendingMark = { text: "", element: document.createElement("span"), space: document.createTextNode("") };
+    this.pendingMark.element.className = "pending";
+    this.blankDirection = "rtl"; // of a line without letters
+    this.handwriting = 0; // counts up when the handwriting changes, and all ink with it
     this.following = true;
-    this.editable = false;
+    this.lines = document.createElement("div");
+    this.lines.setAttribute("aria-hidden", "true"); // the editor's text field is what a screen reader reads
     this.baselineMark = document.createElement("span");
     this.baselineMark.className = "baseline-mark";
-    this.writing.prepend(this.baselineMark);
-    sheet.addEventListener("scroll", () => (this.following = this.isAtEnd()));
-    writing.addEventListener("click", (event) => this.edit(this.wordOf(event.target)));
-    writing.addEventListener("keydown", (event) => this.onKey(event));
+    const firstLine = document.createElement("div");
+    firstLine.className = "first-line";
+    firstLine.append(this.baselineMark);
+    writing.append(firstLine, this.lines);
+    this.editor = new Editor(this, options);
+    this.render();
+    sheet.addEventListener("scroll", () => this.onScroll());
+    for (const kind of ["wheel", "touchmove"]) {
+      sheet.addEventListener(kind, () => (this.isScrolledByHand = true), { passive: true });
+    }
     new ResizeObserver(() => this.onResize()).observe(sheet);
     document.fonts.ready.then(() => this.alignRules());
   }
 
   // --- Live text
 
-  // `recording` lists the words of the current recording. Replace it from index `from` on.
+  // Returns the list of its words, by their number on the server.
+  startRecording() {
+    this.recording = [];
+    this.breaks = [];
+    this.setLive(true);
+    return this.recording;
+  }
+
+  // Replace a recording from word `from` on. An earlier recording can still get its late ink.
   update(recording, from, given) {
-    given.forEach((content, i) => {
-      let word = recording[from + i];
-      if (!word) {
-        word = new Word(content.text);
-        recording.push(word);
-        this.append(word);
+    const before = recording.map((word) => word.text);
+    const changed = given.map((content, i) => this.hear(recording, from + i, content));
+    if (recording === this.recording) {
+      recording.splice(from + given.length);
+      this.moveBreaks(before);
+      this.settle();
+      this.refresh();
+    }
+    changed.forEach((drawn) => drawn.then(() => this.onDrawn()));
+  }
+
+  hear(recording, index, { text, ink, settled }) {
+    const word = (recording[index] ??= new Word(text));
+    word.drawnFor = this.handwriting;
+    if (word.onPage) {
+      // Its text is final. An answer without the harakat that came since would take them away again.
+      return word.text === text && ink ? word.update({ ink }) : Promise.resolve();
+    }
+    return word.update({ text, ink, settled });
+  }
+
+  // The words before a break may have been joined, split or corrected.
+  moveBreaks(before) {
+    if (!this.breaks.length) return;
+    const settled = this.recording.findIndex((word) => !word.onPage);
+    const first = settled < 0 ? this.recording.length : settled;
+    const counts = matchingCounts(before.slice(first), this.recording.slice(first).map((word) => word.text));
+    for (const one of this.breaks) one.count = first + counts[one.count - first];
+  }
+
+  // Settled words, and the breaks behind them, become part of the user's text.
+  settle() {
+    const tokens = this.tokens.slice(); // the history keeps the old list
+    for (let i = 0; i <= this.recording.length; i++) {
+      const last = tokens.at(-1);
+      while (this.breaks[0]?.count <= i) tokens.push(this.breaks.shift().line);
+      const word = this.recording[i];
+      if (!word?.settled) break;
+      if (word.onPage) continue;
+      // A cursor on the empty last line needs a place of its own, or typing would run into the new word.
+      if (isLine(last) && last === tokens.at(-1) && this.editor.isAtEnd) tokens.push(new Word(""));
+      tokens.push(word);
+      word.onPage = true;
+    }
+    this.tokens = tokens;
+  }
+
+  // Start lines behind everything that is shown now, also behind words that may still change.
+  addLines(count) {
+    const lines = Array.from({ length: count }, () => new Line());
+    this.placeLines(lines, null);
+    let anchor;
+    this.editor.history.addAct(
+      (tokens) => {
+        anchor = this.shown[this.shown.indexOf(lines[0]) - 1];
+        this.breaks = this.breaks.filter(({ line }) => !lines.includes(line));
+        return tokens.filter((token) => !lines.includes(token));
+      },
+      (tokens) => {
+        const place = tokens.indexOf(anchor) + 1;
+        if (place) return [...tokens.slice(0, place), ...lines, ...tokens.slice(place)];
+        this.placeLines(lines, anchor);
+        return this.tokens;
+      },
+    );
+    this.refresh();
+    this.scrollToEnd();
+  }
+
+  // Behind a dictated word that may still change, or behind the last one.
+  placeLines(lines, word) {
+    const count = this.recording.indexOf(word) + 1 || this.recording.length;
+    this.breaks.push(...lines.map((line) => ({ count, line })));
+    this.breaks.sort((one, other) => one.count - other.count);
+    this.settle();
+  }
+
+  // When a recording ends, all that is on the page stays.
+  endRecording() {
+    this.recording.forEach((word) => word.update({ settled: true }));
+    this.settle();
+    this.setLive(false);
+    this.refresh();
+  }
+
+  // Harakat for settled words: a list of {id, text, ink}. `ink` may be out of date after a dictation.
+  addHarakat(recording, given, isInkCurrent) {
+    this.editor.keepPlace(() => {
+      for (const { id, text, ink } of given) {
+        const word = recording[id];
+        if (!word?.addHarakat(text)) continue;
+        if (!isInkCurrent) word.drawnFor = null;
+        word.update({ ink: isInkCurrent ? ink : null }).then(() => this.onDrawn());
       }
-      word.update(content).then(() => this.follow());
+      this.refresh();
     });
-    recording.splice(from + given.length).forEach((word) => this.remove(word));
-    this.follow();
-  }
-
-  append(word) {
-    this.words.push(word);
-    this.writing.append(word.element, " ");
-  }
-
-  remove(word) {
-    this.words = this.words.filter((other) => other !== word);
-    word.element.nextSibling?.remove(); // the space after it
-    word.element.remove();
+    if (!isInkCurrent) this.drawMissing();
   }
 
   // While somebody speaks the page only grows, so that a word coming and going at the start of a
   // line does not make the view jump.
   setLive(live) {
     this.live = live;
-    this.setEditable(!live);
     if (live) this.scrollToEnd();
     else this.writing.style.minHeight = "";
   }
 
+  onDrawn() {
+    this.follow();
+    this.editor.paint();
+  }
+
+  // The view follows the voice, unless the user is changing something or has scrolled away.
   follow() {
     if (this.live) this.writing.style.minHeight = `${this.writing.scrollHeight}px`;
-    if (this.live && this.following) this.scrollToEnd();
+    if (this.live && this.following && !this.editor.isBusy) this.scrollToEnd();
+  }
+
+  onScroll() {
+    this.following = this.isAtEnd();
+    // Going to the end by hand means: show me what I say, although the cursor is still in the text.
+    if (this.following && this.isScrolledByHand) this.editor.isBusy = false;
+    this.isScrolledByHand = false;
   }
 
   scrollToEnd() {
@@ -159,151 +190,139 @@ export class Paper {
     return this.sheet.scrollHeight - this.sheet.clientHeight - this.sheet.scrollTop < this.pitch();
   }
 
-  // --- Whole page
+  // --- Showing the text
+
+  setTokens(tokens) {
+    this.tokens = tokens;
+    this.refresh();
+  }
+
+  refresh() {
+    this.render();
+    this.editor.sync();
+    this.follow();
+  }
+
+  render() {
+    const shown = this.tokens.slice();
+    for (let i = 0; i <= this.recording.length; i++) {
+      for (const { count, line } of this.breaks) if (count === i) shown.push(line);
+      const word = this.recording[i];
+      if (word && !word.onPage) shown.push(word);
+    }
+    this.shown = shown.slice();
+    if (this.showsNextPlace()) shown.push(this.pendingMark);
+    const lines = [];
+    for (const token of shown) {
+      if (isLine(token)) lines.push({ line: token, words: [] });
+      else lines.at(-1).words.push(token);
+    }
+    putInOrder(this.lines, lines.map(({ line }) => line.element));
+    lines.forEach(({ line, words }) => showLine(line, words, this.blankDirection));
+  }
+
+  // An empty last line shows where the next word will go, unless the cursor is in the text.
+  showsNextPlace() {
+    const last = this.shown.at(-1);
+    return isLine(last) && (last.title || this.shown.length > 1) && !this.editor.isEditing;
+  }
+
+  get lastLine() {
+    return this.shown.findLast(isLine);
+  }
+
+  get words() {
+    return this.shown.filter((token) => token.text);
+  }
+
+  wordsByLine() {
+    const lines = [];
+    for (const token of this.shown) {
+      if (isLine(token)) lines.push([]);
+      else if (token.text) lines.at(-1).push(token);
+    }
+    return lines;
+  }
 
   get text() {
-    return this.words.map((word) => word.text).join(" ");
+    return toPlainText(this.shown);
   }
 
   get isEmpty() {
-    return this.words.length === 0;
+    return !this.shown.some((token) => token.text);
   }
+
+  // --- Whole page
 
   // Put back the text of an earlier visit, in the standard font until it is redrawn.
   restore(text) {
-    for (const word of text.split(" ").filter(Boolean).map((one) => new Word(one))) {
-      this.append(word);
-      word.update({});
-    }
-    this.setEditable(true);
+    const tokens = fromPlainText(text, (one) => new Word(one));
+    tokens.forEach((token) => isLine(token) || token.update({}));
+    this.setTokens(tokens);
+    this.editor.open();
   }
 
   // Returns a function that puts everything back.
   clear() {
-    const words = this.words;
-    words.slice().forEach((word) => this.remove(word));
+    const old = this.tokens;
+    const step = this.editor.change([new Line()]);
     return () => {
-      const newer = this.words;
-      newer.slice().forEach((word) => this.remove(word));
-      [...words, ...newer].forEach((word) => this.append(word));
-      this.setEditable(this.editable);
+      if (this.editor.history.last === step) this.editor.undo();
+      else this.editor.change([...old, ...this.tokens]); // what was written since stays, below
+      this.drawMissing();
     };
   }
 
-  // Draw every word again, after the handwriting was changed.
-  async redraw() {
-    this.number();
-    const words = this.words.slice();
-    const inks = await this.drawInk(words);
-    if (inks) words.forEach((word, i) => word.update({ ink: inks[i] }));
+  // Draw every word again, after the handwriting was changed. Also reads the handwriting when there is
+  // nothing to draw yet.
+  redraw() {
+    this.handwriting += 1;
+    return this.drawMissing();
+  }
+
+  // Ask for the ink of all words that have none in this handwriting, except one that is being typed.
+  async drawMissing(typed = null) {
+    const { handwriting } = this;
+    const missing = this.numbered().filter((word) => word.drawnFor !== handwriting && word !== typed);
+    if (!missing.length && this.hasRead === handwriting) return;
+    this.hasRead = handwriting;
+    missing.forEach((word) => (word.drawnFor = handwriting));
+    const texts = missing.map((word) => word.text);
+    const inks = await this.drawInk(missing);
+    if (!inks || handwriting !== this.handwriting) return;
+    missing.forEach((word, i) => {
+      if (word.text === texts[i]) word.update({ ink: inks[i] }).then(() => this.onDrawn());
+    });
   }
 
   // Repeated words get different seeds, so that they do not look like copies.
-  number() {
+  numbered() {
+    const { words } = this;
     const seen = new Map();
-    for (const word of this.words) {
+    for (const word of words) {
       const count = seen.get(word.text) ?? 0;
-      word.seed = count % VARIANTS;
+      if (word.drawnFor !== this.handwriting) word.seed = count % VARIANTS;
       seen.set(word.text, count + 1);
     }
+    return words;
   }
 
-  // --- Correcting a word
-
-  setEditable(editable) {
-    this.editable = editable;
-    for (const { element } of this.words) {
-      element.removeAttribute("role");
-      element.removeAttribute("tabindex");
-      if (editable) {
-        element.setAttribute("role", "button");
-        element.tabIndex = -1;
-      }
-    }
-    // One stop for the Tab key; arrow keys move between words.
-    if (editable && this.words.length) this.words[0].element.tabIndex = 0;
-  }
-
-  wordOf(target) {
-    const element = target.closest(".word");
-    return this.words.find((word) => word.element === element);
-  }
-
-  onKey(event) {
-    const word = this.wordOf(event.target);
-    if (!word || !this.editable || event.target.tagName === "INPUT") return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      this.edit(word);
-      return;
-    }
-    // The text runs right to left, so the next word is on the left.
-    const step = { ArrowLeft: 1, ArrowRight: -1 }[event.key];
-    const next = step && this.words[this.words.indexOf(word) + step];
-    if (next) {
-      event.preventDefault();
-      this.focus(next);
-    }
-  }
-
-  focus(word) {
-    this.words.forEach((other) => (other.element.tabIndex = -1));
-    word.element.tabIndex = 0;
-    word.element.focus();
-  }
-
-  edit(word) {
-    if (!word || !this.editable || word.element.querySelector("input")) return;
-    const before = [...word.element.childNodes];
-    const input = correctionInput(word);
-    word.editing = true;
-    let open = true; // removing the input also makes it lose focus, which must not close it twice
-    const close = (keep, refocus) => {
-      if (!open) return;
-      open = false;
-      const texts = input.value.split(/\s+/).filter(Boolean);
-      if (keep && texts.join(" ") !== word.text) this.correct(word, texts, refocus);
-      else this.leaveUnchanged(word, before, refocus);
-    };
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") close(true, true);
-      if (event.key === "Escape") close(false, true);
-      if (event.key === "Enter" || event.key === "Escape") event.preventDefault();
+  // Give words another text with the same letters: `texts` belong to `words`, one by one. The new ink is
+  // fetched first, so that the page changes from ink to ink. Words changed in the meantime are left alone.
+  async rewrite(words, texts, change) {
+    const { handwriting } = this;
+    const before = words.map((word) => word.text);
+    const inks = await this.drawInk(words.map(({ seed }, i) => ({ seed, text: texts[i] })));
+    this.editor.keepPlace(() => {
+      words.forEach((word, i) => {
+        if (word.text !== before[i] || texts[i] === before[i] || !change(word, texts[i])) return;
+        const isCurrent = inks && handwriting === this.handwriting;
+        if (!isCurrent) word.drawnFor = null;
+        word.update({ ink: isCurrent ? inks[i] : null }).then(() => this.onDrawn());
+      });
+      this.refresh();
     });
-    input.addEventListener("blur", () => close(true, false));
-    word.element.removeAttribute("role"); // a button must not contain an input
-    word.element.replaceChildren(input);
-    input.focus();
-    input.select();
-  }
-
-  leaveUnchanged(word, before, refocus) {
-    word.element.replaceChildren(...before);
-    word.editing = false;
-    word.draw(); // ink that arrived in the meantime
-    word.element.setAttribute("role", "button");
-    if (refocus) this.focus(word);
-  }
-
-  // Replace one word by none, one or several words, and draw the new ones.
-  async correct(word, texts, refocus) {
-    const index = this.words.indexOf(word);
-    const corrected = texts.map((text) => new Word(text));
-    for (const { element } of corrected) word.element.before(element, " ");
-    this.remove(word);
-    this.words.splice(index, 0, ...corrected);
-    this.setEditable(true);
-    const neighbour = this.words[Math.min(index, this.words.length - 1)];
-    corrected.forEach((one) => one.update({})); // the text shows at once, in the standard font
-    if (refocus && neighbour) this.focus(neighbour);
-    this.onChange();
-    if (!corrected.length) return;
-    corrected.forEach((one) => {
-      const same = this.words.slice(0, this.words.indexOf(one)).filter((other) => other.text === one.text);
-      one.seed = same.length % VARIANTS;
-    });
-    const inks = await this.drawInk(corrected);
-    if (inks) corrected.forEach((one, i) => one.update({ ink: inks[i] }));
+    this.drawMissing();
   }
 
   // --- Layout
@@ -317,94 +336,46 @@ export class Paper {
     return this.baselineMark.getBoundingClientRect().bottom - this.writing.getBoundingClientRect().top;
   }
 
+  // For lines that have no letters yet.
+  setBlankDirection(direction) {
+    if (direction === this.blankDirection) return;
+    this.blankDirection = direction;
+    this.render();
+    this.editor.paint();
+  }
+
   onResize() {
     this.alignRules();
-    if (this.live && this.following) this.scrollToEnd();
+    if (this.live && this.following && !this.editor.isBusy) this.scrollToEnd();
   }
 
   // The ruled lines are a background; move them so that the words stand on them.
   alignRules() {
     this.sheet.style.setProperty("--first-baseline", `${this.firstBaseline()}px`);
-  }
-
-  // --- Picture of the page
-
-  // The same page as on the screen, down to the last line of writing.
-  async toPicture() {
-    const area = this.writing.getBoundingClientRect();
-    const last = this.words.at(-1).element.getBoundingClientRect();
-    const height = last.bottom - area.top + this.pitch() / 2;
-    const scale = Math.min(SAVE_SCALE, MAX_CANVAS_HEIGHT / height);
-    const page = layer(area.width, height, scale);
-    const style = getComputedStyle(this.writing);
-    this.drawPaper(page, style, area.width, height);
-    page.drawImage(this.drawWords(style, area, height, scale), 0, 0, area.width, height);
-    const { canvas } = page;
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("The browser could not make the picture");
-    return blob;
-  }
-
-  drawPaper(pen, style, width, height) {
-    const value = (name) => style.getPropertyValue(name).trim();
-    pen.fillStyle = value("--page");
-    pen.fillRect(0, 0, width, height);
-    if (this.sheet.dataset.paper !== "lined") return;
-    pen.fillStyle = value("--rule");
-    for (let y = this.firstBaseline() + 1; y < height; y += this.pitch()) pen.fillRect(0, y, width, 1);
-    for (let y = this.firstBaseline() + 1 - this.pitch(); y > 0; y -= this.pitch()) pen.fillRect(0, y, width, 1);
-    pen.fillStyle = value("--margin-line");
-    pen.fillRect(width - parseFloat(value("--margin-at")) - 1, 0, 1, height);
-  }
-
-  // All words on a transparent layer, so that they can be given one colour together.
-  drawWords(style, area, height, scale) {
-    const pen = layer(area.width, height, scale);
-    pen.font = `${style.fontSize} ${style.fontFamily}`;
-    pen.fillStyle = style.color;
-    pen.direction = "rtl";
-    pen.textAlign = "right";
-    for (const word of this.words) this.drawOn(pen, word, area);
-    const colour = style.getPropertyValue("--one-ink").trim();
-    if (colour) {
-      pen.globalCompositeOperation = "source-in"; // only where there is ink
-      pen.fillStyle = colour;
-      pen.fillRect(0, 0, area.width, height);
-    }
-    return pen.canvas;
-  }
-
-  drawOn(pen, word, area) {
-    const box = word.element.getBoundingClientRect();
-    const picture = word.element.querySelector("img");
-    if (picture) {
-      const inked = picture.getBoundingClientRect();
-      pen.drawImage(picture, inked.left - area.left, inked.top - area.top, inked.width, inked.height);
-      return;
-    }
-    const line = Math.round((box.top - area.top - this.firstLineTop()) / this.pitch());
-    pen.fillText(word.text, box.right - area.left, this.firstBaseline() + line * this.pitch());
-  }
-
-  firstLineTop() {
-    return this.words[0].element.getBoundingClientRect().top - this.writing.getBoundingClientRect().top;
+    this.editor.paint();
   }
 }
 
-// An empty canvas to draw on in page pixels.
-function layer(width, height, scale) {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width * scale);
-  canvas.height = Math.ceil(height * scale);
-  const pen = canvas.getContext("2d");
-  pen.scale(scale, scale);
-  return pen;
+// Take away the harakat that Khatt added; without a note of them (after a reload) all of them.
+export const plainText = (word) => word.plain ?? withoutHarakat(word.text);
+
+function showLine(line, words, blankDirection) {
+  const { element } = line;
+  const direction = directionOf(words) ?? blankDirection;
+  const start = words.slice(0, 40).map((word) => word.text).join(" ");
+  element.className = line.title ? "line title" : "line";
+  if (element.dir !== direction) element.dir = direction;
+  element.lang = direction === "ltr" ? "en" : URDU.test(start) ? "ur" : "ar";
+  putInOrder(element, words.length ? words.flatMap((word) => [word.element, word.space]) : [line.mark]);
 }
 
-// A few words in ink, for the preview of a new handwriting.
-export async function drawSample(container, drawInk) {
-  const words = PASSAGE.split(/\s+/).slice(0, 14).map((text) => new Word(text));
-  const inks = await drawInk(words);
-  container.replaceChildren(...words.flatMap((word) => [word.element, " "]));
-  await Promise.all(words.map((word, i) => word.update({ ink: inks[i] })));
+// Makes these the children of `parent`, and only touches those that are new, gone or moved.
+function putInOrder(parent, nodes) {
+  const wanted = new Set(nodes);
+  for (const child of [...parent.childNodes]) if (!wanted.has(child)) child.remove();
+  let place = parent.firstChild;
+  for (const node of nodes) {
+    if (node === place) place = place.nextSibling;
+    else parent.insertBefore(node, place);
+  }
 }

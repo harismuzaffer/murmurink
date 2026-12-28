@@ -11,11 +11,21 @@
 <body>
   <header>
     <h1 data-t="title">Khatt</h1>
+    <div id="edit-tools" role="group" data-t-label="editTools">
+      <button id="undo-edit" class="quiet" data-t-label="undoEdit">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
+      </button>
+      <button id="redo-edit" class="quiet" data-t-label="redoEdit">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
+      </button>
+    </div>
     <div>
+      <button id="speech-settings" class="quiet" data-t="speechSettings" popovertarget="speech-menu"></button>
       <button id="page-settings" class="quiet" data-t="pageSettings" popovertarget="page-menu"></button>
       <button id="language" class="quiet" data-t="otherLanguage"></button>
     </div>
-    <div id="page-menu" popover role="group" data-t-label="pageSettings"></div>
+    <div id="speech-menu" class="menu" popover role="group" data-t-label="speechSettings"></div>
+    <div id="page-menu" class="menu" popover role="group" data-t-label="pageSettings"></div>
   </header>
 
   <!-- Gives ink one colour and keeps its soft edges. The colours are the same as --one-ink in style.css. -->
@@ -35,11 +45,25 @@
   </svg>
 
   <main id="sheet">
-    <div id="writing" dir="rtl" lang="ar" role="region" data-t-label="writing"></div>
-    <p id="hint" data-t="hint"></p>
+    <div id="writing" dir="rtl" lang="ar"></div>
+    <p id="hint"></p>
   </main>
 
   <footer>
+    <div id="layout-tools" role="group" data-t-label="layoutTools">
+      <button id="new-line">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H5M9 9.5 4.5 14 9 18.5"/></svg>
+        <span data-t="newLine"></span>
+      </button>
+      <button id="new-paragraph">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 8h16M4 16h16M4 20h16"/></svg>
+        <span data-t="newParagraph"></span>
+      </button>
+      <button id="make-title" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M12 5v11M4 21h16"/></svg>
+        <span data-t="lineTitle"></span>
+      </button>
+    </div>
     <div id="status">
       <p id="message" role="status"></p>
       <button id="undo" class="quiet" data-t="undo" hidden></button>

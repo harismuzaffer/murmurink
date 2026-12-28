@@ -1,7 +1,7 @@
 """Write words with a hand's samples."""
 import random
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
@@ -14,6 +14,7 @@ from khatt.handwriting.samples import Hand, Repair, Sample, side_gap
 SIZE_CHANGE = 0.03  # share of the size
 SLANT_CHANGE = 0.035  # sideways shift per pixel of height, about 2 degrees
 NARROW = 8  # letters up to this many pen widths, such as an alef with its foot
+FAINT = 0.02  # paler ink cannot be seen
 KEPT_PATHS = 6  # cheapest beginnings that are followed while choosing samples
 
 
@@ -24,6 +25,7 @@ class Drawing:
     ink: np.ndarray
     base: float
     samples: list[Sample]
+    moves: list[np.ndarray] = field(default_factory=list)  # per sample: where a point of its ink went (2 x 3 matrix)
 
 
 @dataclass
@@ -42,11 +44,13 @@ def draw_word(hand: Hand, word: str, seed: int, repair: Repair | None = None, pr
     # crc32, because Python's own hash changes with every start.
     rng = random.Random(zlib.crc32(f"{text}|{seed}".encode()))
     repair = repair or hand.repairs.get(text) or Repair()
-    placed, used = [], []
+    placed, used, moves = [], [], []
     for letters in split_groups(as_drawn(text)):
         samples = choose_samples(hand, letters, rng, repair, practising)
         used += samples
-        ink, base = vary(*join(samples, hand.stroke), rng)
+        ink, base, moves_in_group = join(samples, hand.stroke)
+        ink, base, change = vary(ink, base, rng)
+        moves.append([change @ np.vstack([move, (0, 0, 1)]) for move in moves_in_group])
         x = 0
         if placed:
             x = left_of(placed[-1], ink, base, gap(hand, "letter", rng), hand.stroke)
@@ -56,7 +60,10 @@ def draw_word(hand: Hand, word: str, seed: int, repair: Repair | None = None, pr
         placed.append(Placed(ink, x, base))
     if not placed:
         raise ValueError("There is nothing to draw in this word")
-    return Drawing(*paste(placed), used)
+    for group, corner in zip(moves, corners(placed)):
+        for move in group:
+            move[:, 2] += corner
+    return Drawing(*paste(placed), used, [move for group in moves for move in group])
 
 
 def gap(hand: Hand, kind: str, rng: random.Random) -> float:
@@ -95,8 +102,8 @@ def choose_samples(hand: Hand, letters: list[Letter], rng, repair: Repair, pract
     return chosen[::-1]
 
 
-def vary(ink: np.ndarray, base: float, rng: random.Random) -> tuple[np.ndarray, float]:
-    """Change size and slant a little, so that the same letters do not look like copies."""
+def vary(ink: np.ndarray, base: float, rng: random.Random) -> tuple[np.ndarray, float, np.ndarray]:
+    """Change size and slant a little, so that the same letters do not look like copies. Also returns the change."""
     wide, tall = 1 + rng.uniform(-SIZE_CHANGE, SIZE_CHANGE), 1 + rng.uniform(-SIZE_CHANGE, SIZE_CHANGE)
     slant = rng.uniform(-SLANT_CHANGE, SLANT_CHANGE)
     height, width = ink.shape
@@ -105,11 +112,12 @@ def vary(ink: np.ndarray, base: float, rng: random.Random) -> tuple[np.ndarray, 
     size = (int(np.ceil(width * wide)) + 2 * side, int(np.ceil(height * tall)) + 1)
     move = np.float32([[wide, slant, side - slant * base], [0, tall, 0]])
     varied = cv2.warpAffine(ink, move, size, flags=cv2.INTER_LINEAR, borderValue=0)
-    columns = np.flatnonzero(varied.max(0) > 0.02)
+    columns = np.flatnonzero(varied.max(0) > FAINT)
     if len(columns) == 0:
-        return ink, base
+        return ink, base, np.eye(2, 3)
     # The empty sides would count as room between letters.
-    return varied[:, columns[0]:columns[-1] + 1], base * tall
+    change = np.float64(move) - [[0, 0, columns[0]], [0, 0, 0]]
+    return varied[:, columns[0]:columns[-1] + 1], base * tall, change
 
 
 def joint_cost(right: Sample | None, left: Sample, stroke: float) -> float:
@@ -121,15 +129,17 @@ def joint_cost(right: Sample | None, left: Sample, stroke: float) -> float:
     return 0.25 * abs(rise) / stroke + 0.3 * abs(thickness) / stroke
 
 
-def join(samples: list[Sample], stroke: float) -> tuple[np.ndarray, float]:
-    """Draw samples as one connected group, from right to left."""
+def join(samples: list[Sample], stroke: float) -> tuple[np.ndarray, float, list[np.ndarray]]:
+    """Draw samples as one connected group, from right to left. Also returns where each sample went."""
     placed, x, before = [], 0, None
     for sample in samples:
         ink, base = bend_to(before, sample, stroke)
         placed.append(Placed(ink, x - (ink.shape[1] - sample.right_pad), base))
         x -= ink.shape[1] - sample.right_pad - sample.left_pad
         before = sample
-    return paste(placed)
+    moves = [np.array([[1, 0, x], [0, 1, y + p.base - sample.base]], float)
+             for sample, p, (x, y) in zip(samples, placed, corners(placed))]
+    return *paste(placed), moves
 
 
 def bend_to(before: Sample | None, sample: Sample, stroke: float) -> tuple[np.ndarray, float]:
@@ -180,6 +190,13 @@ def left_of(before: Placed, ink: np.ndarray, base: float, room: float, stroke: f
     return round(min(before.x + distance - room, limit))
 
 
+def corners(placed: list[Placed]) -> list[tuple[int, int]]:
+    """Column and row where `paste` puts the top left corner of each shape."""
+    left = min(p.x for p in placed)
+    base = max(round(p.base) for p in placed)
+    return [(p.x - left, base - round(p.base)) for p in placed]
+
+
 def paste(placed: list[Placed]) -> tuple[np.ndarray, float]:
     """Merge shapes on one writing line into one picture."""
     left = min(p.x for p in placed)
@@ -187,16 +204,15 @@ def paste(placed: list[Placed]) -> tuple[np.ndarray, float]:
     base = max(round(p.base) for p in placed)
     below = max(p.ink.shape[0] - round(p.base) for p in placed)
     canvas = np.zeros((base + max(1, below), right - left), np.float32)
-    for p in placed:
-        top = base - round(p.base)
-        spot = canvas[top:top + p.ink.shape[0], p.x - left:p.x - left + p.ink.shape[1]]
+    for p, (x, top) in zip(placed, corners(placed)):
+        spot = canvas[top:top + p.ink.shape[0], x:x + p.ink.shape[1]]
         np.maximum(spot, p.ink, out=spot)
     return canvas, float(base)
 
 
 def trim(drawing: Drawing) -> tuple[np.ndarray, float]:
     """Cut away the empty edges. Returns the ink and its writing line, which may lie outside it."""
-    ys, xs = np.nonzero(drawing.ink > 0.02)
+    ys, xs = np.nonzero(drawing.ink > FAINT)
     if len(ys) == 0:
         raise ValueError("The base font has none of the characters of this word")
     return drawing.ink[ys.min():ys.max() + 1, xs.min():xs.max() + 1], drawing.base - ys.min()

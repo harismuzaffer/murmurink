@@ -2,16 +2,20 @@
 import argparse
 import errno
 import logging
+import os
 import socket
 import sys
 from pathlib import Path
 
-from aiohttp import web
+# For the harakat, whose small matrices are up to ten times slower on many threads. numpy reads this on import.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
 
-from khatt import parts
-from khatt.handwriting import HandwritingMethod
-from khatt.server.app import create_app
-from khatt.speech import SpeechEngine
+from aiohttp import web  # noqa: E402
+
+from khatt import parts  # noqa: E402
+from khatt.handwriting import HandwritingMethod  # noqa: E402
+from khatt.server.app import create_app  # noqa: E402
+from khatt.speech import SpeechEngine  # noqa: E402
 
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -54,7 +58,7 @@ def serve(engine: SpeechEngine, method: HandwritingMethod, options: argparse.Nam
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # One log line per ink picture would drown everything else.
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
-    app = create_app(engine, method, options.data, options.site)
+    app = create_app(engine, method, options.data, options.site, parts.harakat)
     # shutdown_timeout: do not wait a minute for a browser tab that keeps its connection open.
     web.run_app(app, host="127.0.0.1", port=options.port, shutdown_timeout=2,
                 print=lambda _: print(f"Khatt is running. Open http://127.0.0.1:{options.port}", flush=True))
