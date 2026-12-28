@@ -30,6 +30,7 @@ MESSAGES = {
     "reader_missing": "The handwriting reader is not installed. Run once: uv run python -m khatt.handwriting.download",
     "learning_failed": "Khatt could not learn from these pages. Try a sharper, well-lit photo.",
     "learning_stopped": "Learning was stopped because the page did not answer. Try again.",
+    "bad_own_words": "Khatt can remember at most 500 words of your own, each with 1 to 60 characters.",
     "not_found": "This handwriting no longer exists.",
     "unreadable_handwriting": "This saved handwriting can no longer be read. Delete it and add it again.",
     "not_ready": "This handwriting is not ready to be saved.",

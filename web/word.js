@@ -6,6 +6,7 @@ import { PASSAGE } from "./passages.js";
 import { withoutHarakat } from "./tokens.js";
 
 const INK_PATIENCE = 80; // ms to wait for a picture before showing the word in the standard font
+const TRY_AGAIN = 1000; // ms after a picture could not be loaded
 const LEFT_TO_RIGHT = /\p{Script=Latin}/u;
 const RIGHT_TO_LEFT = /[\p{Script=Arabic}\p{Script=Hebrew}]/u;
 const JOINED = /[\p{M}\u200c\u200d\udc00-\udfff]/u; // belongs to the letter before it
@@ -25,6 +26,7 @@ export class Word {
     this.drawnFor = null; // the handwriting its ink was asked for, see Paper.drawMissing()
     this.plain = null; // the text without the harakat that Khatt added
     this.shown = null; // what is on screen: a picture address, or the text itself
+    this.inkText = null; // the text of the picture on screen, if there is one
     this.element = document.createElement("span");
     this.element.className = text ? "word" : "gap"; // a gap is an extra space, or the place of a word to come
     this.element.dataset.text = text;
@@ -49,14 +51,16 @@ export class Word {
       this.showText();
       return;
     }
-    // The old word stays until the new picture is decoded, so nothing blinks.
+    // The old word stays until the new picture is decoded, so nothing blinks. If that takes long, an old picture
+    // with other letters must go, because it says something else. One that only lacks the harakat stays.
     const isCurrent = () => this.ink?.src === ink.src && this.shown !== ink.src;
-    const late = setTimeout(() => isCurrent() && this.showText(), INK_PATIENCE);
-    const picture = new Image();
-    picture.src = ink.src;
+    const late = setTimeout(() => isCurrent() && !this.showsLetters && this.showText(), INK_PATIENCE);
     try {
-      await picture.decode();
-      if (isCurrent()) this.showInk(picture, ink);
+      const picture = await loadPicture(ink.src).catch(async () => {
+        await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN));
+        return loadPicture(ink.src);
+      });
+      if (isCurrent()) this.showInk(picture, ink, text);
     } catch {
       // The picture is gone, for example because the server stopped. The word must still be readable.
       if (isCurrent()) this.showText();
@@ -65,18 +69,25 @@ export class Word {
     }
   }
 
+  // Whether the picture on screen has the letters of the text.
+  get showsLetters() {
+    return this.inkText !== null && withoutHarakat(this.inkText) === withoutHarakat(this.text);
+  }
+
   showText() {
     this.element.classList.toggle("flowing", this.direction === "ltr");
     this.element.replaceChildren(this.text);
     this.shown = this.text;
+    this.inkText = null;
   }
 
-  showInk(picture, ink) {
-    picture.alt = this.text;
+  showInk(picture, ink, text) {
+    picture.alt = text;
     place(picture, ink);
     this.element.classList.remove("flowing");
     this.element.replaceChildren(picture);
     this.shown = ink.src;
+    this.inkText = text;
   }
 
   // The typing place in an extra space, only while the cursor is there.
@@ -128,6 +139,13 @@ export class Word {
     }
     return this.shares[i];
   }
+}
+
+async function loadPicture(address) {
+  const picture = new Image();
+  picture.src = address;
+  await picture.decode();
+  return picture;
 }
 
 function letterBox(letters, i) {

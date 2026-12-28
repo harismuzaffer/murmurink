@@ -121,3 +121,34 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   before); one badly counted page from 62% to 11% misread letters. Quality otherwise level on average; two KHATT writers lose more letters
   (3.7 to 6.2%, 2.1 to 3.1%), accepted after looking at the pictures. Next possible step: a small reader of our own (docs/research/faster-learning.md).
 - Urdu lines are shown in the normal font as a whole, and get no harakat. All tests of the combined code pass.
+
+## 28 Dec, evening: context, own words, harakat after a pause
+- **S2** harakat also for the last words when the speaker pauses, and sooner; server side of fixes. **W2** phrases and names from other languages
+  ("Assalamu alaikum" in English), own word list. **F2** slips: unintended repeats and false starts. **E2** the page for all of it.
+- **M2** research, released separately: a mixed mode that detects the language. It must not hold up the others.
+- **L1** (stage A runs now in new files; stage B after S2 and E2 are released; plan: docs/tickets/L1-plan.md): accounts, **by invitation only** (the user's decision, 28 Dec).
+  Proposed: the owner makes a one-time invitation link; whoever opens it chooses a name and password. A forgotten password is reset with a new link
+  from the owner, so no e-mail is needed. Each account has its own handwritings, photos and word list, and can be deleted with everything in it.
+  The handwriting already on the server moves to the owner's account. The app on a laptop stays without login. Needs a security review before release.
+- **E2, added** (reported by the user): when harakat are switched on for text already on the page, the words turn to the normal font for 4-5 s.
+  `web/word.js` shows the new text in the font when its picture is late (`INK_PATIENCE`), although the old ink could stay.
+- **H3** (with L1 stage B; the user's proposal, 28 Dec): a saved handwriting is no longer changed. "Add pages" goes, and the page photos are dropped
+  once the handwriting is saved: only what was learned stays (`ink.npz`, `profile.json`, 2.6 MB instead of 24 MB for five pages). More pages, or a
+  better learning method later, mean uploading the photos again as a new handwriting. Photos stored already are deleted only with the user's OK.
+  **OK from the user (28 Dec):** when H3 goes live, delete `page_1.png` to `page_5.png` of the handwriting `f63302256ec8` on the server, after checking
+  that it still draws without them. Nothing else, and not the photos on the laptop.
+- 28 Dec, 21:55. **F2 done**, accepted after trying 31 sentences of my own: no meant repeat was removed. Wrong sure fixes about 0.01 per 10,000 words
+  (own reading, no native speaker). The recogniser drops most slips itself, and sometimes a meant word; that cannot be repaired afterwards.
+  Weak: corrections and cut words were only tested on written examples.
+- 28 Dec. **L1 stage A done** (docs/tickets/L1.md), not connected. Decided for stage B: one dictation at a time for the whole server; `Vary: Cookie` on ink;
+  drop photos and page texts after learning; aiohttp at least 3.14; a learning job never discards somebody else's. Not part of the present release.
+- **E3** (the user's wish, 28 Dec; released by itself right after the present release): phone layout. The page has only 52% of the height at 375x720.
+  One slim bar at the bottom instead of four rows, the rest in a menu; while speaking only what is usable then.
+- **D1** (the user's wish, 28 Dec, in parallel, new files only, released separately): speech and harakat in the user's own browser; drawing, learning
+  and corrections stay on the server. First a test page that proves speed and quality, also on the user's phone; the server way stays as the fallback.
+- 28 Dec, 22:15. **W2 sent back**: "al hamdulillah I am fine" lost its "I" in a sure fix (found by the orchestrator), and usual spellings were not found.
+  Text repair alone puts right or suggests 18% of known phrases with unseen synthetic voices, and 10% are right already.
+- **S3** (next update): tell the recogniser which phrases and own words to expect. Right or repaired: 43% instead of 28%. Needs a small engine patch.
+- 28 Dec, 22:30. **E3 done** and put into the same release: the sheet has 84% of the height at 375x720 instead of 52%. Not tried on a real phone.
+- 28 Dec, 22:45. **S2, W2, F2, E2, E3 accepted**, 1,082 tests pass together (186 of them for the accounts, which are not released yet). On two
+  processors harakat come 1.6 s after a word (median) instead of 4.3 s, words as fast as before.

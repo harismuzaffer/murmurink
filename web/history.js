@@ -29,6 +29,24 @@ export class History {
     this.push({ undo, redo });
   }
 
+  // A change by Khatt itself, which may come while the user is typing. The letters before and after it must stay
+  // one step, so it goes below that step. `change` makes the same change in the lists of the other steps; it
+  // returns null for a list in which it is not possible.
+  addBelow(act, change, isTyping) {
+    const adapt = (step) => {
+      if (!step.after) return true;
+      const [before, after] = [change(step.before), change(step.after)];
+      if (!before || !after) return false;
+      Object.assign(step, { before, after });
+      return true;
+    };
+    const lost = this.undone.findLastIndex((step) => !adapt(step));
+    this.undone.splice(0, lost + 1); // the steps above that one can still be done again
+    const typed = isTyping && this.last && adapt(this.last) ? this.done.pop() : null;
+    this.push(act);
+    if (typed) this.push(typed);
+  }
+
   push(step) {
     this.done.push(step);
     if (this.done.length > MOST) this.done.shift();

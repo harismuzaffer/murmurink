@@ -2,21 +2,26 @@
 
 Four tasks do the work side by side. `listen` only collects audio, so the browser is never held up.
 `recognise` feeds the speech engine on its own thread. `publish` sends the newest words; when it
-falls behind it skips straight to the latest text instead of working through a queue. `add_harakat`
-follows at a distance, one phrase at a time.
+falls behind it skips straight to the latest text instead of working through a queue. `improve`
+follows the settled words at a distance, with fixes and harakat.
 """
 import asyncio
 import json
 import logging
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from typing import NamedTuple
 
 import numpy as np
 from aiohttp import WSMsgType, web
 
+from khatt.fixes import Fix, Heard
 from khatt.speech import SAMPLE_RATE, SpeechEngine, Transcript
+from khatt.server.fixer import Fixer
 from khatt.server.harakat import Harakat
 from khatt.server.inker import Inker
+from khatt.server.own_words import OwnWords
 from khatt.server.problems import Problem
 
 log = logging.getLogger(__name__)
@@ -35,25 +40,41 @@ VARIANTS = 4  # different drawings of a repeated word
 ARABIC = "ar"
 PHRASE_END = tuple(".؟?!،؛:…")
 SENTENCE_END = tuple(".؟?!…")
-LONG_PHRASE = 15  # words without any mark after which harakat no longer wait for one
-LONG_SENTENCE = 60  # words read together at most (and one phrase more), so that harakat stay quick
+WORDS_AHEAD = 2  # a word gets its harakat when this many words follow it, since its ending depends on them
+HARAKAT_REST = 10  # while words are arriving, harakat rest this many times as long as they took: speech goes first
+BEHIND = SECOND // 2  # waiting audio at which harakat pause until the recogniser has caught up
+LONG_SENTENCE = 60  # words read together at most (and the new ones), so that harakat stay quick
+FIX_CONTEXT = 20  # earlier words that are searched again together with the new ones
 
 
 class Disconnected(Exception):
     """The browser went away."""
 
 
+class Written(NamedTuple):
+    """One word as it stands on the page after the sure fixes."""
+
+    id: int  # of the settled word, or of the first one that a fix replaced
+    part: int | None  # which word of the fix's text; None for a word that was not fixed
+    text: str
+    seed: int
+
+
 class Dictation:
     """One recording, from the start message to the final text."""
 
-    def __init__(self, socket: web.WebSocketResponse, engine: SpeechEngine, inker: Inker, harakat: Harakat):
+    def __init__(self, socket: web.WebSocketResponse, engine: SpeechEngine, inker: Inker, harakat: Harakat,
+                 fixer: Fixer, own_words: OwnWords):
         self.socket = socket
         self.engine = engine
         self.inker = inker
         self.harakat = harakat
+        self.fixer = fixer
+        self.own_words = own_words
         self.handwriting: str | None = None
         self.language = ARABIC
         self.wants_harakat = False
+        self.wants_fixes = True
         self.audio = bytearray()
         self.audio_changed = asyncio.Event()
         self.stopped = False
@@ -66,6 +87,10 @@ class Dictation:
         self.drawing: dict[tuple[str, int], asyncio.Task] = {}
         self.sent: list[dict] = []
         self.sent_changed = asyncio.Event()
+        self.fixes: list[Fix] = []  # sent ones, counted in the words of the whole recording
+        self.marked: list[tuple[Written, str]] = []  # words that were sent with harakat, and those
+        self.next_harakat = 0.0  # the time until which they rest
+        self.sentence = 0  # where the words begin that are read together for harakat
         self.speech_thread = ThreadPoolExecutor(1, thread_name_prefix="speech")
 
     async def run(self) -> None:
@@ -76,9 +101,9 @@ class Dictation:
                 helpers = [tasks.create_task(self.prepare_ink()), tasks.create_task(self.listen()),
                            tasks.create_task(self.show_life())]
                 tasks.create_task(self.recognise())
-                harakat = tasks.create_task(self.add_harakat())
+                improving = tasks.create_task(self.improve())
                 await self.publish()
-                await harakat
+                await improving
                 for task in helpers:
                     task.cancel()
         except* (Disconnected, ConnectionResetError):
@@ -113,10 +138,13 @@ class Dictation:
         self.handwriting = handwriting
         # An older page leaves these out.
         self.language, self.wants_harakat = start.get("language", ARABIC), start.get("harakat", False)
+        self.wants_fixes = start.get("fixes", True)
         if self.language != ARABIC:
             self.handwriting = None  # it has only some of the letters, and a mix of ink and font looks untidy
         # The page offers only the languages that /api/abilities names.
-        if self.language not in self.engine.languages() or not isinstance(self.wants_harakat, bool):
+        if self.language not in self.engine.languages():
+            raise Problem("bad_request")
+        if not isinstance(self.wants_harakat, bool) or not isinstance(self.wants_fixes, bool):
             raise Problem("bad_request")
 
     @staticmethod
@@ -193,7 +221,7 @@ class Dictation:
                 self.update(transcript)
         transcript = await self.ask_engine(session.finish)
         self.final = True
-        self.update(Transcript(transcript.settled + transcript.newest, []))
+        self.update(Transcript(transcript.settled + transcript.newest, [], transcript.times))
 
     async def ask_engine(self, call, *given, seconds: float = 0):
         """Run one engine call on its thread. A stuck engine must not keep the user waiting forever."""
@@ -209,7 +237,8 @@ class Dictation:
         shown = self.transcript.settled
         if transcript.settled[:len(shown)] != shown:
             log.warning("The speech engine changed settled words; keeping the ones already shown")
-            transcript = Transcript(shown + transcript.settled[len(shown):], transcript.newest)
+            transcript = Transcript(shown + transcript.settled[len(shown):], transcript.newest,
+                                    transcript.times)
         self.transcript = transcript
         self.changed.set()
 
@@ -278,62 +307,124 @@ class Dictation:
         await self.socket.send_json({"type": "text", "settled_from": same, "words": words[same:], "final": final})
         self.sent_changed.set()
 
-    # Harakat
+    # Fixes and harakat
 
-    async def add_harakat(self) -> None:
-        """Send settled words again with harakat, a phrase at a time, until the last one is done.
-
-        Each phrase is read together with its sentence so far, because that gives far better harakat. It may
-        also change the marks of earlier words in this sentence; those are sent again. Older ones never change.
-        """
-        if not (self.wants_harakat and self.language == ARABIC and self.harakat.installed()):
-            return
-        marked: list[str] = []  # the settled words with harakat, as far as they were sent
-        sentence = 0  # where the words begin that are read together
-        while not (self.final_sent and len(marked) == len(self.sent)):
+    async def improve(self) -> None:
+        """Follow the settled words: look for fixes, then add harakat to the words as they stand after those."""
+        with_harakat = self.wants_harakat and self.language == ARABIC and self.harakat.installed()
+        searched, is_last = 0, False
+        while not is_last:
             await self.sent_changed.wait()
             self.sent_changed.clear()
-            texts, done = [word["text"] for word in self.sent if word["settled"]], len(marked)
-            stop = phrase_end(texts, done, self.final_sent)
-            if stop == done:
-                continue
-            sentence = next((i for i in range(done, sentence, -1) if texts[i - 1].endswith(SENTENCE_END)), sentence)
-            if done - sentence >= LONG_SENTENCE:
-                sentence = done
-            marked = await self.mark_and_send(texts[:stop], marked, sentence)
+            is_last = self.final_sent
+            words = [word["text"] for word in self.sent if word["settled"]]
+            newest = [word["text"] for word in self.sent[len(words):]]
+            if self.wants_fixes and len(words) > searched:
+                await self.send_fixes(words, searched)
+                searched = len(words)
+            if with_harakat:
+                await self.add_harakat(self.written(words), newest)
 
-    async def mark_and_send(self, texts: list[str], marked: list[str], sentence: int) -> list[str]:
-        """Add harakat to texts[sentence:] and send what differs from `marked`. Returns all words with harakat."""
+    async def send_fixes(self, words: list[str], searched: int) -> None:
+        """Send what the finders say about the words after the first `searched`."""
+        first = max(0, searched - FIX_CONTEXT)
+        times = self.transcript.times[first:len(words)]
+        if len(times) != len(words) - first:
+            return  # this engine does not say when words were spoken
+        heard = [Heard(text, *time) for text, time in zip(words[first:], times)]
+        for fix in await self.fixer.find(heard, self.language, self.own_words.words):
+            fix = replace(fix, start=first + fix.start, stop=first + fix.stop, text=" ".join(fix.text.split()))
+            if any(fix.start < sent.stop and sent.start < fix.stop for sent in self.fixes):
+                continue
+            self.fixes.append(fix)
+            drawn = [{"text": text, "ink": await self.ink(text, index % VARIANTS)}
+                     for index, text in enumerate(fix.text.split())]
+            await self.socket.send_json({"type": "fix", "from": fix.start, "to": fix.stop, "text": fix.text,
+                                         "sure": fix.is_sure, "reason": fix.reason, "words": drawn})
+
+    def written(self, words: list[str]) -> list[Written]:
+        """The settled words after the sure fixes."""
+        fixes = {fix.start: fix for fix in self.fixes if fix.is_sure}
+        seen = Counter()
+        written, index = [], 0
+        while index < len(words):
+            stop = index + 1
+            if fix := fixes.get(index):
+                written += [Written(index, part, text, part % VARIANTS) for part, text in enumerate(fix.text.split())]
+                stop = fix.stop
+            else:
+                # The same seed as without harakat, so that the word keeps its form.
+                written.append(Written(index, None, words[index], seen[words[index]] % VARIANTS))
+            seen.update(words[index:stop])
+            index = stop
+        return written
+
+    async def add_harakat(self, written: list[Written], newest: list[str]) -> None:
+        """Send words again with harakat.
+
+        They are read with their whole sentence so far, because that gives far better harakat. So words of this
+        sentence may get other marks than before. Those are sent again only when a phrase ends or the speaker
+        makes a pause, so that marks do not flicker. Older ones never change, except when a fix came later than
+        their harakat.
+        """
+        ready = self.ready(written, len(newest))
+        done = 0  # words that stand as they did last time
+        while done < min(ready, len(self.marked)) and self.marked[done][0] == written[done]:
+            done += 1
+        if done == ready:
+            return
+        is_phrase = not newest or any(word.text.endswith(PHRASE_END) for word in written[done:ready])
+        now = asyncio.get_running_loop().time()
+        if not is_phrase and (now < self.next_harakat or len(self.audio) > BEHIND):
+            return  # more words will come, or a pause
+        ends = [i for i in range(1, done + 1) if written[i - 1].text.endswith(SENTENCE_END)]
+        if done < len(self.marked):  # a late fix
+            self.sentence = ends[-1] if ends else 0
+        else:
+            self.sentence = max([self.sentence, *ends])
+        if done - self.sentence >= LONG_SENTENCE:
+            self.sentence = done
         try:
-            fresh = marked[:sentence] + await self.harakat.add(texts[sentence:])
+            texts = await self.harakat.add([word.text for word in written[self.sentence:]] + newest)
         except Exception:
             log.exception("Harakat could not be added")
-            return marked + texts[len(marked):]  # these words simply stay without
-        start = next((i for i, (old, new) in enumerate(zip(marked, fresh)) if old != new), len(marked))
-        answer = []
-        for index in range(start, len(fresh)):
-            # The same seed as without harakat, so that the word keeps its form. One at a time, because
-            # words that were just spoken wait for the same drawing thread.
-            seed = texts[:index].count(texts[index]) % VARIANTS
-            answer.append({"id": index, "text": fresh[index], "ink": await self.ink_with_harakat(fresh[index], seed)})
-        await self.socket.send_json({"type": "harakat", "from": start, "words": answer})
-        return fresh
+            self.marked[done:] = [(word, word.text) for word in written[done:ready]]  # they simply stay without
+            return
+        finished = asyncio.get_running_loop().time()
+        self.next_harakat = finished + HARAKAT_REST * (finished - now)
+        sent = dict(self.marked)
+        fresh = list(zip(written[self.sentence:ready], texts))
+        if not is_phrase:
+            fresh = [(word, sent.get(word, text)) for word, text in fresh]
+        self.marked[self.sentence:] = fresh
+        await self.send_harakat([(word, text) for word, text in fresh if sent.get(word) != text])
 
-    async def ink_with_harakat(self, text: str, seed: int) -> dict | None:
-        """The ink of one word, or None if it cannot be drawn."""
+    @staticmethod
+    def ready(written: list[Written], newer: int) -> int:
+        """How many words can get their harakat, when `newer` words come after them that may still change."""
+        if not newer:
+            return len(written)  # the speaker makes a pause, or is done
+        ready = len(written) + min(0, newer - WORDS_AHEAD)
+        return next((i for i in range(len(written), max(ready, 0), -1) if written[i - 1].text.endswith(PHRASE_END)),
+                    max(ready, 0))
+
+    async def send_harakat(self, words: list[tuple[Written, str]]) -> None:
+        answer = []
+        for word, text in words:
+            # One at a time, because words that were just spoken wait for the same drawing thread.
+            place = {"id": word.id} if word.part is None else {"id": word.id, "part": word.part}
+            answer.append(place | {"text": text, "ink": await self.ink(text, word.seed)})
+        if answer:
+            await self.socket.send_json({"type": "harakat", "from": answer[0]["id"], "words": answer})
+
+    async def ink(self, text: str, seed: int) -> dict | None:
+        """The ink of one fixed or marked word, or None if it cannot be drawn."""
         if self.handwriting is None:
             return None
         try:
             return await self.inker.reference(self.handwriting, text, seed)
         except Problem as problem:
-            log.warning("No ink for a word with harakat: %s", problem)
+            log.debug("No ink for a word: %s", problem)
         except Exception:
-            log.exception("Drawing a word with harakat failed")
+            log.exception("Drawing a word failed")
         return None
-
-
-def phrase_end(texts: list[str], start: int, is_final: bool) -> int:
-    """Where the last complete phrase of the settled words ends; `start` if there is none after it."""
-    if is_final or len(texts) - start >= LONG_PHRASE:
-        return len(texts)
-    return next((stop for stop in range(len(texts), start, -1) if texts[stop - 1].endswith(PHRASE_END)), start)

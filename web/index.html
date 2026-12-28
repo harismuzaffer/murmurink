@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Khatt</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
@@ -19,7 +19,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
       </button>
     </div>
-    <div>
+    <div id="settings">
       <button id="speech-settings" class="quiet" data-t="speechSettings" popovertarget="speech-menu"></button>
       <button id="page-settings" class="quiet" data-t="pageSettings" popovertarget="page-menu"></button>
       <button id="language" class="quiet" data-t="otherLanguage"></button>
@@ -51,22 +51,28 @@
 
   <footer>
     <div id="layout-tools" role="group" data-t-label="layoutTools">
-      <button id="new-line">
+      <button id="new-line" data-t-label="newLine">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H5M9 9.5 4.5 14 9 18.5"/></svg>
-        <span data-t="newLine"></span>
+        <span class="full" data-t="newLine"></span>
+        <span class="short" data-t="newLine_short"></span>
       </button>
-      <button id="new-paragraph">
+      <button id="new-paragraph" data-t-label="newParagraph">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 8h16M4 16h16M4 20h16"/></svg>
-        <span data-t="newParagraph"></span>
+        <span class="full" data-t="newParagraph"></span>
+        <span class="short" data-t="newParagraph_short"></span>
       </button>
-      <button id="make-title" aria-pressed="false">
+      <button id="make-title" data-t-label="lineTitle" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M12 5v11M4 21h16"/></svg>
-        <span data-t="lineTitle"></span>
+        <span class="full" data-t="lineTitle"></span>
+        <span class="short" data-t="lineTitle_short"></span>
       </button>
     </div>
     <div id="status">
-      <p id="message" role="status"></p>
-      <button id="undo" class="quiet" data-t="undo" hidden></button>
+      <div id="notice">
+        <p id="message" role="status"></p>
+        <button id="undo" class="quiet" data-t="undo" hidden></button>
+      </div>
+      <div id="offer" role="status"></div>
     </div>
 
     <button id="speak" autofocus>
@@ -77,19 +83,28 @@
         </g>
         <rect class="square" x="6.5" y="6.5" width="11" height="11" rx="1.5"/>
       </svg>
-      <span id="speak-label"></span>
+      <span id="speak-label" class="full"></span>
+      <span id="speak-short" class="short"></span>
     </button>
 
-    <div class="tools" id="style-tools">
-      <select id="handwriting" data-t-label="handwriting"></select>
-      <button id="add" data-t="addHandwriting"></button>
-      <button id="manage" class="quiet" data-t="manage" hidden></button>
-    </div>
+    <button id="open-more" popovertarget="more" data-t-label="more">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+      <span data-t="more"></span>
+    </button>
+    <!-- On a phone a menu that opens from below; otherwise its parts stand on the page. -->
+    <div id="more" popover role="group" data-t-label="more">
+      <div class="tools" id="style-tools">
+        <span class="short" data-t="handwriting" aria-hidden="true"></span>
+        <select id="handwriting" data-t-label="handwriting"></select>
+        <button id="add" data-t="addHandwriting"></button>
+        <button id="manage" class="quiet" data-t="manage" hidden></button>
+      </div>
 
-    <div class="tools" id="page-tools">
-      <button id="copy" data-t="copy"></button>
-      <button id="save-picture" data-t="savePicture"></button>
-      <button id="clear" class="quiet" data-t="clear"></button>
+      <div class="tools" id="page-tools">
+        <button id="copy" data-t="copy"></button>
+        <button id="save-picture" data-t="savePicture"></button>
+        <button id="clear" class="quiet" data-t="clear"></button>
+      </div>
     </div>
   </footer>
 
@@ -146,6 +161,21 @@
     </div>
     <p class="problem" role="alert"></p>
     <ul id="saved"></ul>
+  </dialog>
+
+  <dialog id="words-dialog" aria-labelledby="words-title">
+    <div class="dialog-head">
+      <h2 id="words-title" data-t="ownWords"></h2>
+      <button class="quiet close" data-t="close"></button>
+    </div>
+    <p data-t="wordsHelp"></p>
+    <form id="add-word" novalidate>
+      <input id="new-word" maxlength="60" autocomplete="off" dir="auto" data-t-label="wordLabel" autofocus>
+      <button class="primary" data-t="add"></button>
+    </form>
+    <p class="problem" role="alert"></p>
+    <ul id="own-list"></ul>
+    <p id="no-words" data-t="noWords"></p>
   </dialog>
 </body>
 </html>

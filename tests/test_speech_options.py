@@ -85,7 +85,7 @@ async def test_a_language_that_is_not_installed_is_refused(client):
 
 
 async def test_abilities(client, marking_client):
-    assert await (await client.get("/api/abilities")).json() == {"languages": ["ar", "en", "ur"], "harakat": False}
+    assert await (await client.get("/api/abilities")).json() == {"languages": ["ar", "en", "ur"], "harakat": False, "fixes": True}
     assert (await (await marking_client.get("/api/abilities")).json())["harakat"] is True
 
 
@@ -118,7 +118,7 @@ async def test_other_languages_are_not_mixed_with_ink(client):
 
 async def test_harakat_follow_the_settled_words(marking_client, vowels):
     choice = await add_handwriting(marking_client)
-    use(marking_client, answers(Transcript(["قال", "نعم.", "ثم"], ["ذهب"]), Transcript(["قال", "نعم.", "ثم", "ذهب"])))
+    use(marking_client, answers(Transcript(["قال", "نعم."], ["ثم"]), Transcript(["قال", "نعم.", "ثم", "ذهب"])))
     socket = await marking_client.ws_connect("/ws/dictate")
     await socket.send_json({"type": "start", "handwriting": choice, "harakat": True})
     await socket.send_bytes(VOICE)
@@ -128,7 +128,7 @@ async def test_harakat_follow_the_settled_words(marking_client, vowels):
     assert [(m["from"], [(word["id"], word["text"]) for word in m["words"]]) for m in marked] == [
         (0, [(0, "قال" + FATHA), (1, "نعم." + FATHA)]), (2, [(2, "ثم" + FATHA), (3, "ذهب" + FATHA)])]
     assert all(FATHA not in word["text"] for m in texts for word in m["words"])
-    assert vowels.asked == [["قال", "نعم."], ["ثم", "ذهب"]]
+    assert vowels.asked == [["قال", "نعم.", "ثم"], ["ثم", "ذهب"]]
     picture = await marking_client.get(marked[0]["words"][0]["ink"]["src"])
     assert picture.content_type == "image/png"
 
@@ -141,7 +141,7 @@ async def test_a_phrase_is_read_with_the_start_of_its_sentence(marking_client, v
     await asyncio.sleep(0.1)
     await socket.send_json({"type": "stop"})
     marked, _ = await harakat_messages(socket)
-    assert vowels.asked == [["أولا.", "قال", "أحمد،"], ["قال", "أحمد،", "ثم"]]
+    assert vowels.asked == [["أولا.", "قال", "أحمد،", "ثم"], ["قال", "أحمد،", "ثم"]]
     assert [(m["from"], len(m["words"])) for m in marked] == [(0, 3), (3, 1)]
 
 
@@ -158,7 +158,7 @@ async def test_a_later_phrase_may_change_its_own_sentence_only(marking_client, v
     marked, _ = await harakat_messages(socket)
     # The first phrase is read at once, with the end of the sentence before it.
     assert [(m["from"], [word["text"].count(FATHA) for word in m["words"]]) for m in marked] == [
-        (0, [3, 3, 3]), (1, [4, 4, 4, 4]), (5, [1])]
+        (0, [4, 4, 4]), (1, [5, 5, 5, 5]), (5, [1])]
 
 
 async def test_a_sentence_without_end_is_read_in_parts(marking_client, vowels, monkeypatch):
@@ -173,16 +173,48 @@ async def test_a_sentence_without_end_is_read_in_parts(marking_client, vowels, m
     await socket.close()
 
 
-async def test_a_long_phrase_does_not_wait_for_a_mark(marking_client, vowels):
-    use(marking_client, answers(Transcript(["كلمة"] * 14), Transcript(["كلمة"] * 16)))
-    socket = await listen(marking_client, harakat=True)
-    await socket.send_bytes(VOICE)
-    await asyncio.sleep(0.1)
-    assert vowels.asked == []
-    await socket.send_bytes(VOICE)
-    await asyncio.sleep(0.1)
-    assert vowels.asked == [["كلمة"] * 16]
-    await socket.close()
+async def harakat_for(client, *transcripts):
+    """The words of each harakat message, before the recording ends."""
+    use(client, answers(*transcripts))
+    socket = await listen(client, harakat=True)
+    received = []
+    for _ in transcripts:
+        await socket.send_bytes(VOICE)
+        await asyncio.sleep(0.1)
+    await socket.send_json({"type": "ping"})  # not known: the server answers with an error at once
+    while (message := await socket.receive_json(timeout=5))["type"] != "error":
+        if message["type"] == "harakat":
+            received.append([(word["id"], word["text"]) for word in message["words"]])
+    return received
+
+
+async def test_harakat_wait_for_two_more_words(marking_client):
+    messages = await harakat_for(marking_client, Transcript(["قال"], ["أحمد"]), Transcript(["قال"], ["أحمد", "نعم"]),
+                                 Transcript(["قال", "أحمد", "نعم"], ["ثم"]))
+    assert messages == [[(0, "قال" + FATHA)], [(1, "أحمد" + FATHA)]]
+
+
+async def test_harakat_rest_while_words_arrive(marking_client, vowels):
+    vowels.seconds = 0.05
+    messages = await harakat_for(marking_client, Transcript(["قال"], ["أحمد", "نعم"]),
+                                 Transcript(["قال", "أحمد"], ["نعم", "ثم"]),
+                                 Transcript(["قال", "أحمد", "نعم"], ["ثم", "ذهب"]),
+                                 Transcript(["قال", "أحمد", "نعم", "ثم", "ذهب"]))
+    assert [[id for id, _ in words] for words in messages] == [[0], [1, 2, 3, 4]]
+
+
+async def test_harakat_of_the_last_words_come_in_a_pause(marking_client):
+    messages = await harakat_for(marking_client, Transcript(["قال"], ["أحمد"]), Transcript(["قال", "أحمد"]))
+    assert messages == [[(0, "قال" + FATHA), (1, "أحمد" + FATHA)]]
+
+
+async def test_shown_harakat_change_only_when_a_phrase_ends(marking_client, vowels):
+    vowels.add = lambda words: [word + FATHA * len(words) for word in words]  # depends on what is read together
+    messages = await harakat_for(
+        marking_client, Transcript(["قال"], ["أحمد", "نعم"]), Transcript(["قال", "أحمد"], ["نعم", "ثم"]),
+        Transcript(["قال", "أحمد", "نعم،"], ["ثم", "ذهب"]))
+    assert [[(id, text.count(FATHA)) for id, text in words] for words in messages] == [
+        [(0, 3)], [(1, 4)], [(0, 5), (1, 5), (2, 5)]]
 
 
 async def test_words_do_not_wait_for_slow_harakat(marking_client, vowels):

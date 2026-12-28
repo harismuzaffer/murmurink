@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_tools import wait_for_words
+from browser_tools import open_more, wait_for_words
 
 SHOTS = Path(os.environ.get("KHATT_SHOTS", Path(__file__).parent / "screenshots"))
 PROJECT = Path(__file__).resolve().parents[2]
@@ -62,6 +62,7 @@ def speak(page, words=8):
 
 
 def add_handwriting(page, name="My pen"):
+    open_more(page)
     page.get_by_role("button", name="Add my handwriting").click()
     page.locator("#photos").set_input_files(WRITERS / "modern_1" / "source_1.png")
     page.get_by_role("button", name="Learn my handwriting").click()
@@ -275,6 +276,7 @@ def test_server_stops_and_comes_back(page, server):
 def test_phone_width_in_arabic(page):
     page.set_viewport_size({"width": 375, "height": 720})
     add_handwriting(page, "قلمي")
+    open_more(page)
     page.get_by_role("button", name="العربية").click()
     assert page.evaluate("document.documentElement.dir") == "rtl"
     page.reload()  # the choice is remembered
@@ -284,6 +286,7 @@ def test_phone_width_in_arabic(page):
     page.get_by_role("button", name="توقّف").click()
     expect(page.get_by_role("button", name="ابدأ الكلام")).to_be_visible()
     shoot(page, "phone_arabic_stopped")
+    open_more(page)
     page.get_by_role("button", name="أضف خط يدي").click()
     page.locator("#photos").set_input_files(WRITERS / "modern_1" / "source_1.png")
     shoot(page, "phone_arabic_dialog")

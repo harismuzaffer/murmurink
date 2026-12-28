@@ -28,6 +28,7 @@ export class Editor {
     this.isTyping = false; // the next letter belongs to the same step for undo
     this.isComposing = false; // a phone or input method is putting a word together
     this.waiting = []; // what has to wait for that
+    this.leftFor = null; // what has the keyboard since the text field lost it
     this.goal = null; // the x that Up and Down try to keep
     this.known = ""; // the text field's text when last looked at
 
@@ -67,6 +68,11 @@ export class Editor {
 
   get isActive() {
     return document.activeElement === this.field;
+  }
+
+  // Whether the next letter belongs to the last step for undo.
+  get isInStep() {
+    return Boolean(this.box?.step) || this.isTyping;
   }
 
   // The cursor also counts as being in the text after the Tab key has moved from there to the layout buttons.
@@ -245,7 +251,7 @@ export class Editor {
     this.paint();
   }
 
-  // For changes inside words (harakat): the cursor and selection stay at the same letters.
+  // For changes that Khatt makes in words or of words: the cursor and selection stay at the same letters.
   keepPlace(change) {
     if (this.isComposing) {
       this.waiting.push(() => this.keepPlace(change));
@@ -257,12 +263,16 @@ export class Editor {
       const index = tokenAt(tokens, places, offset);
       const inside = offset - places.starts[index];
       const { text = "" } = tokens[index];
-      return { index, letters: withoutHarakat(text.slice(0, inside)).length, isEnd: inside === text.length };
+      return { token: tokens[index], index, letters: withoutHarakat(text.slice(0, inside)).length, isEnd: inside === text.length };
     });
     change();
-    const after = placesOf(this.paper.tokens);
-    const [anchor, head, start, end] = kept.map(({ index, letters, isEnd }) =>
-      isEnd ? after.ends[index] : after.starts[index] + lengthWithMarks(this.paper.tokens[index].text ?? "", letters));
+    const now = this.paper.tokens;
+    const { starts, ends } = placesOf(now);
+    const [anchor, head, start, end] = kept.map(({ token, index, letters, isEnd }) => {
+      const at = now.indexOf(token);
+      if (at >= 0) return isEnd ? ends[at] : starts[at] + lengthWithMarks(token.text ?? "", letters);
+      return isEnd ? endOfNew(tokens, index, now, ends) : startOfNew(tokens, index, now, starts, ends);
+    });
     this.select(anchor, head);
     if (this.box) Object.assign(this.box, { start, end });
     this.paint();
@@ -382,6 +392,7 @@ export class Editor {
 
   onFocus() {
     this.isBusy = true;
+    this.leftFor = null;
     this.hasLeftForButtons = false;
     this.paper.render(); // without the mark for the next word
     this.paint();
@@ -389,6 +400,7 @@ export class Editor {
   }
 
   onBlur({ relatedTarget }) {
+    this.leftFor = relatedTarget;
     this.hasLeftForButtons = this.buttons.contains(relatedTarget);
     this.paper.render();
     this.box = null;
@@ -414,12 +426,30 @@ export class Editor {
   paint() {
     this.marks.paint();
   }
+
+  // After the sheet has become smaller, for example for the keyboard of a phone.
+  showCursor() {
+    this.marks.mustShowCursor = true;
+    this.paint();
+  }
 }
 
 function newWord(text) {
   const word = new Word(text);
   if (text) word.update({}); // shows at once, in the standard font
   return word;
+}
+
+// Where words that took the place of the token at `index` end, or start: next to the tokens that are still there.
+function endOfNew(old, index, now, ends) {
+  const next = old.slice(index + 1).find((token) => now.includes(token));
+  return ends[(next ? now.indexOf(next) : now.length) - 1];
+}
+
+function startOfNew(old, index, now, starts, ends) {
+  const before = now.indexOf(old.slice(0, index).findLast((token) => now.includes(token)));
+  const isWord = before + 1 < now.length && !isLine(now[before + 1]);
+  return isWord ? starts[before + 1] : ends[before];
 }
 
 // How many characters at the end are the same.

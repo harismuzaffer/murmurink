@@ -16,14 +16,16 @@ def with_harakat(word):
 class Speaker:
     """Takes the place of the speech engine for one page."""
 
-    def __init__(self, page, languages=("ar",), harakat=False):
+    def __init__(self, page, languages=("ar",), harakat=False, fixes=False, own_words=()):
         self.page = page
         self.socket = None
         self.starts = []  # the start messages
         self.words = []
         self.asked = []  # the words of each POST /api/harakat
-        page.route("**/api/abilities", lambda route: route.fulfill(
-            json={"languages": list(languages), "harakat": harakat}))
+        self.own_words = [{"text": word, "heard": []} for word in own_words]
+        abilities = {"languages": list(languages), "harakat": harakat} | ({"fixes": True} if fixes else {})
+        page.route("**/api/abilities", lambda route: route.fulfill(json=abilities))
+        page.route("**/api/words", self.answer_words)
         page.route("**/api/harakat", self.answer_harakat)
         page.route_web_socket("**/ws/dictate", self.connect)
         page.reload()
@@ -33,6 +35,11 @@ class Speaker:
         words = json.loads(route.request.post_data)["words"]
         self.asked.append(words)
         route.fulfill(json={"words": [with_harakat(word) for word in words]})
+
+    def answer_words(self, route):
+        if route.request.method == "PUT":
+            self.own_words = json.loads(route.request.post_data)["words"]
+        route.fulfill(json={"words": self.own_words})
 
     def connect(self, socket):
         self.socket = socket
@@ -86,8 +93,23 @@ class Speaker:
     def add_harakat(self, first, last):
         """Harakat for these settled words, by their number."""
         words = [{"id": i, "text": with_harakat(self.words[i]["text"]), "ink": None} for i in range(first, last + 1)]
-        self.socket.send(json.dumps({"type": "harakat", "from": first, "words": words}))
+        self.send_harakat(words)
+
+    def send_harakat(self, words):
+        self.socket.send(json.dumps({"type": "harakat", "from": words[0]["id"], "words": words}))
         self.page.wait_for_timeout(60)
+
+    def fix(self, first, end, text, sure=True, inks=None, reason="phrase"):
+        """Another text for the settled words from number `first` up to `end`; an empty one removes them."""
+        words = [{"text": word, "ink": inks[i] if inks else None} for i, word in enumerate(text.split())]
+        self.socket.send(json.dumps({
+            "type": "fix", "from": first, "to": end, "text": text, "sure": sure, "reason": reason, "words": words}))
+        self.page.wait_for_timeout(60)
+
+    def add_harakat_to_fix(self, first, text):
+        """Harakat for the words of a sure fix that starts at word `first`."""
+        words = [{"id": first, "part": i, "text": with_harakat(word), "ink": None} for i, word in enumerate(text.split())]
+        self.send_harakat(words)
 
 
 # --- What is on the page

@@ -92,3 +92,35 @@ the page keeps its own link between an id and what now stands on the page.
 | E1 | `web/`, `tests/browser/` |
 | S1 | `khatt/speech/`, `khatt/server/`, `deploy/`, `tests/*.py`, `tests/speech/` |
 | H2 | `khatt/harakat/`, `khatt/handwriting/`, `tests/harakat/`, `tests/handwriting/` |
+
+## Fixes: known phrases, own words and slips (contract for tickets S2, W2, F2, E2; the orchestrator owns this section)
+The recogniser's words stay as they are: settled words still never change in `text` messages. Improvements come as separate messages,
+like harakat, so that they never delay a word and the user can always go back.
+- Types: `Heard` and `Fix` in `khatt/fixes/__init__.py`. Each finder is a plain function without side effects:
+  `khatt/fixes/phrases.py`: `find(words: list[Heard], language: str, own_words: list[OwnWord]) -> list[Fix]` (W2), with `OwnWord(text, heard)`;
+  `khatt/fixes/slips.py`: `find(words: list[Heard], language: str) -> list[Fix]` (F2). They get the settled words of the recording,
+  or of its last part, and are called again when more settle. The server drops fixes that it has sent or that overlap an earlier one.
+- Message: `{"type":"fix","from":n,"to":m,"text":"…","sure":bool,"reason":"phrase"|"own_word"|"slip"}` for the settled word ids n to m-1.
+  The page applies a sure one at once, visibly and with one-press undo; it marks an unsure one, and a press accepts or dismisses it.
+  A fix that touches a word which the user has edited or removed is ignored.
+- Start message: `"fixes": bool` (true). `GET /api/abilities` gains `"fixes": true`.
+- Own words: `GET /api/words -> {"words":[{"text":"…","heard":["…"]}]}` and `PUT /api/words` with the same form, which replaces the list.
+  `text` is how to write it, `heard` how the recogniser wrote it before (may be empty). Kept in `data/words.json`; limits on size.
+  When the user corrects a word by hand, the page may offer to remember it.
+- Harakat are computed for the words as they stand after sure fixes. A word inside a sure fix comes in a `harakat` message as
+  `{"id":n,"part":p,"text","ink"}`: n is the fix's `from`, p counts the words of its text from 0, also when their number is unchanged.
+  Other words have no `part` and keep their id; a removed range gets none. The page ignores entries with `part` for a fix that the
+  user has undone, and may ask `POST /api/harakat` for the original words.
+- A `fix` message, sure or not, also has `"words":[{"text","ink"}]`: its text word by word, with ink as in `text` messages
+  (`null` where the handwriting cannot write it, empty list for a removal). So an accepted word is drawn without asking again.
+- Order on the socket: `text` with the words settled, then `fix`, then `harakat`. The last two may come after `final: true`.
+- `PUT /api/words` answers with the cleaned list. At most 500 entries, `text` 1-60 characters, at most 10 `heard` of 1-60 characters;
+  otherwise 400 `bad_own_words`.
+
+| Ticket | Owner of |
+|---|---|
+| S2 | `khatt/server/`, `khatt/speech/`, `khatt/harakat/`, `tests/*.py`, `tests/speech/`, `tests/harakat/`: harakat after a pause and faster; messages, own words |
+| W2 | `khatt/fixes/phrases.py` and its data, `tests/fixes/test_phrases.py` |
+| F2 | `khatt/fixes/slips.py` and its data, `tests/fixes/test_slips.py` |
+| E2 | `web/`, `tests/browser/` |
+| M2 | research only, scratch folder and `docs/research/mixed-languages.md` |

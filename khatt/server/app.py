@@ -8,10 +8,12 @@ from yarl import URL
 
 from khatt.handwriting import HandwritingMethod
 from khatt.server.dictation import Dictation
+from khatt.server.fixer import Fixer
 from khatt.server.handwritings import Handwritings
 from khatt.server.harakat import Harakat
 from khatt.server.inker import MAX_WORD, Inker
 from khatt.server.learning import Learning
+from khatt.server.own_words import OwnWords
 from khatt.server.problems import Problem
 from khatt.server.uploads import MAX_PAGES, read_form
 from khatt.speech import SpeechEngine
@@ -31,10 +33,12 @@ HEADERS = {
 }
 
 ENGINE = web.AppKey("engine", SpeechEngine)
+FIXER = web.AppKey("fixer", Fixer)
 HARAKAT = web.AppKey("harakat", Harakat)
 HANDWRITINGS = web.AppKey("handwritings", Handwritings)
 INKER = web.AppKey("inker", Inker)
 LEARNING = web.AppKey("learning", Learning)
+OWN_WORDS = web.AppKey("own_words", OwnWords)
 DICTATIONS = web.AppKey("dictations", set)
 SITE = web.AppKey("site", str)  # public name behind an HTTPS proxy, or empty
 
@@ -42,16 +46,20 @@ routes = web.RouteTableDef()
 
 
 def create_app(engine: SpeechEngine, method: HandwritingMethod, data: Path, site: str = "",
-               harakat: ModuleType | None = None) -> web.Application:
+               harakat: ModuleType | None = None, phrases: ModuleType | None = None,
+               slips: ModuleType | None = None) -> web.Application:
     """Build the app around a speech engine, a handwriting method and a data folder.
 
     `site` is the one public name to answer to, when an HTTPS proxy on this machine passes requests on.
     `harakat` is the module that adds them (khatt.harakat); without it the page does not offer them.
+    `phrases` and `slips` look for fixes (khatt.fixes); an app without them sends none.
     """
     app = web.Application(middlewares=[guard, explain_problems])
     app[ENGINE] = engine
     app[HARAKAT] = Harakat(harakat)
     app[HANDWRITINGS] = Handwritings(data, method)
+    app[FIXER] = Fixer(phrases, slips)
+    app[OWN_WORDS] = OwnWords(data)
     app[INKER] = Inker(app[HANDWRITINGS])
     app[LEARNING] = Learning(method, app[HANDWRITINGS], app[INKER])
     app[DICTATIONS] = set()
@@ -80,6 +88,7 @@ async def clean_up(app: web.Application) -> None:
     app[LEARNING].discard()
     app[INKER].close()
     app[HARAKAT].close()
+    app[FIXER].close()
 
 
 def is_listening(app: web.Application) -> bool:
@@ -155,7 +164,8 @@ async def dictate(request):
         return await refuse(socket, "busy")
     if request.app[LEARNING].is_running:
         return await refuse(socket, "learning_now")
-    dictation = Dictation(socket, request.app[ENGINE], request.app[INKER], request.app[HARAKAT])
+    dictation = Dictation(socket, request.app[ENGINE], request.app[INKER], request.app[HARAKAT],
+                          request.app[FIXER], request.app[OWN_WORDS])
     request.app[DICTATIONS].add(dictation)
     try:
         await dictation.run()
@@ -176,7 +186,20 @@ async def refuse(socket: web.WebSocketResponse, code: str) -> web.WebSocketRespo
 async def abilities(request):
     """What is installed, so that the page offers nothing that cannot work."""
     return web.json_response({"languages": request.app[ENGINE].languages(),
-                              "harakat": request.app[HARAKAT].installed()})
+                              "harakat": request.app[HARAKAT].installed(), "fixes": True})
+
+
+@routes.get("/api/words")
+async def own_words(request):
+    """The words that the user taught Khatt."""
+    return web.json_response({"words": request.app[OWN_WORDS].words})
+
+
+@routes.put("/api/words")
+async def replace_own_words(request):
+    """Take a new list in the place of the old one."""
+    request.app[OWN_WORDS].replace(await read_json(request))
+    return await own_words(request)
 
 
 @routes.post("/api/harakat")

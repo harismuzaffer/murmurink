@@ -1,9 +1,10 @@
 // The two dialogs: add a handwriting or pages to one, and manage the saved ones.
 import { api } from "./api.js";
+import { attempt, find, make, setUpDialog, showProblem } from "./dialogs.js";
 import { drawSample } from "./word.js";
 import { PASSAGE } from "./passages.js";
 import { Problem } from "./problem.js";
-import { explain, localNumber, t } from "./strings.js";
+import { localNumber, t } from "./strings.js";
 
 const MAX_PAGES = 8; // the same limits as in khatt/server/uploads.py
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -13,37 +14,6 @@ const SUGGESTED = "suggested";
 const OWN_TEXT = "own";
 const RENAME = 2; // places of the buttons in a row of the list, after "Add pages"
 const REMOVE = 3;
-
-const find = (selector, root = document) => root.querySelector(selector);
-
-// Shorthand for a new element: make("button", {type: "button"}, "Text")
-function make(tag, properties = {}, ...children) {
-  const element = Object.assign(document.createElement(tag), properties);
-  element.append(...children);
-  return element;
-}
-
-function setUpDialog(dialog, onClose) {
-  find(".close", dialog).addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", onClose);
-}
-
-function showProblem(dialog, problem) {
-  const place = find(".problem", dialog);
-  place.textContent = problem ? explain(problem) : "";
-  if (problem) place.scrollIntoView({ block: "nearest" });
-}
-
-// Problems are shown; anything else is a bug and goes to the console as well.
-async function attempt(dialog, action) {
-  showProblem(dialog, null);
-  try {
-    await action();
-  } catch (error) {
-    if (!(error instanceof Problem)) console.error(error);
-    showProblem(dialog, error);
-  }
-}
 
 export class AddDialog {
   // onSaved(handwriting) once a new one is stored; onImproved(handwriting) once one was replaced.

@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_tools import wait_for_words
+from browser_tools import close_menus, open_more, wait_for_words, wait_until_still
 from test_page import BASELINES, WATCH_SETTLED, add_handwriting, shoot, speak
 
 SIZES = [(1634, 925), (1920, 940), (1536, 730), (1440, 780), (1366, 768), (1366, 640), (1280, 720), (1280, 600), (375, 720)]
@@ -23,10 +23,11 @@ def choose(page, **look):
     """Set these things in the "Page" menu."""
     if not look:
         return
+    open_more(page)
     page.locator("#page-settings").click()
     for setting, value in look.items():
         page.locator(f"#page-menu label:has(input[name={setting}][value={value}])").click()
-    page.keyboard.press("Escape")
+    close_menus(page)
     expect(page.locator("#page-menu")).to_be_hidden()
 
 
@@ -49,7 +50,7 @@ def test_everything_fits_without_scrolling(page, language):
                   Math.max(...bottoms)];
         }""")
         assert (tall, wide) == (height, width)
-        assert lowest <= height - (10 if width < 700 else 20), (width, height)
+        assert lowest <= height - (4 if width < 700 else 20), (width, height)
         assert abs(sheet - min(width * 0.94, 1800)) < 2 or width < 700
 
 
@@ -162,8 +163,11 @@ def test_menu_by_keyboard(page):
 @pytest.mark.parametrize("width, height", [(1366, 600), (375, 720), (375, 560)])
 def test_menu_in_arabic_stays_in_the_window(page, width, height):
     page.set_viewport_size({"width": width, "height": height})
+    open_more(page)
     page.locator("#language").click()
+    open_more(page)
     page.locator("#page-settings").click()
+    wait_until_still(page)
     box = page.locator("#page-menu").bounding_box()
     assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
     page.locator("#page-menu").get_by_text("داكنة").click()

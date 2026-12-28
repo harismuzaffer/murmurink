@@ -51,6 +51,29 @@ def test_words_settle_when_steady_and_followed_by_others(settler):
     assert transcript.newest == ["أربعة"]
 
 
+def test_the_last_word_settles_in_a_pause(settler):
+    settler.update(1.0, spoken("في البيت."))
+    assert settler.update(2.1, spoken("في البيت.")).newest == ["البيت"]
+    transcript = settler.update(2.25, spoken("في البيت."))
+    assert (transcript.settled, transcript.newest) == (["في", "البيت."], [])
+
+
+def test_words_before_a_pause_do_not_come_again(settler):
+    settler.update(1.0, spoken("في البيت"))
+    settler.update(2.25, spoken("في البيت"))
+    corrected = [Word("في", 0, 0.35), Word("البيوت.", 0.4, 1.6)]
+    assert settler.update(2.4, corrected, committed=2).settled == ["في", "البيت"]
+    later = corrected + [Word("ثم", 2.6, 2.7), Word("ذهب", 2.9, 3.0)]
+    assert settler.update(3.2, later, committed=2).newest == ["ثم"]
+    assert settler.finish(later).settled == ["في", "البيت", "ثم", "ذهب"]
+
+
+def test_settled_words_have_times(settler):
+    settler.update(1.0, spoken("واحد اثنان ثلاثة"))
+    assert settler.update(2.1, spoken("واحد اثنان ثلاثة")).times == [pytest.approx((0, 0.35)), pytest.approx((0.4, 0.75))]
+    assert len(settler.finish(spoken("واحد اثنان ثلاثة")).times) == 3
+
+
 def test_committed_words_settle_at_once(settler):
     assert settler.update(1.0, spoken("واحد اثنان."), committed=2).settled == ["واحد", "اثنان."]
 

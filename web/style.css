@@ -17,6 +17,8 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.short, #open-more { display: none; } /* only on a phone */
+#more { display: contents; color: inherit; } /* a menu on a phone, otherwise its parts stand on the page */
 
 body {
   margin: 0 auto;
@@ -31,7 +33,7 @@ header { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
 header > div:not(.menu) { display: flex; }
 #edit-tools { margin-inline: 20px auto; }
 #edit-tools button { display: flex; align-items: center; padding: 8px 10px; }
-#edit-tools svg, #layout-tools svg {
+#edit-tools svg, #layout-tools svg, #open-more svg {
   width: 21px;
   height: 21px;
   fill: none;
@@ -145,6 +147,36 @@ button:hover, .button:hover { border-color: var(--ink); }
 .word.flowing { display: inline; } /* English in the standard font: in boxes its words would stand from right to left */
 .word.newest { opacity: 0.62; cursor: default; }
 #writing:not(:focus-within) .word:not(.newest):hover { background: var(--page-hover); }
+/* Corrections: a thin line under words that Khatt has changed, dots under those it is not sure about, and a small
+   gap mark where it has removed some. --under is the way from the bottom of a word's box up to its baseline. */
+.suggested, .corrected, .cut-behind, .cut-before { position: relative; }
+.word { --under: calc(var(--pitch) / 2 - 0.38em); }
+.title .word { --under: 0.12em; }
+.word.flowing { --under: 0.32em; }
+.suggested::after, .corrected::after {
+  content: "";
+  position: absolute;
+  inset: auto 1px calc(var(--under) - 0.32em);
+  border-bottom: 1.5px solid var(--page-soft);
+  opacity: 0.45;
+  pointer-events: none;
+}
+.suggested::after { border-bottom: 2.5px dotted; opacity: 0.8; }
+.corrected { animation: corrected 4s ease-out; }
+@keyframes corrected { 0%, 40% { background: var(--page-selected); } }
+.cut-behind::before, .cut-before::before {
+  content: "";
+  position: absolute;
+  inset: auto auto calc(var(--under) - 0.3em) auto;
+  width: 0;
+  height: 0.5em;
+  border-inline-start: 2.5px dotted var(--page-soft);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.cut-behind::before { inset-inline-end: -0.12em; }
+.cut-before::before { inset-inline-start: -0.12em; }
+
 .word img { display: inline-block; vertical-align: baseline; max-width: none; pointer-events: none; }
 
 /* A title takes two ruled lines and stands on the lower one, like every line of it if it is long. The moved
@@ -199,6 +231,25 @@ button:hover, .button:hover { border-color: var(--ink); }
   pointer-events: none;
 }
 
+/* What Khatt suggests or has changed at a word. */
+#fix-bubble {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 6px;
+  border: 1px solid var(--page-soft);
+  border-radius: 10px;
+  background: var(--page);
+  color: var(--page-ink);
+  box-shadow: 0 4px 16px rgb(28 44 92 / 0.2);
+}
+#fix-bubble div { display: flex; align-items: center; gap: 6px; }
+#fix-bubble span { flex: 1; padding: 0 8px; overflow-wrap: anywhere; line-height: 1.5; }
+#fix-bubble button { flex: none; min-height: 38px; padding: 5px 14px; background: none; border-color: var(--page-soft); }
+#fix-bubble .primary { background: var(--page-ink); border-color: var(--page-ink); color: var(--page); }
+#fix-bubble button:not(.primary):hover { background: var(--page-hover); }
+
 /* Under the sheet */
 
 footer {
@@ -218,11 +269,16 @@ footer {
   justify-self: center;
   max-width: calc(100% - 850px);
   min-height: 58px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  place-content: center;
 }
+#notice, #offer { grid-area: 1 / 1; display: flex; justify-content: center; align-items: center; gap: 8px; }
+/* An offer covers the message and is never higher than its place, so that nothing moves. */
+.offering #notice { visibility: hidden; }
+#status:not(.offering) #offer { pointer-events: none; } /* empty, but above the message and its Undo button */
+.offer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#offer button { flex: none; min-height: 36px; padding: 5px 12px; font-size: 0.92rem; }
 #message { margin: 0; text-align: center; line-height: 1.4; color: var(--ink-soft); }
 #message.problem-text, .problem { color: var(--red); }
 .problem:empty { display: none; }
@@ -287,6 +343,7 @@ footer {
   line-height: 24px; /* the same for Arabic and English */
   cursor: pointer;
 }
+#own-words { margin-top: 12px; font-size: 0.92rem; }
 .menu p { margin: 8px 0 0; font-size: 0.88rem; color: var(--ink-soft); }
 .menu label:hover span { border-color: var(--ink); }
 .menu :checked ~ span { background: var(--ink); border-color: var(--ink); color: white; }
@@ -322,7 +379,9 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
 }
 #passage p { margin: 0; line-height: 1.9; }
 
-#pages, #saved { list-style: none; margin: 12px 0 0; padding: 0; }
+#add-word { display: flex; gap: 8px; }
+#new-word { flex: 1; min-width: 0; }
+#pages, #saved, #own-list { list-style: none; margin: 12px 0 0; padding: 0; }
 #pages > li { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--rule); }
 #pages .photo { width: 120px; height: 120px; object-fit: contain; background: var(--desk); border-radius: 6px; font-size: 0.8rem; }
 #pages .page-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
@@ -331,14 +390,14 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
 
 .ink-sample { --size: 58px; --pitch: 58px; padding: 6px 16px; border: 1px solid var(--rule); border-radius: 8px; }
 
-#saved > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
-#saved .name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
-#saved small { display: block; color: var(--ink-soft); }
+#saved > li, #own-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
+#saved .name, #own-list .name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+#saved small, #own-list small { display: block; color: var(--ink-soft); }
 
 @media (max-width: 1290px) {
   footer { grid-template: "layout layout layout" auto "status status status" auto "style speak page" auto / 1fr auto 1fr; }
   #layout-tools { grid-area: layout; justify-self: center; margin-top: 8px; }
-  #status { max-width: none; min-height: 40px; }
+  #status { max-width: 100%; min-height: 46px; }
 }
 
 @media (max-width: 860px) {
@@ -346,30 +405,150 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
   .tools, #page-tools { justify-content: center; }
 }
 
-@media (max-width: 560px) {
-  #sheet { --medium: 56px; --margin-at: 32px; }
-  body { width: 100%; padding: 0 10px 10px; }
-  header { padding: 4px 0; gap: 0; }
-  header .quiet { padding: 8px 6px; }
+/* A phone, upright or on its side: a slim row at the top, the sheet, and one bar in reach of the thumb. What is
+   used seldom is in the menu "More". The condition is the same as in phone.js. */
+@media (max-width: 560px), (max-height: 480px) {
+  .full { display: none; }
+  .short, #open-more { display: revert; }
+  #sheet {
+    --medium: 56px;
+    --margin-at: 32px;
+    scroll-padding-bottom: var(--covered);
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+  body { position: relative; width: 100%; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+
+  header { gap: 0; padding: env(safe-area-inset-top) 6px 0 12px; min-height: 48px; }
+  [dir="rtl"] header { padding: env(safe-area-inset-top) 12px 0 6px; }
+  header button { min-width: 44px; min-height: 44px; }
   h1 { font-size: 1.2rem; }
-  #edit-tools { margin-inline: 4px auto; }
-  #writing { padding: 8px 44px 16px 14px; }
+  #edit-tools { margin-inline: 10px auto; }
+  #edit-tools button { justify-content: center; }
+  #copy { padding: 8px 12px; border-color: transparent; background: none; font-size: 0.95rem; }
+  #copy:disabled { visibility: hidden; }
+
+  #writing { padding: 8px 44px var(--covered) 14px; }
   #hint { padding: 0 40px 0 8px; font-size: 0.95rem; text-wrap: balance; }
-  .menu, [dir="rtl"] .menu { inset: 58px 10px auto; }
-  #speak { width: 100%; min-height: 62px; }
-  #layout-tools { width: 100%; gap: 6px; }
-  #layout-tools button { flex: 1 1 auto; min-height: 46px; padding: 8px 6px; }
-  #layout-tools svg { display: none; }
-  .tools button, .tools select { flex: 1 1 auto; padding: 8px; }
-  #handwriting { flex-basis: 96px; max-width: 120px; min-width: 0; width: 96px; }
+
+  /* Messages lie over the end of the sheet, where paper.js leaves room behind the last line. */
+  #status {
+    grid-area: auto;
+    position: absolute;
+    inset: auto 0 calc(100% + 5px);
+    justify-self: center;
+    max-width: calc(100% - 16px);
+    min-height: 48px;
+    align-content: end;
+    pointer-events: none;
+  }
+  #notice, #offer { place-self: end center; max-width: 100%; min-height: 48px; padding: 4px 14px; border-radius: 12px; font-size: 0.9rem; }
+  #notice:has(#message:not(:empty)), .offering #offer {
+    border: 1px solid var(--edge);
+    background: var(--paper);
+    box-shadow: 0 2px 10px rgb(28 44 92 / 0.16);
+  }
+  #notice { transition: opacity 0.4s; }
+  #notice.read { opacity: 0; }
+  #offer { padding-inline: 14px 4px; }
+  #status:not(.offering) #offer { min-height: 0; padding: 0; }
+  #notice button, .offering #offer { pointer-events: auto; }
+  #offer button, #notice button { min-width: 44px; min-height: 44px; }
+  #fix-bubble button { min-width: 48px; min-height: 44px; }
+
+  footer {
+    position: relative;
+    grid-template: "line paragraph speak title more" auto / 1fr 1fr auto 1fr 1fr;
+    gap: 2px;
+    padding: 5px 4px max(5px, env(safe-area-inset-bottom));
+  }
+  #layout-tools { display: contents; }
+  #new-line { grid-area: line; }
+  #new-paragraph { grid-area: paragraph; }
+  #make-title { grid-area: title; }
+  #open-more { grid-area: more; }
+  #layout-tools button, #open-more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 56px;
+    padding: 4px 0;
+    border-color: transparent;
+    background: none;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  #speak { flex-direction: column; gap: 0; min-width: 88px; min-height: 58px; padding: 4px 8px; border-radius: 29px; font-size: 0.8rem; line-height: 1.4; }
+  #speak svg { width: 26px; height: 26px; }
+  .speaking #open-more { visibility: hidden; } /* everything in it has to wait until the end */
+
+  #more, .menu, [dir="rtl"] .menu {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 560px;
+    max-height: 85dvh;
+    margin: 0 auto;
+    padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border: none;
+    border-radius: 16px 16px 0 0;
+    color: inherit;
+    box-shadow: 0 -4px 24px rgb(28 44 92 / 0.2);
+  }
+  #more:not(:popover-open) { display: none; }
+  :popover-open::backdrop { background: rgb(28 44 92 / 0.25); }
+  :popover-open { animation: rise 0.16s ease-out; }
+  .menu label span { padding-block: 10px; }
+  #more > * { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  #more > * + * { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
+  #more .short { padding: 4px; font-size: 0.9rem; color: var(--ink-soft); }
+  #more button { min-height: 48px; padding: 8px 4px; border: none; background: none; color: inherit; font-size: 1rem; text-align: start; }
+  #more button:disabled { display: none; }
+  #handwriting { max-width: none; width: 100%; min-height: 48px; font-size: 1rem; }
+
   dialog { padding: 14px 16px 18px; }
+  .dialog-head .close { margin-inline-end: -10px; }
+  dialog button, dialog .button, dialog input { min-height: 44px; }
   #pages > li { grid-template-columns: 72px 1fr; gap: 12px; }
   #pages .photo { width: 72px; height: 96px; }
 }
+@media (max-width: 340px) {
+  #layout-tools button, #open-more { font-size: 0.69rem; }
+  #speak { min-width: 76px; }
+}
+@keyframes rise { from { transform: translateY(24px); opacity: 0.4; } }
 
-@media (max-width: 370px) {
-  h1, #redo-edit { display: none; } /* the tools need the room */
-  header .quiet { padding: 8px 4px; }
+/* On its side a phone has no height to give away, so the bar stands beside the sheet. */
+@media (max-height: 480px) and (min-width: 561px) {
+  body { display: grid; grid-template: "header bar" auto "sheet bar" minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  header { grid-area: header; min-height: 44px; }
+  #sheet { grid-area: sheet; border-inline-end-width: 1px; }
+  footer {
+    grid-area: bar;
+    position: static;
+    grid-template: "line" 1fr "paragraph" 1fr "speak" auto "title" 1fr "more" 1fr / 96px;
+    padding: 4px;
+  }
+  #layout-tools button, #open-more { min-height: 44px; }
+  #status { inset: auto 104px 5px 0; margin-inline: auto; width: fit-content; }
+  [dir="rtl"] #status { inset: auto 0 5px 104px; }
+}
+
+/* With the keyboard open: only what is needed for writing. */
+@media (max-width: 560px) and (max-height: 400px) {
+  footer { padding-block: 1px; }
+  #layout-tools button, #open-more, #speak { min-height: 44px; }
+  #layout-tools svg, #open-more svg { display: none; }
+  #speak { flex-direction: row; gap: 6px; }
+}
+@media (max-height: 260px) and (min-width: 561px) {
+  footer { grid-template: "speak" 1fr / 96px; }
+  #layout-tools, #open-more { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

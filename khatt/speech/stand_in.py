@@ -40,7 +40,7 @@ class ScriptedSession:
     def finish(self):
         """Settle every word that has appeared, in its corrected form."""
         count = self.words_heard()
-        return Transcript([self.word(i, corrected=True) for i in range(count)], [])
+        return Transcript([self.word(i, corrected=True) for i in range(count)], [], self.times(count))
 
     def words_heard(self):
         return int(self.voiced_samples / SAMPLE_RATE / SECONDS_PER_WORD)
@@ -51,7 +51,11 @@ class ScriptedSession:
         words = [self.word(i, corrected=seconds >= (i + 1) * SECONDS_PER_WORD + SECONDS_TO_CORRECT)
                  for i in range(count)]
         settled = max(0, count - WORDS_UNTIL_SETTLED)
-        return Transcript(words[:settled], words[settled:])
+        return Transcript(words[:settled], words[settled:], self.times(settled))
+
+    @staticmethod
+    def times(count):
+        return [(i * SECONDS_PER_WORD, (i + 1) * SECONDS_PER_WORD) for i in range(count)]
 
     @staticmethod
     def word(index, corrected):

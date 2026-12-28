@@ -1,0 +1,185 @@
+"""The page on a phone: nearly all the room is for the text, and everything else is still in reach."""
+import pytest
+from playwright.sync_api import expect
+
+from browser_tools import wait_until_still
+from scripted_server import Speaker, press, shown_lines, word_at
+from test_page import shoot
+
+UPRIGHT = [(375, 720, 75), (360, 640, 75), (375, 550, 70), (320, 568, 70)]
+SIZES = UPRIGHT + [(720, 360, 70), (640, 360, 70)]
+LONG = "ذهبنا إلى البحر في الصباح ثم عدنا إلى البيت وقرأنا كتابا جديدا عن الخط " * 8
+BAR = ["#new-line", "#new-paragraph", "#speak", "#make-title", "#open-more"]
+
+BOXES = """(all) => all.map((one) => {
+  const { left, top, right, bottom } = document.querySelector(one).getBoundingClientRect();
+  return [left, top, right, bottom];
+})"""
+
+
+def boxes(page, *selectors):
+    return page.evaluate(BOXES, list(selectors))
+
+
+def overlap(one, other):
+    return min(one[2], other[2]) - max(one[0], other[0]) > 0.5 and min(one[3], other[3]) - max(one[1], other[1]) > 0.5
+
+
+def share(page):
+    return page.evaluate("document.getElementById('sheet').offsetHeight / innerHeight * 100")
+
+
+@pytest.fixture(params=["en", "ar"])
+def phone(page, request):
+    if request.param == "ar":
+        page.locator("#language").click()
+    page.set_viewport_size({"width": 375, "height": 720})
+    return Speaker(page, fixes=True, harakat=True, languages=["ar", "en"])
+
+
+def resize(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    page.wait_for_timeout(100)
+
+
+def test_room_for_the_text(page, phone):
+    for width, height, least in SIZES:
+        resize(page, width, height)
+        controls = BAR + ["#undo-edit", "#redo-edit"]
+        for state in ("idle", "speaking"):
+            assert share(page) >= least, (width, height, state)
+            assert page.evaluate("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]") == [width, height]
+            places = boxes(page, *controls, "#sheet")
+            for i, one in enumerate(places):
+                assert one[0] >= 0 and one[1] >= 0 and one[2] <= width + 0.5 and one[3] <= height + 0.5
+                assert not any(overlap(one, other) for other in places[i + 1:]), (width, height, controls[i])
+            for left, top, right, bottom in places[:-1]:
+                assert right - left >= 44 and bottom - top >= 44, (width, height)
+            assert page.evaluate("""() => [...document.querySelectorAll('footer button')].every((one) =>
+              one.scrollWidth <= one.clientWidth + 1)"""), (width, height)  # no label is cut
+            if state == "idle":
+                phone.start()
+        phone.stop()
+
+
+def test_nothing_moves_while_speaking(page, phone):
+    controls = BAR + ["#sheet", "#undo-edit"]
+    before = boxes(page, *controls)
+    phone.start()
+    phone.say("السلم عليكم يا محمد")
+    assert boxes(page, *controls) == before
+    expect(page.locator("#open-more")).to_be_hidden()  # nothing in it can be used now
+    expect(page.locator("#copy")).to_be_hidden()
+    phone.fix(0, 2, "السلام عليكم")
+    page.locator("#offer button").click()
+    assert shown_lines(page) == ["السلم عليكم يا محمد"]
+    arabic = page.evaluate("document.documentElement.lang") == "ar"
+    press(page, "سطر جديد" if arabic else "New line")
+    phone.say("جديد")
+    assert shown_lines(page) == ["السلم عليكم يا محمد", "جديد"]
+    phone.stop()
+    assert boxes(page, *controls) == before
+    expect(page.locator("#copy")).to_be_visible()
+
+
+@pytest.mark.parametrize("width, height", [(375, 720), (375, 550), (720, 360)])
+def test_messages_do_not_cover_the_newest_line(page, phone, width, height):
+    resize(page, width, height)
+    phone.start()
+    phone.say(LONG)
+    phone.fix(0, 1, "وصلنا")
+    message, last, sheet = boxes(page, "#offer", "#writing .word:last-of-type", "#sheet")
+    assert last[3] - 10 <= message[1] and message[3] <= sheet[3]  # a word's box is higher than its letters
+    middle = (message[0] + message[2]) / 2
+    assert abs(middle - (sheet[0] + sheet[2]) / 2) < 2
+    phone.socket.send('{"type": "error", "code": "speech_stuck", "message": "' + "Words may be missing. " * 7 + '"}')
+    expect(page.locator("#message")).to_have_class("problem-text")
+    page.wait_for_timeout(200)
+    message, last = boxes(page, "#notice", "#writing .word:last-of-type")
+    assert last[3] - 10 <= message[1]
+    page.wait_for_timeout(6500)
+    expect(page.locator("#notice")).to_have_css("opacity", "1")  # a problem stays
+
+
+def test_a_message_that_was_read_goes_away(page, phone):
+    phone.start()
+    expect(page.locator("#notice")).to_have_css("opacity", "1")
+    expect(page.locator("#notice")).to_have_css("opacity", "0", timeout=8000)
+
+
+def test_the_menu(page, phone):
+    phone.start()
+    phone.say("ذهبنا إلى البحر")
+    phone.stop()
+    page.locator("#open-more").click()
+    wait_until_still(page)
+    for one in ("#handwriting", "#add", "#save-picture", "#clear", "#speech-settings", "#page-settings", "#language"):
+        box = page.locator(one).bounding_box()
+        assert box["height"] >= 44 and box["y"] >= 0 and box["y"] + box["height"] <= 720
+    page.locator("#speech-settings").click()
+    expect(page.locator("#speech-menu")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#speech-menu")).to_be_hidden()
+    page.locator("#clear").click()
+    expect(page.locator("#more")).to_be_hidden()
+    page.locator("#undo").click()
+    assert shown_lines(page) == ["ذهبنا إلى البحر"]
+    page.locator("#open-more").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    expect(page.locator("#handwriting")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#more")).to_be_hidden()
+    expect(page.locator("#open-more")).to_be_focused()
+
+
+@pytest.mark.parametrize("before, after", [((375, 720), (375, 420)), ((375, 550), (375, 270)), ((720, 360), (720, 190))])
+def test_editing_with_the_keyboard_open(page, phone, before, after):
+    resize(page, *before)
+    phone.start()
+    phone.say(LONG)
+    phone.stop()
+    word_at(page, 60).scroll_into_view_if_needed()
+    word_at(page, 60).click()
+    resize(page, *after)
+    page.wait_for_timeout(100)
+    page.keyboard.type("كلمة")
+    word, sheet, undo, speak = boxes(page, ".cursor", "#sheet", "#undo-edit", "#speak")
+    assert word[1] >= sheet[1] and word[3] <= sheet[3]
+    assert undo[1] >= 0 and undo[3] <= after[1] and speak[3] <= after[1]
+    status = page.locator("#notice")
+    message = boxes(page, "#notice")[0]
+    assert status.evaluate("(one) => !one.textContent.trim()") or not overlap(word, message)
+
+
+def test_a_keyboard_that_covers_the_page(page, phone):
+    """An iPhone does not make the page smaller for its keyboard. Firefox here cannot do that, so its answer is faked."""
+    phone.start()
+    phone.say(LONG)
+    phone.stop()
+    page.locator("#writing .word").last.click()
+    cover = """(height) => {
+      Object.defineProperty(visualViewport, 'height', { get: () => height, configurable: true });
+      visualViewport.dispatchEvent(new Event('resize'));
+    }"""
+    page.evaluate(cover, 420)
+    page.wait_for_timeout(200)
+    word, sheet, undo, bar = boxes(page, "#writing .word:last-of-type", "#sheet", "#undo-edit", "footer")
+    assert bar[3] <= 420 and undo[1] >= 0
+    assert word[1] >= sheet[1] and word[3] <= sheet[3]
+    page.evaluate(cover, 720)
+    assert boxes(page, "footer")[0][3] == 720
+
+
+def test_from_phone_to_desktop_and_back(page, phone):
+    """For example a tablet that is turned."""
+    page.locator("#open-more").click()
+    resize(page, 1000, 800)
+    expect(page.locator("#more #save-picture")).to_be_visible()
+    expect(page.locator("header #speech-settings")).to_be_visible()
+    expect(page.locator("#page-tools #copy")).to_be_visible()
+    expect(page.locator("#open-more")).to_be_hidden()
+    resize(page, 375, 720)
+    expect(page.locator("#save-picture")).to_be_hidden()
+    expect(page.locator("#open-more")).to_be_visible()
+    shoot(page, "phone")

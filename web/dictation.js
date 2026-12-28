@@ -5,13 +5,15 @@ import { Problem } from "./problem.js";
 const PATIENCE = 15000; // ms without any message after stop; the server sends one every 2 seconds
 
 export class Dictation {
-  // onText(message) for each update, onHarakat(message) for marks that come later, onLevel(0..1) for each chunk, onStopping() when recording stops,
+  // onText(message) for each update, onHarakat(message) for marks that come later,
+  // onFix(message) for corrections, onLevel(0..1) for each chunk, onStopping() when recording stops,
   // onWaiting() while the last words take long, onEnd(problem or null) exactly once.
-  // `wishes` is what the start message says besides its type: handwriting, language, harakat.
-  constructor({ wishes, onText, onHarakat, onLevel, onStopping, onWaiting, onEnd }) {
+  // `wishes` is what the start message says besides its type: handwriting, language, harakat, fixes.
+  constructor({ wishes, onText, onHarakat, onFix, onLevel, onStopping, onWaiting, onEnd }) {
     this.wishes = wishes;
     this.onText = onText;
     this.onHarakat = onHarakat;
+    this.onFix = onFix;
     this.onLevel = onLevel;
     this.onStopping = onStopping;
     this.onWaiting = onWaiting;
@@ -60,6 +62,10 @@ export class Dictation {
     }
     if (message.type === "harakat") {
       this.onHarakat(message);
+      return;
+    }
+    if (message.type === "fix") {
+      this.onFix(message);
       return;
     }
     // Ink that was late may still arrive after the final text.

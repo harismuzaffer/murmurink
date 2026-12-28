@@ -80,7 +80,8 @@ export class Marks {
   // Scroll no further than needed.
   showCursor(top, bottom) {
     const { sheet } = this.editor.paper;
+    const free = sheet.clientHeight - (parseFloat(getComputedStyle(sheet).scrollPaddingBottom) || 0);
     if (top < sheet.scrollTop) sheet.scrollTop = top - 8;
-    else if (bottom > sheet.scrollTop + sheet.clientHeight) sheet.scrollTop = bottom + 8 - sheet.clientHeight;
+    else if (bottom > sheet.scrollTop + free) sheet.scrollTop = bottom + 8 - free;
   }
 }

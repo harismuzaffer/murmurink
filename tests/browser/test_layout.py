@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
+from browser_tools import open_more
 from scripted_server import Speaker, field_text, kept_text, press, shown_lines, word_at, write
 from test_page import add_handwriting, shoot
 from test_page_look import LOOKS, choose
@@ -321,6 +322,7 @@ def test_look_of_an_essay(page, width, height, language):
     page.set_viewport_size({"width": width, "height": height})
     add_handwriting(page)
     if language == "ar":
+        open_more(page)
         page.locator("#language").click()
     speaker = Speaker(page)
     shoot(page, f"empty_{language}_{width}")

@@ -47,7 +47,7 @@ export function matchingCounts(oldTexts, newTexts) {
   return counts;
 }
 
-const lettersOf = (text) => text.replace(/[^\p{L}\p{N}]/gu, "");
+export const lettersOf = (text) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
 function changeCost(old, now) {
   if (now === old) return 0;
@@ -56,7 +56,7 @@ function changeCost(old, now) {
 }
 
 // The share of letters that differ: 0 for the same, 1 for nothing in common.
-function difference(one, other) {
+export function difference(one, other) {
   let row = Array.from({ length: other.length + 1 }, (_, j) => j);
   for (let i = 1; i <= one.length; i++) {
     const next = [i];

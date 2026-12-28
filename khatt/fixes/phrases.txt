@@ -1,0 +1,129 @@
+# Phrases and names that the recogniser often writes wrongly, by language of the dictation.
+#
+# One phrase per line: how to write it, and then, each after a |, in any order:
+#   fine: other words and spellings that people choose on purpose, left as they are
+#   also: other usual spellings, changed to the listed one; also shorter forms such as "Salam alaikum"
+#   heard: known mishearings, put right at once; words that sound like these are found too
+#   maybe: mishearings that can also be meant, only suggested
+#   exact: do not look for other words that sound alike, because there are too many ("Bryan" for "Biryani")
+#
+# Capitals and marks do not matter here, and neither do spaces. Mishearings that sound close
+# to a spelling are found without being listed. The listed ones come from recordings, nearly all with synthetic
+# voices (docs/tickets/W2.md). Before adding one, make sure that nobody would say it and mean it.
+
+[en]
+# Greetings and wishes
+Assalamu alaikum | also: Assalam alaikum, Assalamualaikum, As-salamu alaykum, Asalaamu alaikum, Salam alaikum, Salaam alaikum, Salamu alaikum, a salam alaikum, as salam alaikum, a salaam alaikum, as salaam alaikum, a salamu alaikum, as salamu alaikum, assalam alaykum, assalaam alaikum, salam alaykum, salaam alaykum, salamu alaykum, as salam alaykum, a salam alaykum, a salaam alaykum, as salaam alaykum, a salamu alaykum, as salamu alaykum, salam aleikum, assalamu aleikum, salam walaikum | heard: asalm alaykum, asalm alaikum, asalamu alayham, a salamu alacom, a salam or lake um, assalam will I come, assalam hualeikum, a slim alaykum, assalim alaikum, a solom alaikum
+Wa alaikum assalam | also: Walaikum assalam, Wa alaikum salam, Walaikum salam, Wa alaykumu s-salam, wa alaikum as salam, walaikum as salam, wa alaikum salaam, walaikum salaam, wa alaykum assalam, wa alaykum salam, wa alaikumussalam | heard: wallahikham asalem, waliko masalum
+wa rahmatullahi | also: wa rahmatullah, warahmatullahi, warahmatullah
+wa barakatuh | fine: wa barakatuhu, wabarakatuhu | also: wabarakatuh
+Khuda hafiz | also: Khuda hafez, Khoda hafez
+Allah hafiz | also: Allah hafez
+Eid Mubarak | also: Eid Mobarak | maybe: eat Mubarak, it Mubarak, eed Mubarak
+Ramadan Mubarak | fine: Ramzan Mubarak, Ramadan Kareem | heard: ramadan mubari, ramadan mubaruk
+Jummah Mubarak | also: Jumma Mubarak, Juma Mubarak | heard: jumamubar
+Habibi | fine: Habibti
+Shukran
+Shukriya | also: Shukria
+
+# Praise and prayer in daily speech
+Inshallah | also: Insha'Allah, In sha Allah, Inshaallah, in shaa allah, insha allah | heard: inshala, inshalla
+Mashallah | also: Masha'Allah, Ma sha Allah, Mashaallah, mash allah, masha allah | heard: marshallah, marshalla, mashala
+Alhamdulillah | also: Al-hamdu lillah, Alhamdulilah, al hamdulillah, hamdulillah, elhamdulillah | heard: alhamdul, alhan lil, alhand lilia
+Bismillah | also: Bismilah, bism illah | heard: bismilla, bismill
+ir-Rahman ir-Rahim | also: ar-Rahman ar-Rahim, al-Rahman al-Rahim, irrahmanirrahim, ir-Rahmani r-Rahim
+Jazakallah khair | fine: Jazakallahu khairan, Jazakallah khairan | also: Jazakallahu khair, Jazak Allah khair, jazakallah khayr, jazakallah kheir, jazakallahu khayr
+Jazakallah | fine: Jazakallahu | also: Jazak Allah | heard: jazakola
+Barakallahu feek | fine: Barakallahu feekum, Barakallahu fikum | also: Barakallah feek, Barakallahu fik, Barak Allahu feek
+SubhanAllah | fine: Subhanallahi | also: Subhan Allah
+Astaghfirullah | fine: Astaghfirullahi | also: Astagfirullah, astaghfir ullah, astagh firullah
+Allahu Akbar | also: Allah Akbar, Allah hu Akbar
+La ilaha illallah | also: La ilaha illa Allah
+Inna lillahi wa inna ilayhi raji'un | fine: Inna lillah | also: Inna lillahi wa inna ilaihi rajiun
+Fi amanillah | also: Fee amanillah
+Sallallahu alayhi wa sallam | also: Sallallahu alaihi wasallam, Sallallahu alayhi wasallam
+
+# Days, worship and learning
+Ramadan | fine: Ramzan, Ramazan | also: Ramadhan | heard: ramazin, romadon, ramadon, romazin
+Eid al-Fitr | also: Eid ul-Fitr, Eidul Fitr | heard: eat al-fitr, it al-fitr, eagle friter, ed al-fitr
+Eid al-Adha | also: Eid ul-Adha, Eidul Adha, Eid ul-Azha | heard: eat al-adha, it al-adha, ed al-adha
+Muharram
+Laylat al-Qadr | also: Laylatul Qadr, Lailatul Qadr, Lailat al-Qadr
+Quran | fine: Koran, Quranic, Koranic, Qurans | also: Qur'an | exact
+Surah | fine: Sura, Surahs
+Surah Al-Fatiha | also: Surah Fatiha, Surah Al-Fatihah, Surah Fatihah, Surat al-Fatiha | heard: surah alferteha, surah alfatia, surah alfatiho
+Surah Al-Baqarah | also: Surah Baqarah, Surah Al-Baqara, Surah Baqara | heard: surah baker, surah al baker, surah albacro, surah albacco
+Surah Yaseen | also: Surah Yasin, Surah Ya-Sin, surah yaasin | heard: surah scene, surah seen | exact
+Surah Al-Kahf | also: Surah Kahf | heard: surah alkov, sua alkov, surah cough, surah calf
+Surah Ar-Rahman | also: Surah Rahman, Surah Al-Rahman | heard: surah araman, surah or roman, surah roman
+Surah Al-Mulk | also: Surah Mulk | heard: surah milk, surah al milk, surah almook
+Surah Al-Ikhlas | also: Surah Ikhlas | heard: surah class, surah aliklos | exact
+Ayatul Kursi | also: Ayat al-Kursi, Ayat ul-Kursi | heard: artu kursi, artu kursey
+Fajr
+Maghrib | fine: Maghreb, Maghrebi, Maghribi
+Jummah | fine: Juma | also: Jumma, Jumu'ah
+Taraweeh | also: Tarawih, Taravih
+Tahajjud
+Suhoor | also: Suhur, Sahur
+Iftar | fine: Iftari
+Masjid | fine: Masjids | also: Musjid
+Namaz
+Khutbah | also: Khutba
+Janazah | also: Janaza
+Umrah | also: Umra
+Kaaba | fine: Kaba | also: Ka'bah, Kaabah
+Zakat | also: Zakah
+Sadaqah | also: Sadaqa, Sadqa
+Hadith | fine: Hadiths, Ahadith | also: Hadees
+Sunnah | also: Sunna
+Dhikr | fine: Zikr
+Tawheed | also: Tawhid, Tauhid
+Shahada | also: Shahadah
+Halal
+Haram
+Hijab | fine: Hijabs
+Niqab | fine: Niqabs
+Sharia | also: Shariah, Shari'a | heard: shyria
+Fatwa | fine: Fatwas
+Madrasa | fine: Madrasas | also: Madrasah, Madrassa | heard: madrasha | exact
+Prophet Muhammad | fine: Prophet Mohammed, Prophet Mohammad, Prophet Muhammed, Prophet Mohamed | heard: profit muhammad, profit mohammed
+Peace be upon him
+Biryani | also: Biriyani, Briyani | heard: birani, biriani | exact
+
+# Places
+Makkah | fine: Mecca
+Madinah | fine: Medina | also: Madina | exact
+Karachi | heard: karuchi, korachi, tarachi
+Lahore
+Islamabad
+Rawalpindi | heard: valpindi
+Peshawar | heard: Peishwar
+Hyderabad | heard: Hyderabar, Hyderbade, Hagrabad
+
+# People. Everybody spells their own name, so only what is close to one common spelling is here.
+Muhammad | fine: Mohammed, Mohammad, Muhammed, Mohamed, Mohamad | exact
+Abdullah | fine: Abdallah, Abdulla
+Abdul Rahman | fine: Abdur Rahman, Abdurrahman, Abdulrahman, Abdel Rahman, Abd al-Rahman, Abdel-Rahman | heard: abdul roman
+Ibrahim | fine: Ebrahim, Ibraheem
+Zainab | fine: Zaynab, Zeinab
+Khadija | fine: Khadijah
+Fatima | fine: Fatimah, Fathima | exact
+
+[ar]
+# Arabic greetings are recognised well. These are foreign words that came out as something that is no word.
+كمبيوتر | heard: كن بيوتر | exact
+إنترنت | fine: الإنترنت, انترنت | heard: إن ترت | exact
+إنستغرام | fine: انستغرام, إنستجرام, انستقرام | heard: استغرام | exact
+لابتوب | fine: اللابتوب | heard: لتوب | maybe: للتوب | exact
+أونلاين | fine: اونلاين, أون لاين | heard: أون ناين, أون لين | exact
+واي فاي | fine: الواي فاي | heard: وايفي, وايفين | exact
+باسورد | fine: الباسورد | heard: با سرد | exact
+
+[ur]
+# English words are mostly written in English letters ("meeting", "WhatsApp"); that is left as it is.
+وعلیکم السلام | fine: وعلیکم سلام | heard: والیکم السلام, والیکم سلام | exact
+ان شاء اللہ | fine: انشاء اللہ, انشاءاللہ | heard: انشا اللہ | exact
+ما شاء اللہ | fine: ماشاء اللہ, ماشاءاللہ | heard: معاشا اللہ | exact
+استغفر اللہ | fine: استغفراللہ | heard: استفر اللہ | exact
+بلوتھ | fine: بلوٹوتھ | heard: بلوت | exact
+ڈاؤن لوڈ | fine: ڈاؤنلوڈ | heard: ٹاؤن لوڈ | exact

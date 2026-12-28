@@ -8,6 +8,8 @@ import { directionOf, Word } from "./word.js";
 import { fromPlainText, isLine, Line, toPlainText, withoutHarakat } from "./tokens.js";
 
 const VARIANTS = 4; // the same number as in khatt/server/dictation.py
+const FIRST_WORDS = 25; // the ink of so many words is asked for first, so that they come soon
+const MOST_WORDS = 100; // and then of so many together
 const URDU = /[ٹڈڑںےہھۓ]/;
 
 export class Paper {
@@ -141,14 +143,21 @@ export class Paper {
     this.refresh();
   }
 
-  // Harakat for settled words: a list of {id, text, ink}. `ink` may be out of date after a dictation.
-  addHarakat(recording, given, isInkCurrent) {
+  // A word from the server that is not on the page yet. `isInkCurrent` is false if its ink is out of date.
+  makeWord({ text, ink }, isInkCurrent) {
+    const word = new Word(text);
+    word.ink = isInkCurrent ? ink : null;
+    word.drawnFor = isInkCurrent ? this.handwriting : null;
+    return word;
+  }
+
+  // Harakat for settled words: a list of {word, text, ink}. `ink` may be out of date after a dictation.
+  addHarakat(given, isInkCurrent) {
     this.editor.keepPlace(() => {
-      for (const { id, text, ink } of given) {
-        const word = recording[id];
+      for (const { word, text, ink } of given) {
         if (!word?.addHarakat(text)) continue;
-        if (!isInkCurrent) word.drawnFor = null;
-        word.update({ ink: isInkCurrent ? ink : null }).then(() => this.onDrawn());
+        if (isInkCurrent) word.update({ ink }).then(() => this.onDrawn());
+        else this.renew(word);
       }
       this.refresh();
     });
@@ -292,12 +301,16 @@ export class Paper {
     if (!missing.length && this.hasRead === handwriting) return;
     this.hasRead = handwriting;
     missing.forEach((word) => (word.drawnFor = handwriting));
-    const texts = missing.map((word) => word.text);
-    const inks = await this.drawInk(missing);
-    if (!inks || handwriting !== this.handwriting) return;
-    missing.forEach((word, i) => {
-      if (word.text === texts[i]) word.update({ ink: inks[i] }).then(() => this.onDrawn());
-    });
+    const wanted = this.inViewFirst(missing).map((word) => ({ word, text: word.text, seed: word.seed }));
+    // At least one request: without words it only gets the handwriting ready.
+    for (let i = 0, count = FIRST_WORDS; i === 0 || i < wanted.length; i += count, count = MOST_WORDS) {
+      const part = wanted.slice(i, i + count);
+      const inks = await this.drawInk(part);
+      if (!inks || handwriting !== this.handwriting) return;
+      part.forEach(({ word, text }, k) => {
+        if (word.text === text) word.update({ ink: inks[k] }).then(() => this.onDrawn());
+      });
+    }
   }
 
   // Repeated words get different seeds, so that they do not look like copies.
@@ -312,22 +325,33 @@ export class Paper {
     return words;
   }
 
-  // Give words another text with the same letters: `texts` belong to `words`, one by one. The new ink is
-  // fetched first, so that the page changes from ink to ink. Words changed in the meantime are left alone.
-  async rewrite(words, texts, change) {
-    const { handwriting } = this;
-    const before = words.map((word) => word.text);
-    const inks = await this.drawInk(words.map(({ seed }, i) => ({ seed, text: texts[i] })));
+  // Give words another text with the same letters: `texts` belong to `words`, one by one. The text is the new one
+  // at once; the old ink stays until the new one is there.
+  rewrite(words, texts, change) {
     this.editor.keepPlace(() => {
       words.forEach((word, i) => {
-        if (word.text !== before[i] || texts[i] === before[i] || !change(word, texts[i])) return;
-        const isCurrent = inks && handwriting === this.handwriting;
-        if (!isCurrent) word.drawnFor = null;
-        word.update({ ink: isCurrent ? inks[i] : null }).then(() => this.onDrawn());
+        if (texts[i] !== word.text && change(word, texts[i])) this.renew(word);
       });
       this.refresh();
+      this.drawMissing();
     });
-    this.drawMissing();
+  }
+
+  // The word needs ink for its new text.
+  renew(word) {
+    word.drawnFor = null;
+    word.update({});
+  }
+
+  // Things that belong to a word each, those with a word on the screen before the others.
+  inViewFirst(things, wordOf = (word) => word) {
+    const view = this.sheet.getBoundingClientRect();
+    const isInView = (thing) => {
+      const { top, bottom } = wordOf(thing).element.getBoundingClientRect();
+      return bottom > view.top && top < view.bottom;
+    };
+    const { true: seen = [], false: others = [] } = Object.groupBy(things, isInView);
+    return [...seen, ...others];
   }
 
   // --- Layout
@@ -351,6 +375,7 @@ export class Paper {
 
   onResize() {
     this.alignRules();
+    if (this.editor.isBusy) this.editor.showCursor();
     if (this.live && this.following && !this.editor.isBusy) this.scrollToEnd();
   }
 

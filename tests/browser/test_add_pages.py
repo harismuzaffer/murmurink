@@ -5,6 +5,7 @@ import pytest
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
+from browser_tools import open_more
 from test_page import WRITERS, add_handwriting, shoot, speak
 from test_safety import open_tab
 
@@ -175,7 +176,9 @@ def test_changes_in_another_tab(page, server, photos):
 def test_by_keyboard_in_arabic_on_a_phone(page, photos):
     add_handwriting(page, "خطي")
     page.set_viewport_size({"width": 375, "height": 720})
+    open_more(page)
     page.get_by_role("button", name="العربية").click()
+    open_more(page)
     page.get_by_role("button", name="إدارة").focus()
     page.keyboard.press("Enter")
     add = page.get_by_role("button", name="أضف صفحات: خطي")

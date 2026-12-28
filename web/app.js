@@ -2,11 +2,17 @@
 import { api } from "./api.js";
 import { Dictation } from "./dictation.js";
 import { AddDialog, ManageDialog } from "./handwritings.js";
+import { FixBubble } from "./fix-bubble.js";
+import { Fixes } from "./fixes.js";
+import { addHarakat, removeHarakat } from "./harakat.js";
 import { KeptText } from "./kept-text.js";
 import { Layout } from "./layout.js";
 import { Look } from "./look.js";
+import { Offer } from "./offer.js";
+import { Corrections, OwnWordsDialog, remember } from "./own-words.js";
 import { toPicture } from "./page-picture.js";
-import { isUrdu, Paper, plainText } from "./paper.js";
+import { Paper } from "./paper.js";
+import { Phone } from "./phone.js";
 import { Problem } from "./problem.js";
 import { SpeechOptions } from "./speech-options.js";
 import { read, write } from "./storage.js";
@@ -17,6 +23,8 @@ const KEEP_EVERY = 500; // ms
 const QUIET_LEVEL = 0.002; // below this a microphone is muted or not the one being spoken into
 const QUIET_SECONDS = 5;
 const LOUD_LEVEL = 0.15; // fills the ring around the button
+
+const LASTING = ["cleared", "addingHarakat", "stillWorking"]; // messages that are true for as long as they stand
 
 const find = (id) => document.getElementById(id);
 const speak = find("speak");
@@ -31,9 +39,15 @@ let undoClear = null;
 const keptText = new KeptText();
 let keeping = null; // timer of the next save of the text
 
-const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: showEditTools, buttons: find("layout-tools") });
+const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: onMoved, buttons: find("layout-tools") });
+const phone = new Phone(paper);
 const layout = new Layout(paper.editor);
-const options = new SpeechOptions(find("speech-menu"), { onChange: showSpeechChoice });
+const options = new SpeechOptions(find("speech-menu"), { onChange: showSpeechChoice, onOwnWords: openOwnWords });
+const fixes = new Fixes(paper, { onChange: onFixed, onMade: showFix, onBare: addMissingHarakat });
+const fixBubble = new FixBubble(fixes, find("sheet"));
+const offer = new Offer(find("offer"), { onLeft: () => speak.focus() });
+const corrections = new Corrections(paper.editor, offerOwnWord);
+const ownWordsDialog = new OwnWordsDialog();
 const look = new Look(find("sheet"), find("page-menu"), { onChange: showLook });
 const addDialog = new AddDialog({ onSaved: useNew, onImproved: showImproved });
 const manageDialog = new ManageDialog({
@@ -56,19 +70,37 @@ function complain(problem) {
   showMessage();
 }
 
+const hasProblem = () => Boolean(message?.problem) || ["tooQuiet", "noSpeech"].includes(message?.key);
+
 function showMessage() {
   const place = find("message");
-  const isProblem = Boolean(message?.problem) || ["tooQuiet", "noSpeech"].includes(message?.key);
+  const isProblem = hasProblem();
   place.classList.toggle("problem-text", isProblem);
   place.textContent = !message ? "" : message.problem ? explain(message.problem) : t(message.key, message.values);
   find("undo").hidden = message?.key !== "cleared";
+  phone.showNotice(isProblem || LASTING.includes(message?.key));
+  if (isProblem || message?.key === "cleared") offer.hide(); // these are more important
 }
 
 // --- Keeping the text
 
 function onEdited() {
   if (message?.key === "stopped") say(null); // the user has found out how
+  onFixed();
+}
+
+function onFixed() {
+  fixes.refresh();
+  if (offer.about && !fixes.isMade(offer.about)) offer.hide();
+  onMoved();
   onTextChanged();
+}
+
+// The cursor is at another place, or in another word.
+function onMoved() {
+  showEditTools();
+  fixBubble.look();
+  corrections.look();
 }
 
 function onTextChanged() {
@@ -95,12 +127,16 @@ function setState(next) {
 }
 
 function showTools() {
-  find("speak-label").textContent = t({ idle: "start", listening: "stop" }[state] ?? state);
+  const label = t({ idle: "start", listening: "stop" }[state] ?? state);
+  find("speak-label").textContent = label;
+  find("speak-short").textContent = t({ idle: "start_short", listening: "stop_short" }[state] ?? "wait_short");
+  speak.setAttribute("aria-label", label);
   const idle = state === "idle";
   for (const id of ["handwriting", "add", "manage", "page-settings", "speech-settings"]) find(id).disabled = !idle;
   for (const id of ["copy", "save-picture", "clear"]) find(id).disabled = !idle || paper.isEmpty;
   find("manage").hidden = !saved.length;
   find("speech-settings").hidden = options.isEmpty;
+  document.body.classList.toggle("speaking", !idle);
   find("hint").hidden = !idle || !paper.isEmpty;
   find("hint").textContent = t(`hint_${options.language}`);
   paper.setBlankDirection(options.language === "en" ? "ltr" : "rtl");
@@ -115,6 +151,7 @@ function showEditTools() {
 }
 
 async function startSpeaking() {
+  find("more").hidePopover();
   find("page-menu").hidePopover(); // settled words must not move while somebody speaks
   find("speech-menu").hidePopover();
   setState("starting");
@@ -145,9 +182,10 @@ function newDictation(recording) {
       if (message?.key === "tooQuiet") say("listening");
     },
     onHarakat({ words }) {
-      paper.addHarakat(recording, words, handwriting === current);
+      paper.addHarakat(fixes.wordsFor(recording, words), handwriting === current);
       onTextChanged();
     },
+    onFix: (fix) => fixes.take(recording, fix, handwriting === current),
     onLevel(level) {
       speak.style.setProperty("--level", Math.min(1, level / LOUD_LEVEL).toFixed(2));
       if (level > QUIET_LEVEL) silence.heard();
@@ -284,30 +322,62 @@ async function showSpeechChoice(name, isStored) {
 
 // Also for the text that is on the page already.
 async function switchHarakat() {
-  const wanted = options.chosen.harakat;
-  const lines = paper.wordsByLine().filter((line) => !isUrdu(line)); // harakat are for Arabic only
-  const words = lines.flat();
-  if (wanted === "off") {
-    await paper.rewrite(words, words.map(plainText), (word, text) => {
-      Object.assign(word, { text, plain: null });
-      return true;
-    });
+  if (paper.isEmpty) return;
+  const isWanted = () => options.chosen.harakat === "on";
+  if (!isWanted()) {
+    removeHarakat(paper);
     onTextChanged();
-    if (words.length) say("harakatRemoved");
+    say("harakatRemoved");
     return;
   }
-  if (!words.length) return;
   say("addingHarakat");
   try {
-    const marked = await api.addHarakat(lines.map((line) => line.map((word) => word.text)));
-    if (options.chosen.harakat !== wanted) return; // switched off again while waiting
-    await paper.rewrite(words, marked, (word, text) => word.addHarakat(text));
-    onTextChanged();
+    await addHarakat(paper, { isWanted });
     if (message?.key === "addingHarakat") say("harakatAdded");
   } catch (problem) {
     complain(problem);
     options.set("harakat", "off");
+    removeHarakat(paper, { onlyAdded: true }); // some may have come before the problem
   }
+  onTextChanged();
+}
+
+// For words that the server has sent no harakat for, because it did not know that the page would show them.
+async function addMissingHarakat(words) {
+  if (!options.wishes.harakat) return;
+  try {
+    await addHarakat(paper, { isFor: (word) => words.includes(word) && !word.plain });
+    onTextChanged();
+  } catch (problem) {
+    complain(problem);
+  }
+}
+
+// --- Corrections
+
+// Khatt has changed something by itself: say what, with a way back. Later a click on the words offers it too.
+function showFix(fix) {
+  const text = () => t(fix.text ? "changed" : "cutOut", { heard: fix.heardText, text: fix.text });
+  if (!hasProblem()) offer.show({ text, buttons: [[() => t("undo"), () => fixes.refuse(fix)]], about: fix });
+}
+
+function offerOwnWord(text, heard) {
+  if (!options.hasFixes || hasProblem()) return;
+  const keep = async () => {
+    try {
+      await remember(text, heard);
+      say("wordKept", { text });
+    } catch (problem) {
+      complain(problem);
+    }
+  };
+  const buttons = [[() => t("yes"), keep], [() => t("no"), () => corrections.decline(text)]];
+  offer.show({ text: () => t("offerWord", { text }), buttons });
+}
+
+function openOwnWords() {
+  find("speech-menu").hidePopover();
+  ownWordsDialog.open();
 }
 
 // --- The page as a whole
@@ -377,6 +447,7 @@ function showLanguage() {
   translatePage();
   look.translate();
   options.translate();
+  offer.translate();
   showChoices();
   showTools();
   showMessage();

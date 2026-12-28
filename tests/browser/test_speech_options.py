@@ -2,6 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from browser_tools import open_more, wait_until_still
 from scripted_server import Speaker, kept_text, shown_lines, with_harakat, word_at, write
 from test_page import add_handwriting, shoot
 
@@ -127,8 +128,11 @@ def test_menu_stays_in_the_window(page, width, height, language):
     page.set_viewport_size({"width": width, "height": height})
     Speaker(page, languages=["ar", "en", "ur"], harakat=True)
     if language == "ar":
+        open_more(page)
         page.locator("#language").click()
+    open_more(page)
     page.locator(BUTTON).click()
+    wait_until_still(page)
     box = page.locator("#speech-menu").bounding_box()
     assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
     shoot(page, f"speech_menu_{language}_{width}")

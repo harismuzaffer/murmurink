@@ -13,6 +13,7 @@ class Transcript:
 
     settled: list[str] = field(default_factory=list)  # will not change
     newest: list[str] = field(default_factory=list)  # may still change
+    times: list[tuple[float, float]] = field(default_factory=list)  # start and end of the settled words, in seconds
 
 
 class Session(Protocol):
