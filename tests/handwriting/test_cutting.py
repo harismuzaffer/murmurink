@@ -62,6 +62,20 @@ def test_a_comma_that_the_reader_missed_is_not_part_of_a_letter():
         assert not (np.isin(result.labels, group.labels) & comma).any()
 
 
+def test_a_shadda_beside_a_kaf_is_not_part_of_it():
+    word = draw_word(printed_hand(STROKE), "كر", 0).ink
+    line = np.pad(word, 40)
+    left, right = np.flatnonzero((line > INK).any(0))[[0, -1]]
+    middle, top = (left + right) // 2, np.flatnonzero((line > INK).any(1))[0]
+    found = [Found(middle, right, 0.0), Found(left, middle, 0.0)]
+    with_shadda = line.copy()
+    x, y = int(right) + 4, int(top) + 8
+    cv2.line(with_shadda, (x, y), (x + 5, y + 5), 1.0, int(STROKE))
+    shadda = (with_shadda > INK) & (line <= INK)
+    result = cut_line(with_shadda, "كر", found, STROKE, BaseFont(), True)
+    assert not (np.isin(result.labels, result.groups[0].labels) & shadda).any()
+
+
 @pytest.mark.parametrize("read, marked", [("الذَّكاءُ", True), ("الذكاء الصناعي مفيد جدًا", False), ("", False)])
 def test_vowel_marks_are_noticed(read, marked):
     assert has_vowel_marks(read) == marked

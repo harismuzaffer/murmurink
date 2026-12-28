@@ -85,9 +85,13 @@ class ImitatedHand:
 
 def learn(pages, texts, progress) -> ImitatedHand:
     """Learn from greyscale pages and their texts. Raises PageProblem when a page cannot be used."""
-    # Imported here, because torch is slow to load and drawing does not need it.
+    # Imported here, because the reader takes memory and drawing does not need it.
     from khatt.handwriting.learning import learn_hand
-    return ImitatedHand(learn_hand(pages, texts, progress))
+    from khatt.handwriting.memory import give_back
+    try:
+        return ImitatedHand(learn_hand(pages, texts, progress))
+    finally:
+        give_back()  # the server keeps running, and should not keep what only learning needed
 
 
 def load(folder: Path) -> ImitatedHand:

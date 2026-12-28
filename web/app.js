@@ -6,7 +6,7 @@ import { KeptText } from "./kept-text.js";
 import { Layout } from "./layout.js";
 import { Look } from "./look.js";
 import { toPicture } from "./page-picture.js";
-import { Paper, plainText } from "./paper.js";
+import { isUrdu, Paper, plainText } from "./paper.js";
 import { Problem } from "./problem.js";
 import { SpeechOptions } from "./speech-options.js";
 import { read, write } from "./storage.js";
@@ -285,7 +285,8 @@ async function showSpeechChoice(name, isStored) {
 // Also for the text that is on the page already.
 async function switchHarakat() {
   const wanted = options.chosen.harakat;
-  const words = paper.words;
+  const lines = paper.wordsByLine().filter((line) => !isUrdu(line)); // harakat are for Arabic only
+  const words = lines.flat();
   if (wanted === "off") {
     await paper.rewrite(words, words.map(plainText), (word, text) => {
       Object.assign(word, { text, plain: null });
@@ -298,7 +299,7 @@ async function switchHarakat() {
   if (!words.length) return;
   say("addingHarakat");
   try {
-    const marked = await api.addHarakat(paper.wordsByLine().map((line) => line.map((word) => word.text)));
+    const marked = await api.addHarakat(lines.map((line) => line.map((word) => word.text)));
     if (options.chosen.harakat !== wanted) return; // switched off again while waiting
     await paper.rewrite(words, marked, (word, text) => word.addHarakat(text));
     onTextChanged();

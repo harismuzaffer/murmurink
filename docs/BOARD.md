@@ -117,3 +117,7 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   and 5 with real speech and handwriting in Firefox pass. Known miss, as before this round: 95th percentile 502 ms on the natural clip
   (limit 500; old page 518-525 ms on the same day). Harakat: about 1 word in 6 has a wrong mark in short phrases.
 - **P1** (research): faster and smaller learning of a handwriting. Report will be docs/research/faster-learning.md.
+- 28 Dec, 19:00. **P1 and P2 done**: learning with ONNX Runtime and rewritten page code. Three photos 28 s and 456 MB on the laptop (81 s, 814 MB
+  before); one badly counted page from 62% to 11% misread letters. Quality otherwise level on average; two KHATT writers lose more letters
+  (3.7 to 6.2%, 2.1 to 3.1%), accepted after looking at the pictures. Next possible step: a small reader of our own (docs/research/faster-learning.md).
+- Urdu lines are shown in the normal font as a whole, and get no harakat. All tests of the combined code pass.

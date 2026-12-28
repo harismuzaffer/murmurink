@@ -8,6 +8,9 @@ LONG_SIDE = 2800  # larger pictures are shrunk: more pixels cost time and add no
 SOLID = 0.5  # ink level that is certainly inside a stroke
 PALE = 0.3  # ink level of the soft edge of a stroke
 TABLE = 0.55  # brightness of the table as a share of the paper beside it, at most
+PAPER_SCALE = 4  # the paper is estimated on a picture this many times smaller
+SEARCH_STEP = 4  # rules are looked for in every fourth column
+FOLLOW_STEP = 2  # and followed in every second one
 MIN_CONTRAST = 0.12  # writing must be at least this much darker than the paper
 
 
@@ -21,24 +24,21 @@ class InkPage:
     line_height: float = 0.0  # distance between lines; known once the lines are found
 
 
+Rule = tuple[int, np.ndarray]  # first column, and the row in each column from there
+
+
 def read_page(grey: np.ndarray) -> InkPage | None:
     """Remove paper, shadows, ruled lines and crossed-out words. None if the page has no ink."""
-    grey = shrink(grey).astype(np.float32)
-    # A closing wider than any pen stroke estimates the paper under the ink.
-    size = max(15, min(grey.shape) // 20) | 1
-    paper = cv2.morphologyEx(grey, cv2.MORPH_CLOSE, np.ones((size, size), np.uint8))
-    inside = 1 - surroundings(paper).astype(np.float32)
-    # Blurred without the table, whose dark edge would otherwise look like ink.
-    weight = np.maximum(cv2.GaussianBlur(inside, (0, 0), size / 2), 1e-3)
-    paper = np.maximum(cv2.GaussianBlur(paper * inside, (0, 0), size / 2) / weight, 1)
-    dark = np.clip(1 - grey / paper, 0, 1) * inside
+    grey = shrink(grey)
+    dark = darkness_of(grey)
     level, _ = cv2.threshold((dark * 255).astype(np.uint8), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     level = max(level / 255, MIN_CONTRAST)
     if (dark > level).mean() < 0.0005:
         return None
     typical = np.median(dark[dark > level])
     # Paper noise goes to 0 and typical ink to 1; the soft edges of strokes stay soft.
-    ink = np.clip((dark - 0.45 * level) / (typical - 0.45 * level), 0, 1).astype(np.float32)
+    ink = np.clip((dark - np.float32(0.45 * level)) / np.float32(typical - 0.45 * level), 0, 1)
+    dark = np.round(dark * 255).astype(np.uint8)  # a quarter of the memory while the rules are erased
     stroke = stroke_width(ink > SOLID)
     stroke = erase_ruled_lines(ink, stroke)
     for unwanted in (crossed_out, specks_and_folds):
@@ -46,8 +46,30 @@ def read_page(grey: np.ndarray) -> InkPage | None:
     if (ink > SOLID).mean() < 0.0005:
         return None  # nothing but rules or dirt
     inside = cv2.erode((ink > SOLID).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
-    darkness = 255 * (1 - np.median(dark[inside])) if inside.any() else 255 * (1 - typical)
+    darkness = 255 - np.median(dark[inside]) if inside.any() else 255 * (1 - typical)
     return InkPage(straighten(ink), stroke, float(darkness))
+
+
+def darkness_of(grey: np.ndarray) -> np.ndarray:
+    """How much darker than the paper around it each pixel is: 0 for paper, 1 for black."""
+    height, width = grey.shape
+    # Paper changes slowly from place to place, so a much smaller picture is enough to estimate it.
+    small_size = max(1, width // PAPER_SCALE), max(1, height // PAPER_SCALE)
+    small = cv2.resize(grey, small_size, interpolation=cv2.INTER_AREA)
+    # A closing wider than any pen stroke estimates the paper under the ink.
+    size = max(15, min(height, width) // 20)
+    kernel = max(3, round(size / PAPER_SCALE)) | 1
+    paper = cv2.morphologyEx(small, cv2.MORPH_CLOSE, np.ones((kernel, kernel), np.uint8)).astype(np.float32)
+    inside = 1 - surroundings(paper).astype(np.float32)
+    # Blurred without the table, whose dark edge would otherwise look like ink.
+    sigma = size / 2 / PAPER_SCALE
+    weight = np.maximum(cv2.GaussianBlur(inside, (0, 0), sigma), 1e-3)
+    paper = np.maximum(cv2.GaussianBlur(paper * inside, (0, 0), sigma) / weight, 1)
+    paper = cv2.resize(paper, (width, height), interpolation=cv2.INTER_LINEAR)
+    dark = np.clip(1 - grey / paper, 0, 1)
+    if (inside < 1).any():
+        dark *= cv2.resize(inside, (width, height), interpolation=cv2.INTER_NEAREST)
+    return dark
 
 
 def surroundings(paper: np.ndarray) -> np.ndarray:
@@ -95,12 +117,15 @@ def erase_ruled_lines(ink: np.ndarray, stroke: float) -> float:
     the pen alone, which decides how much of a letter on a rule must stay.
     """
     width = ink.shape[1]
-    trial = ink.copy()
-    rules, pen = erase_both_ways(trial, stroke, stroke), stroke
-    if rules.any():
+    found = find_both_ways(ink, stroke)
+    rules, pen = np.zeros(ink.shape, np.uint8), stroke
+    if any(found):
+        trial = ink.copy()
+        erase_both_ways(trial, found, stroke)
         pen = max(stroke, stroke_width(trial > SOLID))
-        rules = erase_both_ways(ink, stroke, pen)
-        near = cv2.dilate(rules.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        del trial
+        rules = erase_both_ways(ink, found, pen)
+        near = cv2.dilate((rules > 0).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
         ink[near] = cv2.medianBlur(ink, 3)[near]  # rounds off the notches that are left on the letters
     _, labels, stats, _ = cv2.connectedComponentsWithStats((ink > PALE).astype(np.uint8), connectivity=8)
     _, _, wide, high, area = stats.T
@@ -114,96 +139,159 @@ def erase_ruled_lines(ink: np.ndarray, stroke: float) -> float:
     return pen
 
 
-def erase_both_ways(ink: np.ndarray, stroke: float, pen: float) -> np.ndarray:
-    """Erase level and upright rules. Returns how many of them ran through each pixel."""
+def find_both_ways(ink: np.ndarray, stroke: float) -> tuple[list[Rule], list[Rule]]:
+    """The level rules, and the upright ones as if the page lay on its side."""
     height, width = ink.shape
     # The height counts too: on a narrow strip turned sideways, an alif is long compared with the width.
     straight = max(width // 8, height // 12)
-    level = erase_rules(ink, straight, straight, stroke, pen)
+    tones = np.round(ink * 255).astype(np.uint8)  # small, because it is needed lying on its side as well
     # Tall letters stand above each other, so an upright line must be longer to be a margin.
-    upright = erase_rules(ink.T, straight, max(height, width) // 4, stroke, pen).T
-    return level.astype(np.uint8) + upright
+    return (find_rules(tones, straight, straight, stroke),
+            find_rules(np.ascontiguousarray(tones.T), straight, max(height, width) // 4, stroke))
 
 
-def erase_rules(ink: np.ndarray, straight: int, shortest: int, stroke: float, pen: float) -> np.ndarray:
-    """Follow each rule across the page and erase it. Returns where the rules were.
+def erase_both_ways(ink: np.ndarray, found: tuple[list[Rule], list[Rule]], pen: float) -> np.ndarray:
+    """Erase level and upright rules. Returns how many of them ran through each pixel."""
+    count = np.zeros(ink.shape, np.uint8)
+    for picture, seen, rules in ((ink, count, found[0]), (ink.T, count.T, found[1])):
+        done = np.zeros(picture.shape, bool)
+        for start, rows in rules:
+            mark_rule(done, start, rows)
+            erase_rule(picture, start, rows, pen)
+        seen += done
+    return count
+
+
+def mark_rule(done: np.ndarray, start: int, rows: np.ndarray) -> None:
+    """Note where a rule is, with a little room on both sides."""
+    columns, middle = np.arange(start, start + len(rows)), np.round(rows).astype(int)
+    for offset in range(-3, 4):
+        done[np.clip(middle + offset, 0, len(done) - 1), columns] = True
+
+
+def find_rules(tones: np.ndarray, straight: int, shortest: int, stroke: float) -> list[Rule]:
+    """Follow each rule across the page. `tones` is the ink from 0 to 255.
 
     Rules on a photo slope and curve, so only a `straight` stretch of each is looked for at first. A line
     with less than `shortest` columns to be seen is no rule, nor is one that is mostly gaps and writing.
     """
-    solid = (ink > SOLID).astype(np.uint8)
+    solid = (tones > SOLID * 255).astype(np.uint8)
     thick = cv2.morphologyEx(solid, cv2.MORPH_OPEN, np.ones((int(1.5 * stroke) + 2, 1), np.uint8))
     # Letters and other rules interrupt a rule.
     thin = cv2.morphologyEx(solid & ~thick, cv2.MORPH_CLOSE, np.ones((1, int(3 * stroke) | 1), np.uint8))
-    stretches = straight_stretches(thin, straight)
-    count, labels, stats, centres = cv2.connectedComponentsWithStats(stretches, connectivity=8)
-    done = np.zeros(ink.shape, bool)
+    # One pixel of tolerance on each side, for the bend of a rule within one piece.
+    thin = cv2.dilate(thin, np.ones((3, 1), np.uint8))[:, ::SEARCH_STEP]
+    count, labels, stats, centres = cv2.connectedComponentsWithStats(
+        straight_stretches(thin, straight // SEARCH_STEP), connectivity=8)
+    seeds = []
     for label in sorted(range(1, count), key=lambda c: -stats[c, 2]):
         column = int(centres[label][0])
         # The two lines of a double rule can hang together.
         hit = np.flatnonzero(labels[:, column] == label)
-        for run in np.split(hit, np.flatnonzero(np.diff(hit) > 1) + 1):
-            row = float(run.mean())
-            if done[int(row), column]:
-                continue  # another stretch of a rule that was already followed
-            start, rows, seen = follow_rule(ink, row, column, stroke)
-            if seen < max(shortest, 0.4 * len(rows)):
-                continue
-            for offset in range(-3, 4):
-                near = np.clip(np.round(rows).astype(int) + offset, 0, len(ink) - 1)
-                done[near, np.arange(start, start + len(rows))] = True
-            erase_rule(ink, start, rows, pen)
-    return done
+        runs = np.split(hit, np.flatnonzero(np.diff(hit) > 1) + 1)
+        seeds += [(float(run.mean()), column * SEARCH_STEP) for run in runs if len(run)]
+    if not seeds:
+        return []
+    done, rules = np.zeros(tones.shape, bool), []
+    right, left = (follow(tones, seeds, stroke, direction) for direction in (1, -1))
+    for (row, column), (after, seen_after), (before, seen_before) in zip(seeds, right, left):
+        if done[int(row), column]:
+            continue  # another stretch of a rule that was already followed
+        rows, start = np.concatenate([before[::-1], after[1:]]), column - len(before) + 1
+        if seen_after + seen_before < max(shortest, 0.4 * len(rows)):
+            continue
+        mark_rule(done, start, rows)
+        rules.append((start, rows))
+    return rules
 
 
 def straight_stretches(thin: np.ndarray, length: int) -> np.ndarray:
-    """Mark straight pieces of at least this length that slope up to 10 degrees."""
-    height, width = thin.shape
-    # One pixel of tolerance on each side, for the bend of a rule within one piece.
-    thin = cv2.dilate(thin, np.ones((3, 1), np.uint8))
+    """Mark straight pieces of at least `length` columns that slope up to 10 degrees.
+
+    The columns of `thin` are `SEARCH_STEP` apart on the page.
+    """
+    # A rule goes on beyond the picture, so half of a stretch is enough at the edge.
+    half = length // 2
+    thin = np.pad(thin, ((0, 0), (half, half)), constant_values=1)
     found = np.zeros_like(thin)
-    for slope in np.arange(-0.18, 0.181, 0.015):
-        # Sliding the columns makes lines of this slope level, and level lines are quick to find.
-        level = np.float32([[1, 0, 0], [-slope, 1, slope * width / 2]])
-        back = np.float32([[1, 0, 0], [slope, 1, -slope * width / 2]])
-        slid = cv2.warpAffine(thin, level, (width, height), flags=cv2.INTER_NEAREST)
-        slid = cv2.morphologyEx(slid, cv2.MORPH_OPEN, np.ones((1, length), np.uint8))
-        found |= cv2.warpAffine(slid, back, (width, height), flags=cv2.INTER_NEAREST)
-    return found
+    for slope in np.arange(-0.18, 0.181, 0.015) * SEARCH_STEP:
+        # First only the starts of long enough pieces stay, then the pieces grow back to their length.
+        starts = joined_along(thin, slope, length, np.bitwise_and, 1)
+        if starts.any():
+            found |= joined_along(starts, slope, length, np.bitwise_or, -1)
+    return np.ascontiguousarray(found[:, half:found.shape[1] - half])
 
 
-def follow_rule(ink: np.ndarray, row: float, column: int, stroke: float) -> tuple[int, np.ndarray, int]:
-    """First column of a rule, its row in each column from there, and in how many columns it is seen."""
-    right, seen_right = follow(ink[:, column:], row, stroke)
-    left, seen_left = follow(ink[:, column::-1], row, stroke)
-    return column - len(left) + 1, np.concatenate([left[::-1], right[1:]]), seen_right + seen_left
+def joined_along(mask: np.ndarray, slope: float, length: int, join: np.ufunc, direction: int) -> np.ndarray:
+    """Join each pixel with the next `length` - 1 ones on a sloping line. Every round doubles what is joined."""
+    have = 1
+    while have < length:
+        step = min(have, length - have)
+        # Rounded from the start of the line, so that the errors of the rounds do not add up.
+        down = round(slope * (have + step - 1)) - round(slope * (have - 1))
+        mask = join(mask, moved(mask, direction * down, direction * step))
+        have += step
+    return mask
 
 
-def follow(ink: np.ndarray, row: float, stroke: float) -> tuple[np.ndarray, int]:
-    """Follow a rule from the first column on until it ends, straight on where writing covers it."""
-    height, width = ink.shape
+def moved(mask: np.ndarray, down: int, along: int) -> np.ndarray:
+    """The mask with each pixel taken from `down` rows below and `along` columns further."""
+    height, width = mask.shape
+    result = np.zeros_like(mask)
+    result[max(0, -down):height - max(0, down), max(0, -along):width - max(0, along)] = \
+        mask[max(0, down):height - max(0, -down), max(0, along):width - max(0, -along)]
+    return result
+
+
+def follow(tones: np.ndarray, seeds: list[tuple[float, int]], stroke: float,
+           direction: int) -> list[tuple[np.ndarray, int]]:
+    """Follow rules from their seeds to the right (1) or left (-1), straight on where writing covers them.
+
+    All rules at once, so that the slow loop over the columns runs only once. For each rule: its row in
+    every column until it ends, and the number of columns in which it was seen.
+    """
+    height, width = tones.shape
     reach = int(stroke) + 1
     offsets = np.arange(-reach, reach + 1)
-    rows, slope, usual, seen, missing = [], 0.0, None, 0, 0
-    for x in range(width):
-        if not reach < row < height - reach - 1:
+    pixels = tones.ravel()
+    row, column = np.array([seed[0] for seed in seeds]), np.array([seed[1] for seed in seeds])
+    steps, many = width // FOLLOW_STEP + 1, len(seeds)
+    track = np.zeros((steps, many), np.float32)
+    length, missing, seen = np.zeros(many, int), np.zeros(many, int), np.zeros(many, int)
+    slope, usual = np.zeros(many), np.full(many, np.nan)  # `usual` is the amount of ink across the rule
+    on = np.arange(many)  # the rules that have not ended yet
+    for step in range(steps):
+        at = column[on] + direction * FOLLOW_STEP * step
+        on_page = (at >= 0) & (at < width) & (row[on] > reach) & (row[on] < height - reach - 1)
+        on, at = on[on_page], at[on_page]
+        if not len(on):
             break
-        rows.append(row)
-        middle = int(row + 0.5)
-        around = ink[middle - reach:middle + reach + 1, x]
-        amount = float(around.sum())
-        missing = missing + 1 if amount < 0.3 else 0
-        if missing > 12 * stroke:
-            break
+        here = row[on]
+        track[step, on] = here
+        length[on] += 1
+        middle = (here + 0.5).astype(int)
+        around = pixels[(middle[:, None] + offsets) * width + at[:, None]] / 255
+        amount = around.sum(1)
+        there = amount >= 0.3
+        missing[on] = np.where(there, 0, missing[on] + 1)
+        first = np.isnan(usual[on])
         # Only ink that is no thicker than the rule shows where the rule is.
-        if amount >= 0.3 and (usual is None or amount < 1.4 * usual):
-            usual = amount if usual is None else 0.95 * usual + 0.05 * amount
-            error = float((around * offsets).sum()) / amount + middle - row
-            row += 0.15 * error
-            slope = float(np.clip(slope + 0.003 * error, -0.25, 0.25))
-            seen += 1
-        row += slope
-    return np.array(rows[:len(rows) - missing] or rows[:1]), seen
+        clear = there & (first | (amount < 1.4 * usual[on]))
+        some = on[clear]
+        error = around[clear] @ offsets / amount[clear] + middle[clear] - here[clear]
+        usual[some] = np.where(first[clear], amount[clear], 0.9 * usual[some] + 0.1 * amount[clear])
+        slope[some] = np.clip(slope[some] + 0.003 * FOLLOW_STEP * error, -0.25, 0.25)
+        row[some] += 0.28 * error
+        seen[some] += 1
+        on = on[missing[on] <= 12 * stroke / FOLLOW_STEP]
+        row[on] += FOLLOW_STEP * slope[on]
+    result = []
+    for k in range(many):
+        kept = max(1, length[k] - missing[k])
+        columns = np.arange((kept - 1) * FOLLOW_STEP + 1)
+        rows = np.interp(columns, columns[::FOLLOW_STEP], track[:kept, k])
+        result.append((rows, int(seen[k]) * FOLLOW_STEP))
+    return result
 
 
 def erase_rule(ink: np.ndarray, start: int, rows: np.ndarray, pen: float) -> None:
@@ -254,9 +342,11 @@ def crossed_out(solid: np.ndarray, stroke: float) -> np.ndarray:
     solid = solid.astype(np.uint8)
     filled = cv2.morphologyEx(solid, cv2.MORPH_CLOSE, disc(max(3, 1.2 * stroke)))
     blobs = cv2.morphologyEx(filled, cv2.MORPH_OPEN, disc(4.5 * stroke))
-    count, labels = cv2.connectedComponents(solid, connectivity=8)
+    if not blobs.any():
+        return np.zeros(solid.shape, bool)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
     # Tight loops make small blobs in good words, so the blob must be a large part of the piece.
-    scribbled = np.bincount(labels[blobs > 0], minlength=count) > 0.45 * np.bincount(labels.ravel(), minlength=count)
+    scribbled = np.bincount(labels[blobs > 0], minlength=count) > 0.45 * stats[:, 4]
     scribbled[0] = False
     return scribbled[labels]
 
@@ -289,8 +379,8 @@ def turn(ink: np.ndarray, angle: float) -> np.ndarray:
 
 
 # ---------- lines ----------
-def guess_line_count(ink: np.ndarray) -> int:
-    """Count lines from the strongest repeat distance of the row profile."""
+def guess_line_counts(ink: np.ndarray) -> list[int]:
+    """Possible numbers of lines, the likeliest first, from the repeat distances of the row profile."""
     profile = ink.sum(1)
     rows = np.flatnonzero(profile > 0.02 * profile.max())
     profile = profile[rows[0]:rows[-1] + 1]
@@ -298,28 +388,45 @@ def guess_line_count(ink: np.ndarray) -> int:
     match = np.correlate(centred, centred, "full")[len(centred) - 1:]
     low, high = max(12, len(profile) // 30), max(14, len(profile) // 2)
     peaks = [i for i in range(low, min(high, len(match))) if match[i] >= match[max(0, i - 5):i + 6].max()]
-    if not peaks:
-        return 1
     # Not corrected for length: that favours one line distance over its multiples.
-    return max(1, round(len(profile) / max(peaks, key=lambda i: match[i])))
+    peaks.sort(key=lambda i: -match[i])
+    return list(dict.fromkeys(max(1, round(len(profile) / i)) for i in peaks)) or [1]
 
 
-def split_lines(ink: np.ndarray, count: int) -> list[np.ndarray]:
-    """One cropped ink picture per written line, top to bottom. Empty lines are left out."""
-    centres = line_centres(ink, count)
+def split_lines(ink: np.ndarray, centres: list[int]) -> list[np.ndarray]:
+    """One cropped ink picture per written line, top to bottom. `centres` are the rows of the lines."""
     if len(centres) == 1:
         return [crop(ink)]
-    seams = [seam_between(ink, a, b) for a, b in zip(centres, centres[1:])]
-    rows = np.arange(ink.shape[0])[:, None]
-    region = sum((rows > seam[None]).astype(np.int32) for seam in seams)
+    count = len(centres)
+    # Added up downwards, the seams give the number of the line that each pixel is on.
+    region = np.zeros((ink.shape[0] + 1, ink.shape[1]), np.uint8)
+    for seam in seams_between(ink, centres):
+        region[seam + 1, np.arange(ink.shape[1])] += 1
+    np.cumsum(region, 0, np.uint8, region)
     # A whole stroke belongs to one line, even when its tail crosses the seam.
-    n, labels = cv2.connectedComponents((ink > 0.3).astype(np.uint8), connectivity=8)
-    votes = np.bincount(labels.ravel() * count + region.ravel(), ink.ravel(), n * count).reshape(n, count)
+    strokes, labels = cv2.connectedComponents((ink > PALE).astype(np.uint8), connectivity=8)
+    at = np.flatnonzero(ink)  # only a small part of a page is ink, so the rest works on those pixels alone
+    values, stroke, line_of = ink.ravel()[at], labels.ravel()[at], region.ravel()[at].astype(int)
+    votes = np.bincount(stroke * count + line_of, values, strokes * count).reshape(strokes, count)
     share = votes / np.maximum(votes.sum(1, keepdims=True), 1e-6)
     whole = share.max(1) > 0.75
-    line_of = np.where(whole[labels] & (labels > 0), share.argmax(1)[labels], region)
-    lines = [crop(np.where(line_of == i, ink, 0)) for i in range(count)]
+    line_of = np.where(whole[stroke] & (stroke > 0), share.argmax(1)[stroke], line_of)
+    rows, columns = np.divmod(at, ink.shape[1])
+    lines = [picture_of(rows[own], columns[own], values[own]) for own in (line_of == i for i in range(count))]
     return [line for line in lines if min(line.shape) >= 10]
+
+
+def picture_of(rows: np.ndarray, columns: np.ndarray, values: np.ndarray, margin: int = 2) -> np.ndarray:
+    """Put pixels into a picture that is just large enough for the solid ones."""
+    solid = values > PALE
+    if not solid.any():
+        return np.zeros((1, 1), np.float32)
+    top, left = max(0, rows[solid].min() - margin), max(0, columns[solid].min() - margin)
+    height, width = rows[solid].max() + margin + 1 - top, columns[solid].max() + margin + 1 - left
+    inside = (rows >= top) & (rows < top + height) & (columns >= left) & (columns < left + width)
+    picture = np.zeros((height, width), np.float32)
+    picture[rows[inside] - top, columns[inside] - left] = values[inside]
+    return picture
 
 
 def line_centres(ink: np.ndarray, count: int) -> list[int]:
@@ -338,40 +445,52 @@ def line_centres(ink: np.ndarray, count: int) -> list[int]:
     score[0, first] = dense[first]
     offsets = np.arange(int(0.55 * pitch), int(1.7 * pitch))
     unevenness = ((offsets - pitch) / pitch) ** 2
+    here = np.arange(top + offsets[0], bottom + 1)
+    before = here[:, None] - offsets  # for each row, the rows where the line above can be
+    outside = before < 0
     for i in range(1, count):
-        for y in range(top + offsets[0], bottom + 1):
-            before = y - offsets
-            ok = before >= 0
-            options = score[i - 1, before[ok]] - unevenness[ok]
-            k = int(np.argmax(options))
-            score[i, y], back[i, y] = options[k] + dense[y], before[ok][k]
+        options = score[i - 1, before] - unevenness
+        options[outside] = -np.inf
+        k = options.argmax(1)
+        best = np.take_along_axis(options, k[:, None], 1)[:, 0]
+        score[i, here], back[i, here] = best + dense[here], here - offsets[k]
     centres = [int(np.argmax(score[-1]))]
     for i in range(count - 1, 0, -1):
         centres.append(int(back[i, centres[-1]]))
     return centres[::-1]
 
 
-def seam_between(ink: np.ndarray, top: int, bottom: int) -> np.ndarray:
-    """Path from the left edge to the right between two lines that crosses as little ink as possible."""
-    band = ink[top:bottom]
-    height, width = band.shape
-    from_middle = np.abs(np.arange(height) - height / 2) / height
-    total = band * 3 + (0.03 + 0.15 * from_middle[:, None] ** 2)
-    back = np.zeros((height, width), int)
+def seams_between(ink: np.ndarray, centres: list[int]) -> np.ndarray:
+    """Between each two lines, the path from the left edge to the right that crosses as little ink as possible."""
+    page_width = ink.shape[1]
+    # Two columns are taken together, and the one with more ink counts.
+    ink = np.maximum(ink[:, :page_width // 2 * 2:2], ink[:, 1::2])
+    heights = np.diff(centres)
+    count, tallest, width = len(heights), int(heights.max()), ink.shape[1]
+    # All paths at once, so that the slow loop over the columns runs only once.
+    cost = np.full((width, count, tallest + 2), np.inf, np.float32)
+    for k, (top, height) in enumerate(zip(centres, heights)):
+        from_middle = np.abs(np.arange(height) - height / 2) / height
+        cost[:, k, 1:height + 1] = (ink[top:top + height] * 3 + (0.03 + 0.15 * from_middle[:, None] ** 2)).T
+    back = np.zeros((width, count, tallest), np.int8)
+    total = cost[0]
     for x in range(1, width):
-        before = np.pad(total[:, x - 1], 1, constant_values=np.inf)
-        options = np.stack([before[:-2] + 0.02, before[1:-1], before[2:] + 0.02])
-        back[:, x] = options.argmin(0) - 1
-        total[:, x] += options.min(0)
-    seam = np.zeros(width, int)
-    seam[-1] = total[:, -1].argmin()
+        up, same, down = total[:, :-2] + 0.02, total[:, 1:-1], total[:, 2:] + 0.02
+        best = np.minimum(np.minimum(up, same), down)
+        back[x] = np.where(up == best, -1, np.where(same == best, 0, 1))
+        total = cost[x]
+        total[:, 1:-1] += best
+    seams = np.zeros((count, width), int)
+    seams[:, -1] = total[:, 1:-1].argmin(1)
+    each = np.arange(count)
     for x in range(width - 1, 0, -1):
-        seam[x - 1] = np.clip(seam[x] + back[seam[x], x], 0, height - 1)
-    return seam + top
+        seams[:, x - 1] = np.clip(seams[:, x] + back[x, each, seams[:, x]], 0, heights - 1)
+    seams = np.pad(np.repeat(seams, 2, 1), ((0, 0), (0, page_width % 2)), mode="edge")
+    return seams + np.array(centres[:-1])[:, None]
 
 
 def crop(ink: np.ndarray, margin: int = 2) -> np.ndarray:
-    ys, xs = np.nonzero(ink > 0.3)
+    ys, xs = np.nonzero(ink > PALE)
     if len(ys) == 0:
         return ink[:1, :1]
     # A copy, because a slice would keep the whole page in memory for every line.

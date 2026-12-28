@@ -1,5 +1,6 @@
 """Cut a written line, whose text is known, into the ink of its single letters."""
-from dataclasses import dataclass, field
+import zlib
+from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
@@ -75,16 +76,46 @@ class Group:
 
 @dataclass
 class Line:
-    """A line of writing taken apart."""
+    """A line of writing taken apart. A finished line is `packed`: its pictures are compressed."""
 
-    ink: np.ndarray
-    labels: np.ndarray  # connected strokes
+    ink: np.ndarray | None
+    labels: np.ndarray | None  # connected strokes
     stats: np.ndarray  # box and area of each stroke
     baseline: np.ndarray  # row of the writing line, per column
     pitch: float  # average width of a letter
     stroke: float  # pen width
     groups: list[Group]
     text_is_guessed: bool = False  # read by the reader, which makes mistakes
+    packed: tuple[bytes, bytes, tuple[int, int]] | None = None  # ink, labels, and the shape of both
+
+    def pack(self) -> None:
+        """Compress the pictures, because the lines of all pages are in memory together."""
+        ink = np.round(self.ink * 255).astype(np.uint8)
+        labels = self.labels.astype(np.int32)
+        self.packed = zlib.compress(ink.tobytes(), 1), zlib.compress(labels.tobytes(), 1), ink.shape
+        self.ink = self.labels = None
+
+    def unpacked(self) -> "Line":
+        """The line with its pictures. Keep it only for as long as it is needed."""
+        ink, labels, shape = self.packed
+        ink = np.frombuffer(zlib.decompress(ink), np.uint8).reshape(shape).astype(np.float32) / 255
+        labels = np.frombuffer(zlib.decompress(labels), np.int32).reshape(shape)
+        return replace(self, ink=ink, labels=labels, packed=None)
+
+    def around(self, group: Group) -> tuple["Line", Group]:
+        """The part of the line around a group, and the group as it lies there: whole lines are slow to search."""
+        strokes = [*group.labels, *(label for piece in group.pieces for label in piece.marks)]
+        left, top, width, height, _ = self.stats[strokes].T
+        room = 8
+        rows = slice(max(0, top.min() - room), (top + height).max() + room)
+        columns = slice(max(0, left.min() - room), (left + width).max() + room)
+        pieces = [replace(piece, left=piece.left - columns.start, right=piece.right - columns.start)
+                  for piece in group.pieces]
+        part = Group(pieces, group.word, group.labels)
+        part.owner = group.owner[rows, columns]
+        line = replace(self, ink=self.ink[rows, columns], labels=self.labels[rows, columns],
+                       baseline=self.baseline[columns] - rows.start, groups=[part])
+        return line, part
 
     def baseline_at(self, x: float) -> float:
         """Row of the writing line at a column."""
@@ -489,9 +520,12 @@ def attach_upper_strokes(line: Line, small: np.ndarray, near: bool = False) -> N
             continue
         for group, k, piece in places:
             reach = 3 * line.stroke
-            touches = span(group.owner == k + 1)[0] - (y + height) <= line.stroke
+            top = span(group.owner == k + 1)[0]
+            touches = top - (y + height) <= line.stroke
             if near and not (has_arm(piece.letter) and (touches or height > 0.5 * line.pitch)):
                 continue
+            if near and y >= top:
+                continue  # it stands beside the letter, such as the shadda of the letter before
             if min(x + width, piece.right + reach) - max(x, piece.left - reach) > 0.5 * width:
                 group.owner = np.where(line.labels == c, k + 1, group.owner)
                 group.labels.append(c)

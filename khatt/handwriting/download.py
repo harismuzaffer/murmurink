@@ -1,9 +1,12 @@
-"""Download the handwriting reader's weights, once: `uv run python -m khatt.handwriting.download`."""
+"""Install the handwriting reader, once: `uv run python -m khatt.handwriting.download`.
+
+Downloads the weights and converts them to ONNX, the form that the app reads.
+"""
 import hashlib
 import sys
 import urllib.request
 
-from khatt.handwriting.reader import MODEL_FOLDER
+from khatt.handwriting.reader import MODEL_FILE, MODEL_FOLDER
 
 SOURCE = "https://huggingface.co/rakansuliman/arabic-htr-small/resolve/main/"
 # The files that were tested. A changed file is refused.
@@ -14,7 +17,7 @@ FILES = {
 
 
 def main() -> None:
-    """Fetch what is missing and check every file."""
+    """Fetch what is missing, check every file, and convert the weights."""
     MODEL_FOLDER.mkdir(parents=True, exist_ok=True)
     for name, wanted in FILES.items():
         path = MODEL_FOLDER / name
@@ -25,7 +28,21 @@ def main() -> None:
             check(partial, wanted)
             partial.rename(path)
         check(path, wanted)
+    if not (MODEL_FOLDER / MODEL_FILE).exists():
+        convert_weights()
     print(f"The handwriting reader is ready in {MODEL_FOLDER}")
+
+
+def convert_weights() -> None:
+    # Imported here, because torch is large and only this step needs it.
+    try:
+        from khatt.handwriting.convert import convert
+    except ModuleNotFoundError as missing:
+        sys.exit(f"{missing.name} is not installed. Run `uv sync` first; it is part of the development packages.")
+    print("Converting the weights")
+    partial = MODEL_FOLDER / f"{MODEL_FILE}.part"  # renamed when it is whole and checked
+    convert(MODEL_FOLDER, partial)
+    partial.rename(MODEL_FOLDER / MODEL_FILE)
 
 
 def check(path, wanted: str) -> None:

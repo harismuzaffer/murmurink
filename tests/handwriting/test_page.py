@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import pytest
 
-from khatt.handwriting.page import SOLID, read_page, split_lines
+from khatt.handwriting.page import SOLID, line_centres, read_page, split_lines
 from tests.handwriting.make_page import make_page, rule_page
 
 
@@ -35,4 +35,4 @@ def test_the_pen_is_measured_without_the_rules():
 
 def test_lines_do_not_keep_the_whole_page_in_memory():
     ink = read_page(make_page()).ink
-    assert all(line.base is None for line in split_lines(ink, 3))
+    assert all(line.base is None for line in split_lines(ink, line_centres(ink, 3)))

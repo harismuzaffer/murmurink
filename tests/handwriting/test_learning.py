@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 
 from khatt.handwriting import PageProblem, imitation, learning
-from khatt.handwriting.reader import MODEL_FOLDER, Reader
+from khatt.handwriting.reader import MODEL_FILE, MODEL_FOLDER, Reader, scale_line
 from tests.handwriting.make_page import TEXT, make_page
 
-pytestmark = pytest.mark.skipif(not (MODEL_FOLDER / "model.safetensors").exists(),
+pytestmark = pytest.mark.skipif(not (MODEL_FOLDER / MODEL_FILE).exists(),
                                 reason="run `python -m khatt.handwriting.download` first")
 # The full list makes learning slow, and what it does is the same for a few words.
 FEW_WORDS = ["كتب", "إلى", "الكتب"]
@@ -24,6 +24,27 @@ def profile():
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(learning, "COMMON_WORDS", FEW_WORDS)
         return imitation.learn([make_page()], [TEXT], lambda done: None)
+
+
+def test_a_page_whose_lines_were_counted_wrongly_is_read(reader, monkeypatch):
+    """As on a page of the test set: five lines, of which the first guess saw two."""
+    text = "\n".join([TEXT, TEXT])
+    monkeypatch.setattr(learning, "guess_line_counts", lambda ink: [2, 6])
+    _, layout = learning.read_layout(make_page(text), reader)
+    assert len(layout.lines) == 6
+
+
+def test_a_clear_page_is_not_read_with_other_line_counts(reader, monkeypatch):
+    monkeypatch.setattr(learning, "read_with_other_counts", lambda *given: pytest.fail("this only takes time"))
+    learning.read_layout(make_page(), reader)
+
+
+def test_a_flat_strip_does_not_become_a_huge_picture(reader):
+    """The edge of a page, 24 pixels high and as wide as the page, once took 600 MB to read."""
+    line = scale_line(np.ones((24, 2052), np.float32))
+    assert line.shape[1] < 6000
+    scores, step = reader.scores(np.ones((24, 2052), np.float32))
+    assert len(scores) * step == pytest.approx(2052, rel=0.01)  # places are still columns of the strip
 
 
 def problem_of(pages, texts):

@@ -1,90 +1,65 @@
 """The local handwriting reader. It tells where each letter of a known text is, and how readable it is.
 
-Only learning uses it. The weights are rakansuliman/arabic-htr-small; the network is written here again,
-so that no downloaded code runs.
+Only learning uses it. The weights are rakansuliman/arabic-htr-small; `convert.py` turns them into the file read here.
 """
 import json
-import math
 import os
 from pathlib import Path
 
-# Torch keeps prepared code for every picture width it meets. Lines have hundreds of widths, and on
-# processors with AVX-512 that grew by over 1 GB while learning one page. Read when torch loads.
-os.environ.setdefault("ONEDNN_PRIMITIVE_CACHE_CAPACITY", "16")
-
 import cv2
 import numpy as np
-import torch
-from safetensors.torch import load_file
-from torch import nn
+import onnxruntime
 
 from khatt.handwriting.cutting import Found
 from khatt.handwriting.letters import order_on_paper
 
 MODEL_FOLDER = Path(__file__).resolve().parents[2] / "models" / "handwriting" / "htr-small"
+MODEL_FILE = "reader.onnx"
 HEIGHT = 96
 STRETCH = 1.5  # the model was trained on lines widened by this much
 MIN_WIDTH = 384
+# Width of a line by its height. Of 2,390 written lines 99% are below 28. A flatter strip, such as the edge of a page,
+# would become so wide at the height above that reading it took 600 MB.
+FLATTEST = 28
 THREADS = min(4, os.cpu_count() or 1)  # more threads than processors made learning several times slower
-WIDTH, LAYERS, HEADS = 512, 6, 8
-
-
-class Network(nn.Module):
-    """Convolutions, then a transformer; one row of letter scores per four picture columns."""
-
-    def __init__(self, classes: int):
-        super().__init__()
-        self.cnn = nn.Sequential(stage(1, 32, (2, 2)), stage(32, 64, (2, 2)),
-                                 stage(64, 128, (2, 1)), stage(128, 256, (2, 1)))
-        self.projection = nn.Linear(256, WIDTH)
-        self.input_norm = nn.LayerNorm(WIDTH)
-        layer = nn.TransformerEncoderLayer(WIDTH, HEADS, 4 * WIDTH, 0.0, "gelu", batch_first=True, norm_first=True)
-        self.encoder = nn.TransformerEncoder(layer, LAYERS, nn.LayerNorm(WIDTH), enable_nested_tensor=False)
-        self.classifier = nn.Linear(WIDTH, classes)
-
-    def forward(self, pictures, widths):
-        """`widths` are the columns that hold writing; the rest of each picture is padding."""
-        sequence = self.cnn(pictures).mean(2).transpose(1, 2)
-        sequence = self.input_norm(self.projection(sequence))
-        steps = torch.arange(sequence.shape[1])
-        frequencies = torch.exp(torch.arange(0, WIDTH, 2) * (-math.log(10000.0) / WIDTH))
-        angles = steps[:, None] * frequencies[None]
-        sequence = sequence + torch.stack((angles.sin(), angles.cos()), -1).flatten(1)
-        padding = steps[None] >= ((widths + 3) // 4)[:, None]
-        return self.classifier(self.encoder(sequence, src_key_padding_mask=padding))
-
-
-def stage(inputs: int, outputs: int, stride: tuple[int, int]) -> nn.Sequential:
-    return nn.Sequential(
-        nn.Conv2d(inputs, outputs, 3, stride, 1, bias=False), nn.BatchNorm2d(outputs), nn.GELU(),
-        nn.Conv2d(outputs, outputs, 3, 1, 1, bias=False), nn.BatchNorm2d(outputs), nn.GELU())
 
 
 class Reader:
     """Reads ink pictures: height x width arrays, 0 for paper and 1 for ink."""
 
     def __init__(self, folder: Path = MODEL_FOLDER):
-        if not (folder / "model.safetensors").exists():
+        if not (folder / MODEL_FILE).exists():
             raise FileNotFoundError(f"The handwriting reader is missing in {folder}. "
                                     "Run once: uv run python -m khatt.handwriting.download")
-        torch.set_num_threads(THREADS)
-        cv2.setNumThreads(1)  # its own pool of one thread per core would compete with torch
+        cv2.setNumThreads(1)  # its own pool of one thread per core would compete with the reader's
         self.ids = json.loads((folder / "vocab.json").read_text("utf-8"))
         self.letters = {number: letter for letter, number in self.ids.items()}
-        self.network = Network(len(self.ids) + 1)
-        self.network.load_state_dict(load_file(str(folder / "model.safetensors")))
-        self.network.eval()
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = THREADS
+        options.enable_mem_pattern = False  # a plan of the memory for each width; nearly every line has its own
+        # Threads that wait for the next line would keep the processor busy while speech needs it.
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.session = onnxruntime.InferenceSession(str(folder / MODEL_FILE), options,
+                                                    providers=["CPUExecutionProvider"])
 
-    @torch.inference_mode()
-    def scores(self, inks: list[np.ndarray]) -> list[tuple[np.ndarray, float]]:
-        """For each picture: log-probabilities (steps x characters) and picture columns per step."""
-        pictures = [scale_line(ink) for ink in inks]
-        widths = [p.shape[1] for p in pictures]
-        batch = np.zeros((len(pictures), 1, HEIGHT, -(-max(widths) // 16) * 16), np.float32)
-        for row, picture in zip(batch, pictures):
-            row[0, :, :picture.shape[1]] = picture
-        logits = self.network(torch.from_numpy(batch), torch.tensor(widths)).log_softmax(-1).numpy()
-        return [(row[:(w + 3) // 4], 4 * ink.shape[1] / w) for row, w, ink in zip(logits, widths, inks)]
+    def scores(self, ink: np.ndarray) -> tuple[np.ndarray, float]:
+        """Log-probabilities (steps x characters, from left to right) and picture columns per step."""
+        line = scale_line(ink)
+        width = line.shape[1]
+        padded = np.zeros((1, 1, HEIGHT, -(-width // 16) * 16), np.float32)
+        padded[0, 0, :, :width] = line
+        logp = self.run(padded, width)
+        return logp[:(width + 3) // 4], 4 * ink.shape[1] / width
+
+    def run(self, pictures: np.ndarray, width: int, options: onnxruntime.RunOptions | None = None) -> np.ndarray:
+        """Run the network on one picture, of which `width` columns hold writing."""
+        return self.session.run(None, {"pictures": pictures, "widths": np.array([width])}, options)[0][0]
+
+    def give_back_memory(self) -> None:
+        """Drop the working memory, which is otherwise kept for the next line."""
+        options = onnxruntime.RunOptions()
+        options.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
+        self.run(np.zeros((1, 1, HEIGHT, 64), np.float32), 64, options)  # it is dropped at the end of a run
 
     def read(self, scores: np.ndarray) -> str:
         """The most likely text, without knowing what it should be."""
@@ -96,26 +71,29 @@ class Reader:
         """Model ids; a character the model does not know counts as a space."""
         return [self.ids.get(c, self.ids[" "]) for c in text]
 
-    def find(self, inks: list[np.ndarray], texts: list[str]) -> list[list[Found]]:
-        """Find every character of each known text in its picture."""
-        results = []
-        for (logp, step), text in zip(self.scores(inks), texts):
-            order = order_in_line(text)[::-1]  # the picture runs left to right
-            ids = self.characters("".join(text[i] for i in order))
-            spans, path = best_path(logp, ids)
-            found = [None] * len(text)
-            for place, (start, end), sure in zip(order, spans, certainties(logp, ids, spans, path)):
-                found[place] = Found(start * step, (end + 1) * step, sure)
-            results.append(found)
-        return results
+    def find(self, ink: np.ndarray, text: str) -> list[Found]:
+        """Find every character of the known text in the picture of its line."""
+        return self.locate(*self.scores(ink), text)
+
+    def locate(self, logp: np.ndarray, step: float, text: str) -> list[Found]:
+        """The same for a line whose `scores` are known already."""
+        order = order_in_line(text)[::-1]  # the picture runs left to right
+        ids = self.characters("".join(text[i] for i in order))
+        spans, path = best_path(logp, ids)
+        found = [None] * len(text)
+        for place, (start, end), sure in zip(order, spans, certainties(logp, ids, spans, path)):
+            found[place] = Found(start * step, (end + 1) * step, sure)
+        return found
 
 
 def scale_line(ink: np.ndarray) -> np.ndarray:
     """Bring a line to the height and stretch the model was trained on."""
+    missing = max(0, ink.shape[1] // FLATTEST - ink.shape[0])
+    ink = np.pad(ink.astype(np.float32), ((missing // 2, missing - missing // 2), (0, 0)))
     height, width = ink.shape
     size = (max(MIN_WIDTH, round(width * HEIGHT / height * STRETCH)), HEIGHT)
     how = cv2.INTER_AREA if height > HEIGHT else cv2.INTER_CUBIC
-    return np.clip(cv2.resize(ink.astype(np.float32), size, interpolation=how), 0, 1)
+    return np.clip(cv2.resize(ink, size, interpolation=how), 0, 1)
 
 
 def order_in_line(text: str) -> list[int]:

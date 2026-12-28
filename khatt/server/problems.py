@@ -4,7 +4,7 @@ MESSAGES = {
     "not_local": "This request did not come from the Khatt page on this computer.",
     "bad_request": "Khatt did not understand this request. Reload the page and try again. Your text is kept.",
     "busy": "Khatt is already listening in another tab. Stop it there first.",
-    "learning_now": "Khatt is learning a handwriting, which needs the whole processor. Try again in about a minute.",
+    "learning_now": "Khatt is learning a handwriting, which needs the whole processor. Try again in a few minutes.",
     "speech_failed": "The speech recogniser stopped working. Your text is kept; press the button to go on.",
     "speech_stuck": "The speech recogniser stopped answering, so your last words may be missing. Your text is kept; press the button to go on.",
     "harakat_failed": "Khatt could not add harakat. Your text is unchanged.",

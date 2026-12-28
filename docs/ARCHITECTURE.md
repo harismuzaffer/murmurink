@@ -80,7 +80,8 @@ Python side: `khatt/harakat/` with `load() -> Vowels` and `Vowels.add(words: lis
 harakat gives the input back exactly. `installed() -> bool`; without the model the option is hidden, not broken.
 
 **Languages.** `GET /api/abilities -> {"languages":["ar",…],"harakat":bool}` says what is installed. Words the handwriting cannot
-write have `ink: null` and are shown in a normal font. Harakat are for Arabic only.
+write have `ink: null` and are shown in a normal font. A dictation in English or Urdu gets no ink at all, and the page shows a line
+of Urdu in the normal font as a whole, because a mix looks untidy. Harakat are for Arabic only.
 
 **Editing while speaking.** Settled words belong to the page: the user may change, remove or add any of them, also during a
 dictation. Words that are not settled are locked. Server word ids keep counting recognised words, whatever the user edits, so

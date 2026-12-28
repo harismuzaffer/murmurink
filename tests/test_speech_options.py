@@ -103,8 +103,15 @@ def test_is_writable(word, writable):
 async def test_words_with_other_letters_have_no_ink(client):
     choice = await add_handwriting(client)
     use(client, FakeEngine(lambda _: None, Transcript(["hello", "نص", "ہے", "42"])))
-    page = await dictate(client, [VOICE], choice, language="en")
+    page = await dictate(client, [VOICE], choice)
     assert [bool(word["ink"]) for word in page.words] == [False, True, False, True]
+
+
+async def test_other_languages_are_not_mixed_with_ink(client):
+    choice = await add_handwriting(client)
+    use(client, FakeEngine(lambda _: None, Transcript(["نص", "42"])))
+    page = await dictate(client, [VOICE], choice, language="en")
+    assert [word["ink"] for word in page.words] == [None, None]
 
 
 # --- Harakat

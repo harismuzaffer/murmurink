@@ -15,7 +15,8 @@ from khatt.handwriting.base_font import BaseFont
 from khatt.handwriting.cutting import INK, Found, Group, Line, cut_line, has_arm
 from khatt.handwriting.drawing import Drawing, Placed, draw_word, gap, left_of, paste
 from khatt.handwriting.letters import MIRRORED, Letter, clean, every_form, split_groups
-from khatt.handwriting.page import InkPage, guess_line_count, line_centres, read_page, split_lines, straighten
+from khatt.handwriting.memory import give_back, return_large_blocks
+from khatt.handwriting.page import InkPage, guess_line_counts, line_centres, read_page, split_lines, straighten
 from khatt.handwriting.reader import Reader, best_path
 from khatt.handwriting.samples import Hand, Mark, Repair, Sample, group_by_letters, joint_at, side_gap, with_mark
 
@@ -28,6 +29,13 @@ WRONG_TEXT = 0.65
 # Doubt is how unsure the reader is of the letters it sees, 0 for certain. Measured on 14 pages of 7 writers:
 # 0.06 to 0.12 the right way up, at least 0.21 when turned. Photos of other things gave fewer than 30 letters or 0.8.
 CLEAR_PAGE = 0.17  # certainly the right way up
+# Above this doubt, more line counts are tried. Measured on 66 pages: on 28 with a wrong first guess, misread letters
+# fell from 48% to 27%, and on 38 others from 13.9% to 12.7%. Pages with harakat have a doubt of up to 0.11.
+CLEAR_COUNT = 0.12
+SURE_COUNT = 0.10  # ends the search
+MUCH_CLEARER = 0.02  # another count must be this much better: lines cut in half can read about as clearly as whole ones
+TIE = 0.005  # a smaller difference says nothing, and the first guess is right more often than the others
+MISSED_LETTERS = 0.05  # doubt added for missed letters: two lines taken for one can look clear, but give few letters
 UNREADABLE = 0.30
 FEWEST_LETTERS = 30
 VOWEL_MARKS = 0.05  # harakat per letter; more than the odd shadda or tanwin of ordinary writing
@@ -40,7 +48,6 @@ LOST = -2.5  # a letter read with less certainty than this is missing or wrong
 PRACTICE_LINES, PRACTICE_WORDS = 80, 8
 REPAIR_TRIES = 4
 WORDS_PER_LINE = 4  # reading single words would mostly read empty paper
-BATCH = 4  # lines read at once
 PRACTICE_LETTERS = "ابتثجحخدذرزسشصضطظعغفقكلمنهويأإؤئ"
 # Letters whose lowest point is on the writing line, whatever the hand.
 SITTING = set("ابتثفكهطظدذ")
@@ -55,6 +62,7 @@ def learn_hand(pages: list[np.ndarray], texts: list[str], progress: Progress) ->
     A page with an empty text is read by the reader itself. It misreads some letters, but shapes that it
     cannot read back as the letter they were taken for are dropped later, in `practise`.
     """
+    return_large_blocks()
     reader, font = Reader(), BaseFont()
     progress(0.02)
     lines, ink_pages = [], []
@@ -67,6 +75,8 @@ def learn_hand(pages: list[np.ndarray], texts: list[str], progress: Progress) ->
         ink_page.ink = np.empty((0, 0), np.float32)  # large, and only the measurements are needed from here on
         ink_pages.append(ink_page)
         lines += page_lines
+        reader.give_back_memory()  # cleaning the next page needs much memory, but not the reader
+        give_back()
         progress(0.02 + 0.28 * number / len(pages))
     hand = make_hand(lines, ink_pages, font)
     lines.clear()
@@ -83,9 +93,35 @@ class Layout:
 
     lines: list[np.ndarray]
     scores: list[np.ndarray]  # what the reader sees in each line, from right to left
-    misread: float  # share of letters that differ from the text
+    steps: list[float]  # columns of the line for each row of its scores
     pitch: float  # distance between lines
+    misread: float = 1.0  # share of letters that differ from the text
     texts: list[str] = field(default_factory=list)  # the words on each line
+
+
+class Splitter:
+    """Splits one page into different numbers of lines and reads them. A line that was read before is not read again."""
+
+    def __init__(self, reader: Reader, still_wanted: Callable[[], None]):
+        self.reader = reader
+        self.still_wanted = still_wanted
+        self.known = {}  # line: its scores and columns per step
+
+    def split(self, ink: np.ndarray, count: int) -> Layout:
+        """Split a page into this many lines, or fewer if some are empty."""
+        centres = line_centres(ink, count)
+        pitch = float(np.median(np.diff(centres))) if len(centres) > 1 else float(ink.shape[0])
+        lines = split_lines(ink, centres)
+        read = [self.read(line) for line in lines]
+        return Layout(lines, [scores[::-1] for scores, _ in read], [step for _, step in read], pitch)
+
+    def read(self, line: np.ndarray) -> tuple[np.ndarray, float]:
+        """The reader's scores for a line, from left to right."""
+        key = line.shape, hash(line.tobytes())
+        if key not in self.known:
+            self.still_wanted()
+            self.known[key] = self.reader.scores(line)
+        return self.known[key]
 
 
 def take_apart(grey: np.ndarray, text: str, reader: Reader, font: BaseFont,
@@ -96,12 +132,13 @@ def take_apart(grey: np.ndarray, text: str, reader: Reader, font: BaseFont,
     page.line_height = layout.pitch
     vowel_marks = has_vowel_marks("".join(map(reader.read, layout.scores)))
     lines = []
-    for ink, words in zip(layout.lines, layout.texts):
+    for ink, words, scores, step in zip(layout.lines, layout.texts, layout.scores, layout.steps):
         if words:
             still_wanted()
-            lines.append(cut_line(ink, words, reader.find([ink], [words])[0], page.stroke, font, vowel_marks))
+            found = reader.locate(scores[::-1], step, words)
+            lines.append(cut_line(ink, words, found, page.stroke, font, vowel_marks))
             lines[-1].text_is_guessed = not text
-            make_smaller(lines[-1])
+            lines[-1].pack()
     if not any(line.groups for line in lines):
         raise PageProblem("text_mismatch" if text else "unreadable_page")
     return page, lines
@@ -113,76 +150,127 @@ def has_vowel_marks(read: str) -> bool:
     return marks > VOWEL_MARKS * sum(map(str.isalpha, read))
 
 
-def make_smaller(line: Line) -> None:
-    """Halve what a finished line takes: the lines of all pages are in memory together."""
-    line.ink = line.ink.astype(np.float16)  # exact to 1/2000, far finer than a photo
-    if line.labels.max() < 2 ** 16:
-        line.labels = line.labels.astype(np.uint16)
+def clean_page(grey: np.ndarray) -> InkPage:
+    """The ink of a page. Refuses pictures that cannot be handwriting before spending time on them."""
+    page = read_page(grey)
+    give_back()  # the work on the picture leaves holes behind
+    if page is None:
+        raise PageProblem("blank_page")
+    if (page.ink > INK).mean() > MAX_INK_SHARE:
+        raise PageProblem("not_handwriting")
+    if page.stroke < MIN_STROKE:
+        raise PageProblem("picture_too_small")
+    return page
+
+
+def turned(ink: np.ndarray, quarter_turns: int) -> np.ndarray:
+    """The page turned to the left, for photos that were taken sideways."""
+    return straighten(np.ascontiguousarray(np.rot90(ink, quarter_turns))) if quarter_turns else ink
 
 
 def find_layout(grey: np.ndarray, text: str, reader: Reader,
                 still_wanted: Callable[[], None] = lambda: None) -> tuple[InkPage, Layout]:
     """Find the lines of the page and the words on each, turning a sideways page if needed."""
-    page = read_page(grey)
-    if page is None:
-        raise PageProblem("blank_page")
-    check_page(page)
-    upright = page.ink
+    page = clean_page(grey)
+    upright, splitter = page.ink, Splitter(reader, still_wanted)
     for quarter_turns in (0, 1, 3, 2):
-        if quarter_turns:
-            page.ink = straighten(np.ascontiguousarray(np.rot90(upright, quarter_turns)))
-        guess = guess_line_count(page.ink)
+        page.ink = turned(upright, quarter_turns)
+        guess = guess_line_counts(page.ink)[0]
         # Trying other line counts on a turned page as well would only make a refusal slower.
         # The usual mistakes of the guess are one line more or less, or two lines taken for one.
         nearby = [text.count("\n") + 1, guess + 1, max(1, guess - 1), 2 * guess]
         counts = [guess] if quarter_turns else [guess, *nearby]
-        layout = lay_out(page.ink, text, reader, counts, still_wanted)
+        layout = lay_out(page.ink, text, splitter, counts)
         if layout and layout.misread < WRONG_TEXT:
             layout.texts = break_into_lines(layout.scores, text.split(), reader)
             return page, layout
     raise PageProblem("text_mismatch")
 
 
+@dataclass
+class Reading:
+    """A page read without knowing its text."""
+
+    doubt: float
+    letters: int
+    quarter_turns: int
+    layout: Layout
+
+
 def read_layout(grey: np.ndarray, reader: Reader,
                 still_wanted: Callable[[], None] = lambda: None) -> tuple[InkPage, Layout]:
     """Find the lines of the page and read the words on each, turning a sideways page if needed."""
-    page = read_page(grey)
-    if page is None:
-        raise PageProblem("blank_page")
-    check_page(page)
-    upright, readings = page.ink, []
+    page = clean_page(grey)
+    splitter, best, doubts = Splitter(reader, still_wanted), None, {}
     for quarter_turns in (0, 1, 3, 2):
-        ink = straighten(np.ascontiguousarray(np.rot90(upright, quarter_turns))) if quarter_turns else upright
-        guess = guess_line_count(ink)
-        for count in dict.fromkeys([guess, guess + 1, max(1, guess - 1)]):
-            layout, doubt = read_lines(ink, count, reader, still_wanted)
-            if sum(letter.isalpha() for words in layout.texts for letter in words) >= FEWEST_LETTERS:
-                readings.append((doubt, ink, layout))
-            if quarter_turns and doubt > UNREADABLE:
-                break  # other line counts will not help in a wrong direction, and make a refusal slower
-        if readings and min(doubt for doubt, _, _ in readings) < CLEAR_PAGE:
+        ink = turned(page.ink, quarter_turns)
+        found = read_with_counts(ink, quarter_turns, around(guess_line_counts(ink)[0]), splitter)
+        doubts[quarter_turns] = found.doubt if found else math.inf
+        best = clearer(best, found)
+        if best and best.doubt < CLEAR_PAGE:
             break
-    if not readings:
+    if best is None or best.doubt > CLEAR_COUNT:
+        # The guess was probably wrong. Without a clear reading, the direction is not certain either.
+        is_right_way_up = best and best.doubt < CLEAR_PAGE
+        directions = [best.quarter_turns] if is_right_way_up else sorted(sorted(doubts, key=doubts.get)[:2])
+        other = None
+        for quarter_turns in directions:  # upright first, if it is one of them
+            other = clearer(other, read_with_other_counts(turned(page.ink, quarter_turns), quarter_turns, splitter))
+            if other and other.doubt < SURE_COUNT:
+                break
+        if best is None or other and other.doubt < best.doubt - MUCH_CLEARER:
+            best = other
+    if best is None or best.doubt > UNREADABLE:
         raise PageProblem("unreadable_page")
-    doubt, page.ink, layout = min(readings, key=lambda reading: reading[0])
-    if doubt > UNREADABLE:
-        raise PageProblem("unreadable_page")
-    return page, layout
+    page.ink = turned(page.ink, best.quarter_turns)
+    return page, best.layout
 
 
-def read_lines(ink: np.ndarray, count: int, reader: Reader,
-               still_wanted: Callable[[], None]) -> tuple[Layout, float]:
+def read_with_other_counts(ink: np.ndarray, quarter_turns: int, splitter: Splitter) -> Reading | None:
+    """Read a page again when its lines were probably counted wrongly."""
+    guess, *others = guess_line_counts(ink)
+    best = None
+    for count in (*others[:2], 2 * guess):  # the guess likes to take two lines for one
+        best = clearer(best, read_with_counts(ink, quarter_turns, around(count), splitter))
+        if best and best.doubt < SURE_COUNT:
+            break
+    return best
+
+
+def around(count: int) -> list[int]:
+    """A guessed number of lines and its neighbours: the guess is often one line off."""
+    return [count, count + 1, max(1, count - 1)]
+
+
+def clearer(first: Reading | None, second: Reading | None) -> Reading | None:
+    """The better one of two readings of a page. The first one wins a tie."""
+    if first is None or second is None:
+        return first or second
+    most = max(first.letters, second.letters)
+    cost, other_cost = (some.doubt + MISSED_LETTERS * (1 - some.letters / most) for some in (first, second))
+    return second if other_cost < cost - TIE else first
+
+
+def read_with_counts(ink: np.ndarray, quarter_turns: int, counts: list[int], splitter: Splitter) -> Reading | None:
+    """Split a page into each of these numbers of lines and keep the best reading, if any has enough letters."""
+    best = None
+    for count in dict.fromkeys(counts):
+        layout, doubt = read_lines(ink, count, splitter)
+        letters = sum(letter.isalpha() for words in layout.texts for letter in words)
+        if letters >= FEWEST_LETTERS:
+            best = clearer(best, Reading(doubt, letters, quarter_turns, layout))
+        if quarter_turns and doubt > UNREADABLE:
+            break  # other line counts will not help in a wrong direction, and make a refusal slower
+    return best
+
+
+def read_lines(ink: np.ndarray, count: int, splitter: Splitter) -> tuple[Layout, float]:
     """Split a page into this many lines and read them. Also returns the reader's doubt."""
-    centres = line_centres(ink, count)
-    pitch = float(np.median(np.diff(centres))) if len(centres) > 1 else float(ink.shape[0])
-    lines, scores = split_lines(ink, len(centres)), []
-    for line in lines:
-        still_wanted()
-        scores.append(reader.scores([line])[0][0][::-1])
-    texts = [" ".join(clean(reader.read(some)).split()) for some in scores]
+    layout = splitter.split(ink, count)
+    texts = [" ".join(clean(splitter.reader.read(some)).split()) for some in layout.scores]
     # A printed heading or a drawing between the lines is not learned.
-    texts = [text if doubt_of([some]) < UNREADABLE else "" for text, some in zip(texts, scores)]
-    return Layout(lines, scores, 0.0, pitch, texts), doubt_of(scores)
+    layout.texts = [text if doubt_of([some]) < UNREADABLE else "" for text, some in zip(texts, layout.scores)]
+    return layout, doubt_of(layout.scores)
 
 
 def doubt_of(scores: list[np.ndarray]) -> float:
@@ -192,28 +280,14 @@ def doubt_of(scores: list[np.ndarray]) -> float:
     return -float(np.concatenate(letters).mean()) if any(map(len, letters)) else math.inf
 
 
-def check_page(page: InkPage) -> None:
-    """Refuse pictures that cannot be handwriting before spending time on them."""
-    if (page.ink > INK).mean() > MAX_INK_SHARE:
-        raise PageProblem("not_handwriting")
-    if page.stroke < MIN_STROKE:
-        raise PageProblem("picture_too_small")
-
-
-def lay_out(ink: np.ndarray, text: str, reader: Reader, counts: list[int],
-            still_wanted: Callable[[], None]) -> Layout | None:
+def lay_out(ink: np.ndarray, text: str, splitter: Splitter, counts: list[int]) -> Layout | None:
     """Try line counts and keep the one whose lines read most like the text."""
     wanted, best = "".join(text.split()), None
     for count in dict.fromkeys(counts):
-        centres = line_centres(ink, count)
-        pitch = float(np.median(np.diff(centres))) if len(centres) > 1 else float(ink.shape[0])
-        lines, scores = split_lines(ink, len(centres)), []
-        for line in lines:
-            still_wanted()
-            scores.append(reader.scores([line])[0][0][::-1])
-        read = "".join("".join(map(reader.read, scores)).split())
-        layout = Layout(lines, scores, edit_distance(read, wanted) / max(len(read), len(wanted), 1), pitch)
-        if lines and (best is None or layout.misread < best.misread):
+        layout = splitter.split(ink, count)
+        read = "".join("".join(map(splitter.reader.read, layout.scores)).split())
+        layout.misread = edit_distance(read, wanted) / max(len(read), len(wanted), 1)
+        if layout.lines and (best is None or layout.misread < best.misread):
             best = layout
         if best and best.misread < GOOD_READING:
             break
@@ -262,9 +336,9 @@ def make_hand(lines: list[Line], pages: list[InkPage], font: BaseFont) -> Hand:
                 sway=min(float(np.median(sways)), stroke), font=font)
     leave_out_misnamed(lines)
     own, bodies, marks = [], [], defaultdict(list)
-    for line in lines:
+    for line in map(Line.unpacked, lines):
         for group in line.groups:
-            collect(line, group, own, bodies, marks)
+            collect(*line.around(group), own, bodies, marks)
     for kind, some in marks.items():
         typical = np.median([m.ink.sum() for m in some])
         marks[kind] = sorted(some, key=lambda m: abs(m.ink.sum() - typical))[:MAX_SAMPLES]
@@ -363,7 +437,7 @@ def level_baseline(line: Line, font: BaseFont, tall: float) -> float:
 def measure_gaps(lines: list[Line]) -> dict[str, list[float]]:
     """Room between neighbouring groups inside a word, and between words."""
     gaps = {"letter": [], "word": []}
-    for line in lines:
+    for line in map(Line.unpacked, lines):
         for right, left in zip(line.groups, line.groups[1:]):
             start = max(0, min(right.pieces[-1].left, left.pieces[-1].left) - 2)
             window = line.labels[:, start:max(right.pieces[0].right, left.pieces[0].right) + 2]
@@ -584,7 +658,7 @@ def practise(hand: Hand, reader: Reader, progress: Progress) -> None:
         words = [word_around(key, rng) for key in aimed]
         words += [random_word(rng) for _ in range(PRACTICE_WORDS - len(words))]
         drawings = [draw_word(hand, word, number, practising=True) for word in words]
-        for drawing, certainty in zip(drawings, read_back(hand, reader, [words], [drawings])):
+        for drawing, certainty in zip(drawings, read_back(hand, reader, words, drawings)):
             for sample, sure in zip(drawing.samples, certainty):
                 sample.tests.append(max(-6.0, sure))
     for some in hand.samples.values():
@@ -595,15 +669,13 @@ def practise(hand: Hand, reader: Reader, progress: Progress) -> None:
         some[:] = [sample for sample in some if sample.cost <= limit]
 
 
-def read_back(hand: Hand, reader: Reader, lines: list[list[str]], drawings: list[list[Drawing]]) -> list[list[float]]:
-    """Read lines of drawn words. For every word in turn: the least certain letter of each of its samples."""
-    pictures = [as_line(*write_line(hand, some), hand.line_height) for some in drawings]
-    results = []
-    for words, some, found in zip(lines, drawings, reader.find(pictures, [" ".join(words) for words in lines])):
-        start = 0
-        for word, drawing in zip(words, some):
-            results.append(worst_per_sample(drawing.samples, found[start:]))
-            start += len(word) + 1
+def read_back(hand: Hand, reader: Reader, words: list[str], drawings: list[Drawing]) -> list[list[float]]:
+    """Read a line of drawn words. For every word: the least certain letter of each of its samples."""
+    found = reader.find(as_line(*write_line(hand, drawings), hand.line_height), " ".join(words))
+    results, start = [], 0
+    for word, drawing in zip(words, drawings):
+        results.append(worst_per_sample(drawing.samples, found[start:]))
+        start += len(word) + 1
     return results
 
 
@@ -653,12 +725,10 @@ def repair_words(hand: Hand, reader: Reader, words: list[str], progress: Progres
     for attempt in range(1, REPAIR_TRIES + 1):
         waiting = list(open_repairs)
         lines = [waiting[i:i + WORDS_PER_LINE] for i in range(0, len(waiting), WORDS_PER_LINE)]
-        for start in range(0, len(lines), BATCH):
-            progress((attempt - 1 + start / len(lines)) / REPAIR_TRIES)
-            batch = lines[start:start + BATCH]
-            drawings = [[draw_word(hand, word, 0, open_repairs[word]) for word in line] for line in batch]
-            certainties = read_back(hand, reader, batch, drawings)
-            for word, drawing, certainty in zip(sum(batch, []), sum(drawings, []), certainties):
+        for number, line in enumerate(lines):
+            progress((attempt - 1 + number / len(lines)) / REPAIR_TRIES)
+            drawings = [draw_word(hand, word, 0, open_repairs[word]) for word in line]
+            for word, drawing, certainty in zip(line, drawings, read_back(hand, reader, line, drawings)):
                 repair = open_repairs[word]
                 if word not in best or min(certainty) > best[word][0]:
                     best[word] = (min(certainty), Repair(list(repair.samples), list(repair.letters)))

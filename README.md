@@ -17,7 +17,7 @@ Lighter words may still change. Press Ctrl+C in the terminal to stop Khatt.
 
 1. Take a photo of any Arabic page you have written: dark pen, plain paper, flat, in even light, filling the picture.
    JPG, PNG or WebP; iPhone HEIC is not supported. Two pages give a closer result than one.
-2. Click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about a minute, once.
+2. Click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about half a minute for three photos, once.
 3. Check the preview, name it and save it. It is then in use.
 
 Khatt reads the page itself. If the preview has wrong letters, choose **Something else** under *This page says* and type

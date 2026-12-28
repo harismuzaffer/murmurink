@@ -113,6 +113,8 @@ class Dictation:
         self.handwriting = handwriting
         # An older page leaves these out.
         self.language, self.wants_harakat = start.get("language", ARABIC), start.get("harakat", False)
+        if self.language != ARABIC:
+            self.handwriting = None  # it has only some of the letters, and a mix of ink and font looks untidy
         # The page offers only the languages that /api/abilities names.
         if self.language not in self.engine.languages() or not isinstance(self.wants_harakat, bool):
             raise Problem("bad_request")

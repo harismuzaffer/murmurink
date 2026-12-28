@@ -283,7 +283,12 @@ export class Paper {
   // Ask for the ink of all words that have none in this handwriting, except one that is being typed.
   async drawMissing(typed = null) {
     const { handwriting } = this;
-    const missing = this.numbered().filter((word) => word.drawnFor !== handwriting && word !== typed);
+    const inFont = new Set(this.wordsByLine().filter(isUrdu).flat());
+    for (const word of inFont) {
+      word.drawnFor = null; // so that it is drawn if its line becomes Arabic
+      if (word.ink) word.update({ ink: null });
+    }
+    const missing = this.numbered().filter((word) => word.drawnFor !== handwriting && word !== typed && !inFont.has(word));
     if (!missing.length && this.hasRead === handwriting) return;
     this.hasRead = handwriting;
     missing.forEach((word) => (word.drawnFor = handwriting));
@@ -359,13 +364,19 @@ export class Paper {
 // Take away the harakat that Khatt added; without a note of them (after a reload) all of them.
 export const plainText = (word) => word.plain ?? withoutHarakat(word.text);
 
+// A handwriting has only some of the Urdu letters, so an Urdu line is shown in the normal font as a whole.
+// A single such letter in a long line is more likely a slip in an Arabic text.
+export function isUrdu(words) {
+  const start = words.slice(0, 40);
+  return start.filter((word) => URDU.test(word.text)).length * 8 > start.length;
+}
+
 function showLine(line, words, blankDirection) {
   const { element } = line;
   const direction = directionOf(words) ?? blankDirection;
-  const start = words.slice(0, 40).map((word) => word.text).join(" ");
   element.className = line.title ? "line title" : "line";
   if (element.dir !== direction) element.dir = direction;
-  element.lang = direction === "ltr" ? "en" : URDU.test(start) ? "ur" : "ar";
+  element.lang = direction === "ltr" ? "en" : isUrdu(words) ? "ur" : "ar";
   putInOrder(element, words.length ? words.flatMap((word) => [word.element, word.space]) : [line.mark]);
 }
 

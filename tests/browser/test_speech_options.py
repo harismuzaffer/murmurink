@@ -133,3 +133,18 @@ def test_menu_stays_in_the_window(page, width, height, language):
     assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
     shoot(page, f"speech_menu_{language}_{width}")
     assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+
+def test_urdu_lines_are_not_mixed_with_ink(page):
+    """Some Urdu words have only letters that the handwriting knows; the line is in the normal font all the same."""
+    speaker = Speaker(page, languages=["ar", "ur"], harakat=True)
+    add_handwriting(page)
+    write(page, "یہ زمین محسوس نہیں کرتی ہے\nذهبنا في الصباح")
+    urdu, arabic = page.locator("#writing .line").nth(0), page.locator("#writing .line").nth(1)
+    expect(arabic.locator("img")).to_have_count(3)
+    expect(urdu.locator("img")).to_have_count(0)
+    pick(page, "harakat", "on")
+    expect(page.locator("#message")).to_contain_text("added")
+    assert speaker.asked == [["ذهبنا", "في", "الصباح"]]
+    assert shown_lines(page)[0] == "یہ زمین محسوس نہیں کرتی ہے"
+    expect(urdu.locator("img")).to_have_count(0)

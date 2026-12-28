@@ -6,15 +6,21 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "aiohttp>=3.11",
     "numpy>=2.0",
+    "onnxruntime>=1.23",
     "opencv-python-headless>=5.0",
     "pillow>=11.0",
     "safetensors>=0.5",
-    "torch>=2.6",
     "uharfbuzz>=0.45",
 ]
 
 [dependency-groups]
+# Only for converting downloaded models, once. The app itself runs without them.
+setup = [
+    "onnx>=1.19",
+    "torch>=2.6",
+]
 dev = [
+    { include-group = "setup" },
     "playwright>=1.50",
     "pytest>=8",
     "pytest-aiohttp>=1.1",

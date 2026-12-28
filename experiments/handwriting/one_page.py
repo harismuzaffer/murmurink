@@ -36,7 +36,7 @@ def lost_share(profile, reader):
         for i in range(0, len(CHECKED), 4):
             words = [clean(w) for w in CHECKED[i:i + 4]]
             drawings = [draw_word(profile.hand, w, seed) for w in words]
-            for certainty in read_back(profile.hand, reader, [words], [drawings]):
+            for certainty in read_back(profile.hand, reader, words, drawings):
                 lost += sum(c <= LOST for c in certainty)
                 total += len(certainty)
     return lost / total
