@@ -16,7 +16,7 @@ def with_harakat(word):
 class Speaker:
     """Takes the place of the speech engine for one page."""
 
-    def __init__(self, page, languages=("ar",), harakat=False, fixes=False, own_words=()):
+    def __init__(self, page, languages=("ar",), harakat=False, fixes=False, own_words=(), notice=False):
         self.page = page
         self.socket = None
         self.starts = []  # the start messages
@@ -24,6 +24,7 @@ class Speaker:
         self.asked = []  # the words of each POST /api/harakat
         self.own_words = [{"text": word, "heard": []} for word in own_words]
         abilities = {"languages": list(languages), "harakat": harakat} | ({"fixes": True} if fixes else {})
+        abilities |= {"notice": True} if notice else {}
         page.route("**/api/abilities", lambda route: route.fulfill(json=abilities))
         page.route("**/api/words", self.answer_words)
         page.route("**/api/harakat", self.answer_harakat)
@@ -69,16 +70,17 @@ class Speaker:
         self.page.locator("#speak").click()
         expect(self.page.locator("#speak")).to_have_attribute("data-state", "idle")
 
-    def say(self, text, unsettled=0, inks=None):
-        """Add words. All words are settled but the last `unsettled` ones."""
+    def say(self, text, unsettled=0, inks=None, language=None):
+        """Add words. All words are settled but the last `unsettled` ones. With a language they are marked as noticed."""
         for i, word in enumerate(text.split()):
-            self.words.append({"text": word, "ink": inks[i] if inks else None})
+            told = {"language": language} if language else {}
+            self.words.append({"text": word, "ink": inks[i] if inks else None} | told)
         self.settle(unsettled)
 
-    def correct(self, text, unsettled):
+    def correct(self, text, unsettled, language=None):
         """Write the words that are not settled yet differently; the recogniser may join or split them."""
         self.words = [word for word in self.words if word["settled"]]
-        self.say(text, unsettled)
+        self.say(text, unsettled, language=language)
 
     def settle(self, unsettled=0):
         """Send all words, of which the last ones may still change."""
@@ -87,7 +89,10 @@ class Speaker:
         self.send()
 
     def send(self, final=False):
-        self.socket.send(json.dumps({"type": "text", "settled_from": 0, "words": self.words, "final": final}))
+        message = {"type": "text", "settled_from": 0, "words": self.words, "final": final}
+        if self.words and "language" in self.words[-1]:
+            message["language"] = self.words[-1]["language"]
+        self.socket.send(json.dumps(message))
         self.page.wait_for_timeout(60)  # two frames
 
     def add_harakat(self, first, last):

@@ -29,7 +29,8 @@ export class Fixes {
     const heard = recording.slice(from, to);
     const isKnown = this.all.some((other) => other.heard.some((word) => heard.includes(word)));
     if (!heard.length || heard.length !== to - from || isKnown) return;
-    const now = words.map((word) => this.paper.makeWord(word, isInkCurrent));
+    const { language } = heard[0];
+    const now = words.map((word) => Object.assign(this.paper.makeWord(word, isInkCurrent), { language }));
     const fix = { heard, now, heardText: textOf(heard), text, isSure: sure, state: SUGGESTED };
     this.all.push(fix); // also if it cannot be made, because harakat may come for its words
     if (this.refused.has(keyOf(fix)) || placeOf(this.paper.tokens, heard) < 0) this.giveUp(fix);

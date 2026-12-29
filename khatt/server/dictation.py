@@ -58,6 +58,7 @@ class Written(NamedTuple):
     part: int | None  # which word of the fix's text; None for a word that was not fixed
     text: str
     seed: int
+    language: str = ARABIC
 
 
 class Dictation:
@@ -75,6 +76,7 @@ class Dictation:
         self.language = ARABIC
         self.wants_harakat = False
         self.wants_fixes = True
+        self.wants_notice = False  # of other languages than that of the start message
         self.audio = bytearray()
         self.audio_changed = asyncio.Event()
         self.stopped = False
@@ -86,6 +88,7 @@ class Dictation:
         self.inks: dict[tuple[str, int], dict | None] = {}  # None: could not be drawn
         self.drawing: dict[tuple[str, int], asyncio.Task] = {}
         self.sent: list[dict] = []
+        self.sent_language: str | None = None  # the one in use, as the page knows it
         self.sent_changed = asyncio.Event()
         self.fixes: list[Fix] = []  # sent ones, counted in the words of the whole recording
         self.marked: list[tuple[Written, str]] = []  # words that were sent with harakat, and those
@@ -139,12 +142,13 @@ class Dictation:
         # An older page leaves these out.
         self.language, self.wants_harakat = start.get("language", ARABIC), start.get("harakat", False)
         self.wants_fixes = start.get("fixes", True)
-        if self.language != ARABIC:
-            self.handwriting = None  # it has only some of the letters, and a mix of ink and font looks untidy
+        self.wants_notice = start.get("notice", False)
+        if self.language != ARABIC and not self.wants_notice:
+            self.handwriting = None  # no word will need it, see draw()
         # The page offers only the languages that /api/abilities names.
         if self.language not in self.engine.languages():
             raise Problem("bad_request")
-        if not isinstance(self.wants_harakat, bool) or not isinstance(self.wants_fixes, bool):
+        if not all(isinstance(wish, bool) for wish in (self.wants_harakat, self.wants_fixes, self.wants_notice)):
             raise Problem("bad_request")
 
     @staticmethod
@@ -207,10 +211,13 @@ class Dictation:
 
     async def recognise(self) -> None:
         """Feed everything that has arrived since the last call, then finish."""
-        expected = []
+        languages = self.engine.languages() if self.wants_notice else [self.language]
+        expected = dict.fromkeys(languages, [])
         if self.wants_fixes:
-            expected = await self.ask_engine(self.fixer.expected, self.language, self.own_words.words)
-        session = await self.ask_engine(self.engine.open, self.language, expected)
+            for language in languages:
+                expected[language] = await self.ask_engine(self.fixer.expected, language, self.own_words.words)
+        first = expected.pop(self.language)
+        session = await self.ask_engine(self.engine.open, self.language, first, expected)
         while self.audio or not self.stopped:
             await self.audio_changed.wait()
             self.audio_changed.clear()
@@ -223,7 +230,7 @@ class Dictation:
                 self.update(transcript)
         transcript = await self.ask_engine(session.finish)
         self.final = True
-        self.update(Transcript(transcript.settled + transcript.newest, [], transcript.times))
+        self.update(replace(transcript, settled=transcript.settled + transcript.newest, newest=[]))
 
     async def ask_engine(self, call, *given, seconds: float = 0):
         """Run one engine call on its thread. A stuck engine must not keep the user waiting forever."""
@@ -239,10 +246,14 @@ class Dictation:
         shown = self.transcript.settled
         if transcript.settled[:len(shown)] != shown:
             log.warning("The speech engine changed settled words; keeping the ones already shown")
-            transcript = Transcript(shown + transcript.settled[len(shown):], transcript.newest,
-                                    transcript.times)
+            transcript = replace(transcript, settled=shown + transcript.settled[len(shown):])
         self.transcript = transcript
         self.changed.set()
+
+    def language_of(self, index: int) -> str:
+        """The language of a word. That of a settled word never changes."""
+        languages = self.transcript.languages
+        return languages[index] if index < len(languages) else self.language
 
     # Server to browser
 
@@ -264,16 +275,20 @@ class Dictation:
         seen = Counter()
         words = []
         for index, text in enumerate(texts):
-            words.append({"text": text, "seed": seen[text] % VARIANTS,
+            words.append({"text": text, "seed": seen[text] % VARIANTS, "language": self.language_of(index),
                           "settled": index < len(self.transcript.settled)})
             seen[text] += 1
         return words
 
     async def draw(self, words: list[dict]) -> None:
-        """Start drawing missing words and wait a moment for them."""
+        """Start drawing missing words and wait a moment for them.
+
+        A handwriting has only some of the letters of other languages than Arabic, and a mix of ink and font looks
+        untidy. So their words get no ink at all.
+        """
         if self.handwriting is None:
             return
-        wanted = {(word["text"], word["seed"]) for word in words}
+        wanted = {(word["text"], word["seed"]) for word in words if word["language"] == ARABIC}
         for key in list(self.drawing):
             if key not in wanted:
                 self.drawing.pop(key).cancel()  # the speech engine changed its mind
@@ -297,49 +312,69 @@ class Dictation:
 
     async def send(self, words: list[dict], final: bool) -> None:
         """Send the words from the first one that differs from what the page has."""
-        words = [{"id": index, "text": word["text"], "settled": word["settled"],
-                  "ink": self.inks.get((word["text"], word["seed"]))} for index, word in enumerate(words)]
+        words = [self.for_page(index, word) for index, word in enumerate(words)]
+        language = self.transcript.language
         same = 0
         while same < min(len(words), len(self.sent)) and words[same] == self.sent[same]:
             same += 1
-        if same == len(words) == len(self.sent) and not final:
+        if same == len(words) == len(self.sent) and language == self.sent_language and not final:
             return
-        self.sent = words
+        self.sent, self.sent_language = words, language
         self.final_sent = final
-        await self.socket.send_json({"type": "text", "settled_from": same, "words": words[same:], "final": final})
+        message = {"type": "text", "settled_from": same, "words": words[same:], "final": final}
+        await self.socket.send_json(message | ({"language": language} if language else {}))
         self.sent_changed.set()
+
+    def for_page(self, index: int, word: dict) -> dict:
+        """One word as the page gets it. Its language is only told if other languages are noticed."""
+        ink = self.inks.get((word["text"], word["seed"])) if word["language"] == ARABIC else None
+        told = {"language": word["language"]} if self.transcript.languages else {}
+        return {"id": index, "text": word["text"], "settled": word["settled"], "ink": ink} | told
 
     # Fixes and harakat
 
     async def improve(self) -> None:
         """Follow the settled words: look for fixes, then add harakat to the words as they stand after those."""
-        with_harakat = self.wants_harakat and self.language == ARABIC and self.harakat.installed()
+        with_harakat = self.wants_harakat and self.harakat.installed()
         searched, is_last = 0, False
         while not is_last:
             await self.sent_changed.wait()
             self.sent_changed.clear()
             is_last = self.final_sent
             words = [word["text"] for word in self.sent if word["settled"]]
-            newest = [word["text"] for word in self.sent[len(words):]]
-            if self.wants_fixes and len(words) > searched:
-                await self.send_fixes(words, searched)
-                searched = len(words)
+            newest = [word["text"] for word in self.sent[len(words):] if word.get("language", self.language) == ARABIC]
+            while self.wants_fixes and searched < len(words):
+                first, stop = self.same_language(searched, len(words))
+                await self.send_fixes(words, max(first, searched - FIX_CONTEXT), stop)
+                searched = stop
             if with_harakat:
-                await self.add_harakat(self.written(words), newest)
+                # Words of other languages have none, and say nothing about the ending of an Arabic word.
+                arabic = [word for word in self.written(words) if word.language == ARABIC]
+                if arabic:
+                    await self.add_harakat(arabic, newest)
 
-    async def send_fixes(self, words: list[str], searched: int) -> None:
-        """Send what the finders say about the words after the first `searched`."""
-        first = max(0, searched - FIX_CONTEXT)
-        times = self.transcript.times[first:len(words)]
-        if len(times) != len(words) - first:
+    def same_language(self, index: int, count: int) -> tuple[int, int]:
+        """Where the words around this one, of the first `count`, that are in its language begin and end."""
+        language, first, stop = self.language_of(index), index, index + 1
+        while first > 0 and self.language_of(first - 1) == language:
+            first -= 1
+        while stop < count and self.language_of(stop) == language:
+            stop += 1
+        return first, stop
+
+    async def send_fixes(self, words: list[str], first: int, stop: int) -> None:
+        """Send what the finders say about these words, which are all in one language."""
+        times = self.transcript.times[first:stop]
+        if len(times) != stop - first:
             return  # this engine does not say when words were spoken
-        heard = [Heard(text, *time) for text, time in zip(words[first:], times)]
-        for fix in await self.fixer.find(heard, self.language, self.own_words.words):
+        heard = [Heard(text, *time) for text, time in zip(words[first:stop], times)]
+        for fix in await self.fixer.find(heard, self.language_of(first), self.own_words.words):
             fix = replace(fix, start=first + fix.start, stop=first + fix.stop, text=" ".join(fix.text.split()))
             if any(fix.start < sent.stop and sent.start < fix.stop for sent in self.fixes):
                 continue
             self.fixes.append(fix)
-            drawn = [{"text": text, "ink": await self.ink(text, index % VARIANTS)}
+            is_arabic = self.language_of(first) == ARABIC
+            drawn = [{"text": text, "ink": await self.ink(text, index % VARIANTS) if is_arabic else None}
                      for index, text in enumerate(fix.text.split())]
             await self.socket.send_json({"type": "fix", "from": fix.start, "to": fix.stop, "text": fix.text,
                                          "sure": fix.is_sure, "reason": fix.reason, "words": drawn})
@@ -351,12 +386,14 @@ class Dictation:
         written, index = [], 0
         while index < len(words):
             stop = index + 1
+            language = self.language_of(index)
             if fix := fixes.get(index):
-                written += [Written(index, part, text, part % VARIANTS) for part, text in enumerate(fix.text.split())]
+                written += [Written(index, part, text, part % VARIANTS, language)
+                            for part, text in enumerate(fix.text.split())]
                 stop = fix.stop
             else:
                 # The same seed as without harakat, so that the word keeps its form.
-                written.append(Written(index, None, words[index], seen[words[index]] % VARIANTS))
+                written.append(Written(index, None, words[index], seen[words[index]] % VARIANTS, language))
             seen.update(words[index:stop])
             index = stop
         return written

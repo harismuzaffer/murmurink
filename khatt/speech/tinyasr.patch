@@ -1,5 +1,5 @@
 diff --git a/include/tinyasr.h b/include/tinyasr.h
-index 2e97db7..ab50db6 100644
+index 2e97db7..50365b6 100644
 --- a/include/tinyasr.h
 +++ b/include/tinyasr.h
 @@ -150,6 +150,8 @@ const char *tinyasr_session_lang(const tinyasr_session *s); /* the model's code
@@ -11,6 +11,15 @@ index 2e97db7..ab50db6 100644
  void tinyasr_session_free(tinyasr_session *s);
  
  /* A recorded file, fed in chunks (16 kHz mono float; lang (exactly one), beam and err as for sessions): only the full-context pass,
+@@ -167,6 +169,8 @@ const char *tinyasr_file_next(tinyasr_file *f);
+ float tinyasr_file_progress(const tinyasr_file *f); /* 0..1 of audio pushed so far; -1 for NULL */
+ float tinyasr_file_position(const tinyasr_file *f); /* decoded position in seconds; -1 for NULL */
+ void tinyasr_file_free(tinyasr_file *f);
++/* Khatt: one greedy full-context pass over a short sound; writes "token\tlog probability\n" lines, returns their length. */
++size_t tinyasr_try(const tinyasr_models *m, const char *lang, const float *pcm, size_t n, char *out, size_t cap);
+ 
+ #ifdef __cplusplus
+ }
 diff --git a/src/context.rs b/src/context.rs
 index b207410..b03dee0 100644
 --- a/src/context.rs
@@ -25,7 +34,7 @@ index b207410..b03dee0 100644
              if trimmed.is_empty() {
                  continue;
 diff --git a/src/ffi.rs b/src/ffi.rs
-index 4d4f8cc..bdeb01c 100644
+index 4d4f8cc..4af6f68 100644
 --- a/src/ffi.rs
 +++ b/src/ffi.rs
 @@ -486,6 +486,17 @@ pub unsafe extern "C" fn tinyasr_session_set_context(
@@ -46,6 +55,34 @@ index 4d4f8cc..bdeb01c 100644
  #[unsafe(no_mangle)]
  pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
      if !s.is_null() {
+@@ -602,6 +613,27 @@ pub unsafe extern "C" fn tinyasr_file_free(f: *mut CFile) {
+     }
+ }
+ 
++/// Khatt: read a short sound once, greedily and with its full context, to see how well a language fits it. Writes a line
++/// for each token: its text, a tab, and the logarithm of its probability. Returns the length, at most `cap`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_try(m: *const Models, lang: *const c_char, pcm: *const f32, n: usize, out: *mut u8, cap: usize) -> usize {
++    // SAFETY: m is null or came from tinyasr_load; lang is null or NUL-terminated; pcm has n samples and out cap bytes.
++    let Some(m) = (unsafe { m.as_ref() }) else { return 0 };
++    let code = unsafe { text(lang) };
++    let Some(k) = m.asr.langs.iter().position(|l| l.code.eq_ignore_ascii_case(code)) else { return 0 };
++    let mut x = unsafe { samples(pcm, n) }.to_vec();
++    x.resize(n + crate::session::TAIL, 0.0);
++    let mut lines = alloc::string::String::new();
++    for t in &m.asr.full(&x, k, 1, false, None) {
++        lines.push_str(&alloc::format!("{}\t{:.4}\n", m.asr.pieces.get(t.id as usize).map_or("", |p| p.as_str()), t.logp));
++    }
++    let len = lines.len().min(cap);
++    if !out.is_null() {
++        unsafe { core::ptr::copy_nonoverlapping(lines.as_ptr(), out, len) };
++    }
++    len
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
 diff --git a/src/model.rs b/src/model.rs
 index d9b2588..3c57bf2 100644
 --- a/src/model.rs

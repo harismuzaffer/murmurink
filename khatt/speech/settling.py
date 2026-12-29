@@ -27,6 +27,7 @@ class Word:
     text: str
     start: float
     end: float
+    language: str = ""  # the one it was read in
 
 
 class Settler:

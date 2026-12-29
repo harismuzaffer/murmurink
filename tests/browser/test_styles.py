@@ -251,7 +251,7 @@ def test_another_language_while_speaking_loses_nothing(page):
     speaker.send(final=True)
     expect(page.locator("#speak")).to_have_attribute("data-state", "idle")
     expect(page.locator("#message")).to_contain_text("Click a word")
-    assert shown_lines(page) == ["ذهبت اليوم المكتبة then home again"]
+    assert shown_lines(page) == ["ذهبت اليوم المكتبة", "then home again"]
     # The microphone plays an even tone. Lost or doubled sound would be a jump in it.
     sound = np.frombuffer(b"".join(first["audio"] + second["audio"]), np.int16).astype(float)
     seam = sum(map(len, first["audio"])) // 2
@@ -276,7 +276,7 @@ def test_two_quick_changes_make_one_new_recording(page):
     speaker.say("hello")
     speaker.send(final=True)
     expect(page.locator("#speak")).to_have_attribute("data-state", "idle")
-    assert shown_lines(page) == ["ذهبت hello"]
+    assert shown_lines(page) == ["ذهبت", "hello"]
 
 
 def test_a_problem_during_the_change_is_shown(page):

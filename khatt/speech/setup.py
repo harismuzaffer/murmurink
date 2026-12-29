@@ -16,6 +16,7 @@ COMMIT = "39021c5372df3d311c9968583c60331e03ab097b"
 PATCH = Path(__file__).with_name("tinyasr.patch")
 FOLDER = Path(__file__).resolve().parents[2] / "models" / "speech" / "tinyasr"
 LIBRARY = "libtinyasr.so"
+DETECTOR = "tinylid.bin"  # names the language of a sound; in a folder of its own beside FOLDER, see detector()
 
 # The repository holds 38 language packs (over 1 GB); only these paths are downloaded.
 SOURCES = ["Cargo.toml", "LICENSE", "README.md", "include", "src"]
@@ -30,6 +31,10 @@ MORE_LANGUAGES = {
     "en-es-it-pt.tzf": ("models/en-es-it-pt.tzf.gz",
                         "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"),
     "hi-mr-ur.tzf": ("models/hi-mr-ur.tzf.gz", "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"),
+}
+# Without it the app cannot notice that somebody goes over to another language.
+DETECTOR_MODEL = {
+    DETECTOR: ("models/tinylid.bin.gz", "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"),
 }
 # Language code of the app: the pack that recognises it
 PACKS = {"ar": "ar.tzf", "en": "en-es-it-pt.tzf", "ur": "hi-mr-ur.tzf"}
@@ -106,6 +111,11 @@ def languages(folder: Path = FOLDER) -> list[str]:
     return [language for language, pack in PACKS.items() if (folder / pack).exists()]
 
 
+def detector(folder: Path = FOLDER) -> Path:
+    """Where the model is, or would be, that names the language of a sound."""
+    return folder.parent / "tinylid" / DETECTOR
+
+
 def version() -> str:
     """Changes whenever the pinned commit or our patch does."""
     return f"{COMMIT} {sha256(PATCH)}\n"
@@ -147,6 +157,21 @@ def add_languages(folder: Path = FOLDER) -> None:
         unpack(missing, source, folder)
 
 
+def add_detector(folder: Path = FOLDER) -> None:
+    """Download and check the model that names the language of a sound, with its licence."""
+    target = detector(folder).parent
+    if detector(folder).exists():
+        return
+    need("git")
+    target.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target) as temporary:
+        source = Path(temporary) / "tinyasr"
+        print("Downloading the model that notices another language (4 MB)...", flush=True)
+        download(source, ["LICENSE", *(path for path, _ in DETECTOR_MODEL.values())])
+        shutil.copy(source / "LICENSE", target)
+        unpack(DETECTOR_MODEL, source, target)
+
+
 def main() -> None:
     """Install whatever is missing."""
     try:
@@ -155,6 +180,7 @@ def main() -> None:
         else:
             install()
         add_languages()
+        add_detector()
     except SetupError as error:
         sys.exit(f"Setup failed. {error}")
     print(f"Done. Languages: {', '.join(languages())}")

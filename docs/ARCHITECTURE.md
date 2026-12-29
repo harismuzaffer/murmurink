@@ -120,6 +120,18 @@ the page keeps its own link between an id and what now stands on the page.
 | S1 | `khatt/speech/`, `khatt/server/`, `deploy/`, `tests/*.py`, `tests/speech/` |
 | H2 | `khatt/harakat/`, `khatt/handwriting/`, `tests/harakat/`, `tests/handwriting/` |
 
+## Noticing another language (M3)
+The language of the start message is the starting guess. `khatt/speech/noticing.py` checks it at the start of each phrase and goes over to
+another installed language when that is clearly better; the docstring there says how, docs/tickets/M3.md how well.
+- Start message: `"notice": bool` (false, so that old pages keep working). `GET /api/abilities` gains `"notice"`: whether the server can.
+- With `notice`, `text` messages have `"language"`, the one in use now, and each word its own `"language"`. A message may come only because
+  the language has changed. Words of a phrase whose language is not certain are not settled, so they may still be replaced as a whole.
+- Python: `SpeechEngine.notices()`, and `open(language, expected, others)` with `others`: what is expected in each other language.
+  `Transcript` has `languages` (one for each word, settled and newest) and `language`; both are empty in an ordinary recording.
+- Ink and harakat are for Arabic words only. Fixes are looked for in each run of words of one language by itself.
+- Page: `web/turns.js` starts a line where the direction changes, also after a change by hand. It goes by the language of the words, not by
+  their letters. `SpeechOptions.follow()` shows the language in use; the user's choice is kept, and the next recording starts with it.
+
 ## Fixes: known phrases, own words and slips (contract for tickets S2, W2, F2, E2; the orchestrator owns this section)
 The recogniser's words stay as they are: settled words still never change in `text` messages. Improvements come as separate messages,
 like harakat, so that they never delay a word and the user can always go back.

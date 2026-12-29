@@ -15,6 +15,15 @@ export class Microphone {
   // Both can be replaced while it runs, which hands the sound over from one chunk to the next.
   static async open(onChunk, onLost) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Problem("mic_missing");
+    let context;
+    try {
+      context = new AudioContext({ latencyHint: "interactive" });
+    } catch (error) {
+      throw new Problem("mic_failed", { cause: error });
+    }
+    // The recorder is fetched while the microphone opens, not after it: on a slow connection the first word was lost.
+    const loading = context.audioWorklet.addModule("/static/recorder-worklet.js");
+    loading.catch(() => {}); // start() reports it, unless the microphone fails first
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -22,11 +31,12 @@ export class Microphone {
         audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       });
     } catch (error) {
+      await context.close();
       throw new Problem(PROBLEMS[error.name] ?? "mic_failed", { cause: error });
     }
-    const microphone = new Microphone(stream, onChunk, onLost);
+    const microphone = new Microphone(stream, context, onChunk, onLost);
     try { // from here on a failure must also switch the microphone off
-      await microphone.start();
+      await microphone.start(loading);
     } catch (error) {
       await microphone.close();
       throw error instanceof Problem ? error : new Problem("mic_failed", { cause: error });
@@ -34,14 +44,13 @@ export class Microphone {
     return microphone;
   }
 
-  constructor(stream, onChunk, onLost) {
-    Object.assign(this, { stream, onChunk, onLost });
+  constructor(stream, context, onChunk, onLost) {
+    Object.assign(this, { stream, context, onChunk, onLost });
   }
 
-  async start() {
-    this.context = new AudioContext({ latencyHint: "interactive" });
+  async start(loading) {
     try {
-      await this.context.audioWorklet.addModule("/static/recorder-worklet.js");
+      await loading;
     } catch (error) {
       throw new Problem("server_down", { cause: error }); // the file could not be fetched
     }
@@ -64,6 +73,6 @@ export class Microphone {
 
   async close() {
     this.stream.getTracks().forEach((track) => track.stop());
-    if (this.context && this.context.state !== "closed") await this.context.close();
+    if (this.context.state !== "closed") await this.context.close();
   }
 }

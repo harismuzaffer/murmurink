@@ -264,3 +264,15 @@ async def test_a_full_disk_keeps_the_old_list(client, monkeypatch):
 async def test_other_websites_cannot_change_own_words(client):
     response = await client.put("/api/words", json={"words": []}, headers={"Origin": "http://evil.example"})
     assert response.status == 403
+
+
+async def test_each_language_is_searched_by_itself(client, phrases):
+    words = "قال hello there سلام عليكم".split()
+    times = [(i / 2, i / 2 + 0.4) for i in range(5)]
+    languages = ["ar", "en", "en", "ar", "ar"]
+    received = await messages(client, Transcript(words[:2], [], times[:2], languages[:2], "en"),
+                              Transcript(words, [], times, languages, "ar"), notice=True)
+    asked = [([word.text for word in heard], language) for heard, language, _ in phrases.asked]
+    assert asked == [(["قال"], "ar"), (["hello"], "en"), (["hello", "there"], "en"), (["سلام", "عليكم"], "ar")]
+    [fix] = [message for message in received if message["type"] == "fix"]
+    assert (fix["from"], fix["to"], fix["text"]) == (3, 5, "السلام عليكم ورحمة")

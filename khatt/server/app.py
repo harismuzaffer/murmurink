@@ -298,7 +298,8 @@ async def dictate(request, place):
 async def abilities(request):
     """What is installed, so that the page offers nothing that cannot work."""
     return web.json_response({"languages": request.app[ENGINE].languages(),
-                              "harakat": request.app[HARAKAT].installed(), "fixes": True})
+                              "harakat": request.app[HARAKAT].installed(), "fixes": True,
+                              "notice": request.app[ENGINE].notices()})
 
 
 @routes.get("/api/words")

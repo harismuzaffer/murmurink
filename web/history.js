@@ -47,6 +47,12 @@ export class History {
     if (typed) this.push(typed);
   }
 
+  // Drop a step whose change has gone away by itself.
+  forget(step) {
+    this.done = this.done.filter((one) => one !== step);
+    this.undone = this.undone.filter((one) => one !== step);
+  }
+
   push(step) {
     this.done.push(step);
     if (this.done.length > MOST) this.done.shift();

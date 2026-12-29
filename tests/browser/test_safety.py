@@ -116,15 +116,20 @@ def test_undo_after_a_new_choice_uses_the_new_handwriting(page):
     expect(page.locator("#writing img")).to_have_count(0)
 
 
-def test_microphone_is_released_when_its_sound_cannot_be_read(page):
+@pytest.mark.parametrize("fault", [
+    'window.AudioContext = function () { throw new Error("no sound device"); }',
+    'AudioContext.prototype.createMediaStreamSource = function () { throw new Error("no sound"); }',
+])
+def test_microphone_is_released_when_its_sound_cannot_be_read(page, fault):
     page.evaluate("""() => {
+      window.streams = [];
       const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = async (wish) => (window.stream = await real(wish));
-      window.AudioContext = function () { throw new Error("no sound device"); };
+      navigator.mediaDevices.getUserMedia = async (wish) => { streams.push(await real(wish)); return streams[0]; };
     }""")
+    page.evaluate(f"() => {{ {fault} }}")
     page.get_by_role("button", name="Start speaking").click()
     expect(page.locator("#message")).to_contain_text("The microphone could not be started")
-    assert page.evaluate("stream.getAudioTracks()[0].readyState") == "ended"
+    assert page.evaluate("streams.every((stream) => stream.getAudioTracks()[0].readyState === 'ended')")
     expect(page.get_by_role("button", name="Start speaking")).to_be_visible()
 
 

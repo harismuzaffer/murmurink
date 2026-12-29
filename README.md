@@ -40,6 +40,9 @@ what the page says. No written page yet? The same window has a text to copy that
 - The language beside **Start speaking** is the one you speak (Arabic, English or Urdu). You can change it while you speak; nothing
   you say is lost. **Settings** at the top adds harakat to Arabic. About 1 word in 6 gets
   a wrong mark, mostly on its ending, so read them through.
+- **You may go on in another language**: pause for half a second first. Khatt notices after about two seconds, writes the
+  phrase again in that language, and starts a new line where the writing direction changes. One undo takes that line back.
+  **Settings** has a switch for it, "Follow my language".
 - Speak close to the microphone in a quiet room: other voices nearby can add false words.
 - Standard Arabic works best. Dialects are clearly weaker.
 

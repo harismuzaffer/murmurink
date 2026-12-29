@@ -6,6 +6,7 @@ import { matchingCounts } from "./breaks.js";
 import { Editor } from "./editor.js";
 import { directionOf, Word } from "./word.js";
 import { fromPlainText, isLine, Line, toPlainText, withoutHarakat } from "./tokens.js";
+import { Turns } from "./turns.js";
 
 const VARIANTS = 4; // the same number as in khatt/server/dictation.py
 const FIRST_WORDS = 25; // the ink of so many words is asked for first, so that they come soon
@@ -24,6 +25,7 @@ export class Paper {
     this.tokens = [new Line()];
     this.recording = []; // the words of the current recording, by their number on the server
     this.breaks = []; // {count, line}: lines started behind `count` words of the recording, see breaks.js
+    this.turns = new Turns(this); // lines that start where the speech changes its direction
     this.pendingMark = { text: "", element: document.createElement("span"), before: document.createTextNode(""), space: document.createTextNode("") };
     this.pendingMark.element.className = "pending";
     this.blankDirection = "rtl"; // of a line without letters
@@ -50,10 +52,12 @@ export class Paper {
 
   // --- Live text
 
-  // Returns the list of its words, by their number on the server.
-  startRecording() {
-    this.recording = [];
+  // Returns the list of its words, by their number on the server. `language` is the one that the user has chosen; the
+  // server may name another one for some words.
+  startRecording(language) {
+    this.recording = Object.assign([], { language });
     this.breaks = [];
+    this.turns = new Turns(this);
     this.setLive(true);
     return this.recording;
   }
@@ -65,19 +69,21 @@ export class Paper {
     if (recording === this.recording) {
       recording.splice(from + given.length);
       this.moveBreaks(before);
+      this.turns.update();
       this.settle();
       this.refresh();
     }
     changed.forEach((drawn) => drawn.then(() => this.onDrawn()));
   }
 
-  hear(recording, index, { text, ink, settled }) {
+  hear(recording, index, { text, ink, settled, language = recording.language }) {
     const word = (recording[index] ??= new Word(text));
     word.drawnFor = this.handwriting;
     if (word.onPage) {
       // Its text is final. An answer without the harakat that came since would take them away again.
       return word.text === text && ink ? word.update({ ink }) : Promise.resolve();
     }
+    word.language = language;
     return word.update({ text, ink, settled });
   }
 
@@ -99,6 +105,7 @@ export class Paper {
       const word = this.recording[i];
       if (!word?.settled) break;
       if (word.onPage) continue;
+      tokens.push(...this.turns.settle(word));
       // A cursor on the empty last line needs a place of its own, or typing would run into the new word.
       if (isLine(last) && last === tokens.at(-1) && this.editor.isAtEnd) tokens.push(new Word(""));
       tokens.push(word);
@@ -219,7 +226,7 @@ export class Paper {
     for (let i = 0; i <= this.recording.length; i++) {
       for (const { count, line } of this.breaks) if (count === i) shown.push(line);
       const word = this.recording[i];
-      if (word && !word.onPage) shown.push(word);
+      if (word && !word.onPage) shown.push(...this.turns.before(word), word);
     }
     this.shown = shown.slice();
     if (this.showsNextPlace()) shown.push(this.pendingMark);

@@ -7,6 +7,9 @@ ssh "$SERVER" 'mkdir -p khatt/data'
 # The model that adds harakat is optional: without it the page does not offer them.
 harakat=
 if [ -d models/harakat ]; then harakat=models/harakat; fi
+# Optional too: without it Khatt does not notice that somebody goes over to another language.
+detector=
+if [ -d models/speech/tinylid ]; then detector=models/speech/tinylid; fi
 # For the test pages web/browser-test.html and web/engine/learning/test.html, also optional; browser/build.py and
 # browser/learning/build.py make them.
 browser=
@@ -21,6 +24,6 @@ fi
 # The reader's original weights stay here: the server reads the converted file. --delete-excluded removes them there.
 rsync -az --relative --delete --delete-excluded --exclude __pycache__ --exclude source \
     --include "/$reader/reader.onnx" --include "/$reader/vocab.json" --exclude "/$reader/*" \
-    khatt web models/speech/tinyasr $reader $harakat $browser pyproject.toml uv.lock "$SERVER:khatt/"
+    khatt web models/speech/tinyasr $detector $reader $harakat $browser pyproject.toml uv.lock "$SERVER:khatt/"
 rsync -az deploy/Dockerfile deploy/compose.yml deploy/murmurink.caddy "$SERVER:khatt/"
 ssh "$SERVER" 'cd khatt && docker compose up -d --build'

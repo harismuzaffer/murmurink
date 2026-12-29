@@ -10,7 +10,7 @@ import pytest
 
 from khatt.fixes import Heard, phrases, slips
 from khatt.fixes.expected import expected
-from khatt.server.dictation import Dictation
+from khatt.server.dictation import FIX_CONTEXT, Dictation
 from khatt.server.fixer import Fixer
 from khatt.server.own_words import MAX_OWN_WORDS, clean
 from khatt.server.problems import Problem
@@ -199,7 +199,7 @@ async def by_server(recording: dict, fixer: Fixer, monkeypatch) -> list[list[dic
         dictation.audio = bytearray(10 ** 6 if state["isBehind"] else 0)
         dictation.transcript = Transcript(state["settled"], state["newest"], [tuple(time) for time in state["times"]])
         if len(state["settled"]) > searched:
-            await dictation.send_fixes(state["settled"], searched)
+            await dictation.send_fixes(state["settled"], max(0, searched - FIX_CONTEXT), len(state["settled"]))
             searched = len(state["settled"])
         if recording["language"] == "ar":
             await dictation.add_harakat(dictation.written(state["settled"]), state["newest"])

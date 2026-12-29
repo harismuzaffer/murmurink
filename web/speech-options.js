@@ -9,7 +9,7 @@ import { t } from "./strings.js";
 const REMEMBER = "khatt-speech";
 // Each language is written in itself, so that its speakers find it in either interface.
 const LANGUAGES = { ar: "العربية", en: "English", ur: "اردو" };
-const USUAL = { language: "ar", harakat: "off", fixes: "on" };
+const USUAL = { language: "ar", harakat: "off", fixes: "on", notice: "on" };
 
 export class SpeechOptions {
   // onChange(name, isStored) after the user has changed something, onOwnWords() for the list of own words.
@@ -17,8 +17,9 @@ export class SpeechOptions {
   constructor(menu, switches, { onChange, onOwnWords }) {
     this.menu = menu;
     this.switches = switches;
-    this.abilities = { languages: ["ar"], harakat: false, fixes: false };
+    this.abilities = { languages: ["ar"], harakat: false, fixes: false, notice: false };
     this.chosen = remembered();
+    this.noticed = null;
     this.translate();
     // The language in use comes first, but the choices do not change places under the user's finger.
     menu.addEventListener("beforetoggle", ({ newState }) => {
@@ -40,20 +41,35 @@ export class SpeechOptions {
     }
   }
 
-  allow({ languages, harakat, fixes = false }) {
-    this.abilities = { languages: languages.filter((one) => one in LANGUAGES), harakat, fixes };
+  allow({ languages, harakat, fixes = false, notice = false }) {
+    this.abilities = { languages: languages.filter((one) => one in LANGUAGES), harakat, fixes, notice };
     this.order = null;
     this.translate();
   }
 
   set(name, value) {
     this.chosen[name] = value;
+    if (name === "language") this.noticed = null;
     const focused = document.activeElement;
     this.translate();
     // The choices were made again, so the keyboard needs its place back.
     if (focused?.name === name) document.querySelector(`[name=${name}]:checked`)?.focus();
   }
 
+  // The server has noticed that somebody goes over to another language; null when the recording is over. The choice of
+  // the user stays the one to start with, and what the menu shows is not stored.
+  follow(language) {
+    if (language === this.noticed) return;
+    this.noticed = language;
+    this.translate();
+  }
+
+  // The language that is shown.
+  get inUse() {
+    return this.noticed ?? this.language;
+  }
+
+  // The one that the user has chosen.
   get language() {
     return this.abilities.languages.includes(this.chosen.language) ? this.chosen.language : "ar";
   }
@@ -62,9 +78,15 @@ export class SpeechOptions {
   get wishes() {
     return {
       language: this.language,
-      harakat: this.language === "ar" && this.abilities.harakat && this.chosen.harakat === "on",
+      harakat: (this.language === "ar" || this.notices) && this.abilities.harakat && this.chosen.harakat === "on",
+      ...(this.abilities.notice && { notice: this.notices }),
       ...(this.abilities.fixes && { fixes: this.hasFixes }),
     };
+  }
+
+  // Whether to follow the speaker into another language.
+  get notices() {
+    return this.abilities.notice && this.chosen.notice === "on";
   }
 
   get hasFixes() {
@@ -72,15 +94,16 @@ export class SpeechOptions {
   }
 
   translate() {
-    const { languages, harakat, fixes } = this.abilities;
-    document.getElementById("spoken").textContent = LANGUAGES[this.language];
-    document.getElementById("speech-settings").setAttribute("aria-label", `${t("iSpeak")}: ${LANGUAGES[this.language]}`);
-    this.order ??= [this.language, ...languages.filter((one) => one !== this.language)];
+    const { languages, harakat, fixes, notice } = this.abilities;
+    document.getElementById("spoken").textContent = LANGUAGES[this.inUse];
+    document.getElementById("speech-settings").setAttribute("aria-label", `${t("iSpeak")}: ${LANGUAGES[this.inUse]}`);
+    this.order ??= [this.inUse, ...languages.filter((one) => one !== this.inUse)];
     const choices = this.order.filter((one) => languages.includes(one)).map((one) => [one, LANGUAGES[one]]);
-    this.menu.replaceChildren(choiceGroup("language", t("speech_language"), choices, this.language));
+    this.menu.replaceChildren(choiceGroup("language", t("speech_language"), choices, this.inUse));
 
     const parts = [];
     if (harakat) parts.push(...this.switchFor("harakat"));
+    if (notice) parts.push(...this.switchFor("notice"));
     if (fixes) {
       const ownWords = make("button", { id: "own-words" }, make("span", {}, t("ownWords"), make("small", {}, t("ownWordsHelp"))));
       parts.push(...this.switchFor("fixes"), ownWords);
@@ -109,7 +132,7 @@ function remembered() {
     console.warn("The remembered speech settings are damaged", error);
   }
   const isSwitch = (value) => value === "on" || value === "off";
-  const isKnown = { language: (value) => value in LANGUAGES, harakat: isSwitch, fixes: isSwitch };
+  const isKnown = { language: (value) => value in LANGUAGES, harakat: isSwitch, fixes: isSwitch, notice: isSwitch };
   return Object.fromEntries(Object.entries(USUAL).map(([name, usual]) =>
     [name, isKnown[name](stored?.[name]) ? stored[name] : usual]));
 }

@@ -197,7 +197,7 @@ async def test_whose_page_it_is(sara, omar):
         text = await response.text()
         assert f"&quot;name&quot;: &quot;{name}&quot;, &quot;role&quot;: &quot;{role}&quot;" in text and person.id in text
         assert response.headers["Cache-Control"] == "no-store"
-        assert len(await person.json("GET", "/api/abilities")) == 3
+        assert len(await person.json("GET", "/api/abilities")) == 4
 
 
 async def test_what_browsers_may_keep(sara):

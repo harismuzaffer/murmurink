@@ -225,7 +225,18 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   Decision: offline version in the browser, no Android app for now. **D2** (running, D1's agent): bring the 95% down with the free time, merge P2-reuse.
 - 29 Dec, 12:20. V2 against 00addaa in turns on a quiet laptop, two runs each: 95% 451 and 457 against 451 and 461 ms. Released.
 - 29 Dec, 12:26. **Released d0375f4** (V2, O1's and O2's files). The handwriting test page learned the included page in 30 s on the laptop, from the live site.
-- **To do with M3's release: the first word can be lost on a slow connection.** Seen once in a live check beside a 38 MB download, not in three runs without it. Likely cause (from reading the code,
-  not proved): each press of the button fetches `recorder-worklet.js` before the microphone's sound is taken. Load it when the page opens, and test with a slow connection.
+- **Fixed, released with M3:** the first word could be lost on a slow connection. The recorder is now fetched while the microphone opens, not after it.
 - 29 Dec, 12:50. **D2 done** and accepted, with P2-reuse merged: short re-readings of the newest words. Simulated at the phone's speed, 90 clips: 95% 628 instead of 941 ms, errors 11.9 instead of 12.6%,
   busy 72%; visible words change twice as often (123 for 100 words). Goes online for the next phone test. M3 changes tinyasr.patch too: join it after this.
+- 29 Dec, 14:00. **Released 997285a** (D2, P2-reuse, "App language"); on a quiet laptop as fast as before (95% 451 and 458 against 455 and 459 ms). The user does the phone test later.
+- **C1** (running, research): the user's idea to clean up each finished sentence from its context: unintended repeats, misheard words, punctuation. First what goes wrong most, then
+  two trials. Rules: the live text stays as fast; every change is underlined and can be taken back with a click; under 1 damaged word in 1,000.
+  Added by the user: also at each pause, for example after 5 or 6 words. Proposal to test: a first look at each pause with the text before it, a last look when the sentence ends.
+- 29 Dec, 14:30. **M3 done** and accepted, on by default ("Follow my language"). Three languages in turn: 12.6% wrong words instead of 61.2%. One language only: 0 of 798 clips wrong at the end.
+  Weak: 1.2 s of English inside an Arabic sentence often changes the language. 95% 514 to 532 instead of 455 to 464 ms, partly because a word that was missed before now comes, late;
+  without that word 488 ms (one run). The rule of 500 ms for this is waived by the orchestrator.
+- 29 Dec, 14:35. **Decision by the user: a proper Android app, offline, started now** (replaces "no Android app for now"). Plan, seams and rules: docs/ANDROID.md. Running: **A1** native engine,
+  **A2** the app around the page, **A3** the page without a server. Phone needed only for the speed test and the last checks. The browser's offline version waits; it shares A3.
+- 29 Dec, 15:05. M3 on a quiet laptop, in turns with 997285a: "natural" 95% 491 to 525 against 436 to 474 ms, "continuous" 444 and 445 against 480 ms. The limit in test_real_speech.py is now 550 ms.
+  The final text of "continuous" comes 0.93 s after Stop instead of 0.41 (goal 0.7): a last check of a phrase whose language is unclear. **To improve.** "natural": 0.31 against 0.40 s.
+  Seen once at load 15, not again at load 27 and never when quiet: three settled words moved to the next line. Probably a late picture of a word before them; not proven.

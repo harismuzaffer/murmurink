@@ -85,7 +85,8 @@ async def test_a_language_that_is_not_installed_is_refused(client):
 
 
 async def test_abilities(client, marking_client):
-    assert await (await client.get("/api/abilities")).json() == {"languages": ["ar", "en", "ur"], "harakat": False, "fixes": True}
+    assert await (await client.get("/api/abilities")).json() == {"languages": ["ar", "en", "ur"], "harakat": False, "fixes": True,
+                                                                     "notice": False}
     assert (await (await marking_client.get("/api/abilities")).json())["harakat"] is True
 
 
@@ -282,3 +283,66 @@ async def test_harakat_problems_are_explained(client, marking_client, vowels):
     response = await marking_client.post("/api/harakat", json={"words": ["نص"]})
     assert (response.status, (await response.json())["code"]) == (500, "harakat_failed")
     assert marking_client.app[HARAKAT].installed()
+
+
+# --- Other languages than the chosen one
+
+def mixed(settled, newest="", language="ar"):
+    """A transcript in which words with Latin letters are English."""
+    words = settled.split() + newest.split()
+    return Transcript(settled.split(), newest.split(), [(i / 2, i / 2 + 0.4) for i in range(len(settled.split()))],
+                      ["en" if word.isascii() else "ar" for word in words], language)
+
+
+async def test_only_who_asks_gets_other_languages(client):
+    engine = FakeEngine(lambda _: None, Transcript(["نعم"]))
+    use(client, engine)
+    page = await dictate(client, [VOICE], notice=True)
+    assert engine.asked == ["ar"] and list(engine.others) == ["en"]
+    await dictate(client, [VOICE])  # a page from before
+    assert not engine.others
+    assert "language" not in page.words[0], "the engine did not say"
+
+
+async def test_a_wish_to_notice_must_be_yes_or_no(client):
+    socket = await listen(client, notice="yes")
+    assert (await socket.receive_json(timeout=5))["code"] == "bad_request"
+
+
+async def test_the_page_learns_the_language_of_each_word(client):
+    """The first guess of a phrase is in the wrong language, and is replaced."""
+    use(client, answers(mixed("قال لي", "قود مورنن"), mixed("قال لي", "good morning", "en"),
+                        mixed("قال لي", "good morning", "ar"), mixed("قال لي good morning", "", "ar")))
+    socket = await listen(client, notice=True)
+    page, told = Page(socket), []
+    for _ in range(3):
+        await socket.send_bytes(VOICE)
+        told.append((await page.read())["language"])
+    assert told == ["ar", "en", "ar"], "also when only the language in use has changed"
+    await socket.send_json({"type": "stop"})
+    await page.read_until_closed()
+    assert [(word["text"], word["language"]) for word in page.words] == [
+        ("قال", "ar"), ("لي", "ar"), ("good", "en"), ("morning", "en")]
+
+
+async def test_only_arabic_words_get_ink(client):
+    """Also in a recording that began in another language, and also for words that the handwriting could write."""
+    choice = await add_handwriting(client)
+    words = Transcript(["42", "نص", "42"], [], [], ["en", "ar", "ar"], "ar")
+    use(client, FakeEngine(lambda _: None, words))
+    page = await dictate(client, [VOICE], choice, language="en", notice=True)
+    assert [bool(word["ink"]) for word in page.words] == [False, True, True]
+
+
+async def test_only_arabic_words_get_harakat(marking_client, vowels):
+    use(marking_client, answers(mixed("قال أحمد", "good", "en"), mixed("قال أحمد good morning.", "ثم", "ar"),
+                                mixed("قال أحمد good morning. ثم ذهب")))
+    socket = await listen(marking_client, harakat=True, notice=True, language="en")
+    for _ in range(2):
+        await socket.send_bytes(VOICE)
+        await asyncio.sleep(0.1)
+    await socket.send_json({"type": "stop"})
+    marked, _ = await harakat_messages(socket)
+    assert [(word["id"], word["text"]) for m in marked for word in m["words"]] == [
+        (0, "قال" + FATHA), (1, "أحمد" + FATHA), (4, "ثم" + FATHA), (5, "ذهب" + FATHA)]
+    assert all(not word.isascii() for asked in vowels.asked for word in asked)

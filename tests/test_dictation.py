@@ -180,9 +180,12 @@ class FakeEngine:
     def languages(self):
         return ["ar", "en"]
 
-    def open(self, language="ar", expected=()):
+    def notices(self):
+        return True
+
+    def open(self, language="ar", expected=(), others=None):
         self.asked.append(language)
-        self.expected = expected
+        self.expected, self.others = expected, others
         return self
 
 

@@ -32,6 +32,7 @@ export class Word {
     this.element.dataset.text = text;
     this.before = document.createTextNode(""); // see setMarks()
     this.space = document.createTextNode(" ");
+    this.language = null; // in which it was spoken, if it was
     this.onPage = false; // only for dictated words: settled, so it belongs to the user from now on
   }
 
@@ -161,6 +162,9 @@ function letterBox(letters, i) {
   range.setStart(letters, Math.min(i, letters.length));
   return range.getBoundingClientRect();
 }
+
+// The writing direction of a language, nothing without one.
+export const directionIn = (language) => language && (language === "en" ? "ltr" : "rtl");
 
 // The direction of a line: that of its first letter. Undefined if it has none.
 export function directionOf(words) {

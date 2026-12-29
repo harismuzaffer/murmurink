@@ -21,6 +21,7 @@ import { SpeechOptions } from "./speech-options.js";
 import { forgetAll, read, write } from "./storage.js";
 import { Styles } from "./styles.js";
 import { chooseLanguage, explain, language, localNumber, t, translatePage } from "./strings.js";
+import { directionIn } from "./word.js";
 
 const REMEMBER = "khatt-handwriting";
 const KEEP_EVERY = 500; // ms
@@ -190,9 +191,9 @@ function showTools() {
 }
 
 function showHint() {
-  const direction = options.language === "en" ? "ltr" : "rtl";
+  const direction = directionIn(options.language);
   Object.assign(find("hint"), { lang: options.language, dir: direction, textContent: INVITATION[options.language] });
-  paper.setBlankDirection(direction);
+  paper.setBlankDirection(directionIn(options.inUse));
 }
 
 function showEditTools() {
@@ -208,7 +209,7 @@ async function startSpeaking() {
   say(null);
   await loaded; // the button may be pressed before the page knows the chosen handwriting
   dictation = newDictation();
-  dictation.recording = paper.startRecording();
+  dictation.recording = paper.startRecording(dictation.wishes.language);
   try {
     await dictation.start();
   } catch (problem) {
@@ -237,7 +238,7 @@ function changeLanguage() {
 function startNext(next, before) {
   next.hasEarlierWords = before.hasEarlierWords || before.recording.length > 0;
   paper.endRecording();
-  next.recording = paper.startRecording();
+  next.recording = paper.startRecording(next.wishes.language);
   onTextChanged();
   next.connect();
 }
@@ -246,9 +247,10 @@ function newDictation() {
   const handwriting = current;
   const dictation = new Dictation({
     wishes: { handwriting, ...options.wishes },
-    onText({ settled_from: from, words }) {
+    onText({ settled_from: from, words, language }) {
       // Late ink, after the user has chosen another handwriting. Before the end nothing may be dropped.
       if (dictation.ended && handwriting !== current) return;
+      if (language && !dictation.next && !dictation.ended) options.follow(language);
       paper.update(dictation.recording, from, words);
       onTextChanged();
       if (message?.key === "tooQuiet") say("listening");
@@ -282,6 +284,7 @@ function finishSpeaking({ recording, hasEarlierWords }, problem) {
   silence.stop();
   // Without a final text from the server, what is on the page is all there will be.
   paper.endRecording();
+  options.follow(null);
   onTextChanged();
   setState("idle");
   if (problem) complain(problem);
@@ -428,7 +431,7 @@ async function switchHarakat() {
 
 // For words that the server has sent no harakat for, because it did not know that the page would show them.
 async function addMissingHarakat(words) {
-  if (!options.wishes.harakat) return;
+  if (!options.wishes.harakat || !words.some(({ language }) => language !== "en")) return;
   try {
     await addHarakat(paper, { isFor: (word) => words.includes(word) && !word.plain });
     onTextChanged();

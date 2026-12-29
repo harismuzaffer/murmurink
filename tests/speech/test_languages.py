@@ -50,21 +50,19 @@ def test_urdu_letters_are_not_replaced_by_arabic_ones(heard):
     assert not set("كيى") & set(recognised), "Arabic forms of kaf and ya"
 
 
-def test_other_languages_are_loaded_when_first_used(engine):
-    fresh = TinyEngine()
-    assert fresh.other is None
-    english = fresh.open("en")
-    assert fresh.other.language == "en"
-    fresh.open("ur")
-    assert fresh.other.language == "ur"
-    english.feed(read_clip("en_fleurs_2", "languages.jsonl")[0][:16_000])  # its model must still be there
-    assert english.finish() is not None
+def test_recordings_in_two_languages_at_once(engine):
+    """While one recording gets its last words, the next may have started in another language."""
+    english, urdu = engine.open("en"), engine.open("ur")
+    for session, clip in ((english, "en_fleurs_2"), (urdu, "ur_fleurs_2")):
+        session.feed(read_clip(clip, "languages.jsonl")[0][:32_000])
+    assert english.finish().settled and urdu.finish().settled
 
 
 def test_a_language_without_its_pack_is_not_offered(tmp_path):
     folder = tmp_path / "tinyasr"
     shutil.copytree(FOLDER, folder, ignore=shutil.ignore_patterns("source", *MORE_LANGUAGES))
     engine = TinyEngine(folder)
-    assert engine.languages() == ["ar"]
+    assert engine.languages() == ["ar"] and not engine.notices()
+    assert engine.open(others={"en": []}).finish().languages == []  # goes on as an ordinary recording
     with pytest.raises(SpeechError, match="khatt.speech.setup"):
         engine.open("en")

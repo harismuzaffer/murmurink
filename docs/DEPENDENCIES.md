@@ -13,6 +13,7 @@ Python packages are pinned in `uv.lock`. The web page uses no libraries or scrip
 | onnxruntime | Runs the handwriting reader while a handwriting is learned. Smaller and faster than torch. Brings flatbuffers (Apache 2.0) and protobuf (BSD-3-Clause) | MIT |
 | safetensors | Loads model weights without pickle | Apache 2.0 |
 | TinyASR, commit 39021c5, code and the packs for Arabic, English and Urdu | Live speech recognition. Installed by `uv run python -m khatt.speech.setup` | GPL-3.0-or-later: passing the app on means offering its source under the GPL |
+| tinylid, 4 MB, from the same commit of TinyASR's repository, in `models/speech/tinylid/` | Names the language of a phrase, so that Khatt notices when somebody goes over to another. Installed by the same command | GPL-3.0-or-later, like TinyASR; the licence is beside it |
 | Silero VAD, inside TinyASR's repository | Detects speech | MIT |
 | Rust toolchain (cargo) | Setup only: builds TinyASR | Apache 2.0 and MIT |
 | uharfbuzz | Joined letter forms of the fallback font | Apache 2.0 |
