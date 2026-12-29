@@ -1,4 +1,5 @@
 """Helpers shared by the browser tests."""
+from playwright.sync_api import expect
 
 
 def wait_for_words(page, count):
@@ -10,6 +11,19 @@ def open_more(page):
     """On a phone the controls that are seldom used are in the menu "More"."""
     if page.locator("#open-more").is_visible() and not page.locator("#more").is_visible():
         page.locator("#open-more").click()
+
+
+def open_settings(page):
+    """The menu with harakat, corrections, own words and the language of the buttons."""
+    open_more(page)
+    page.locator("#open-settings").click()
+
+
+def show_in(page, language):
+    """Change the language of the buttons."""
+    open_settings(page)
+    page.locator(f"#page-language label:has([value={language}])").click()
+    expect(page.locator("#settings-menu")).to_be_hidden()
 
 
 OWN = "#own-hands input"  # one for each saved handwriting, also while the menu is closed
@@ -50,7 +64,7 @@ def wait_until_still(page):
 
 
 def close_menus(page):
-    """The menus "Handwriting" and "Paper" lie over "More" on a phone, and Escape closes one at a time."""
+    """The menus "Handwriting", "Paper" and "Settings" lie over "More" on a phone, and Escape closes one at a time."""
     page.keyboard.press("Escape")
     if page.locator("#open-more").is_visible() and page.locator("#more").is_visible():
         page.keyboard.press("Escape")

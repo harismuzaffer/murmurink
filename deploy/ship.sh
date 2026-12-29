@@ -7,9 +7,11 @@ ssh "$SERVER" 'mkdir -p khatt/data'
 # The model that adds harakat is optional: without it the page does not offer them.
 harakat=
 if [ -d models/harakat ]; then harakat=models/harakat; fi
-# For the test page web/browser-test.html, also optional; browser/build.py makes it.
+# For the test pages web/browser-test.html and web/engine/learning/test.html, also optional; browser/build.py and
+# browser/learning/build.py make them.
 browser=
 if [ -d models/browser ]; then browser=models/browser; fi
+if [ -d models/browser-learning ]; then browser="$browser models/browser-learning"; fi
 reader=models/handwriting/htr-small
 if [ ! -f $reader/reader.onnx ]; then
     echo "The handwriting reader is missing. Run once: uv run python -m khatt.handwriting.download" >&2

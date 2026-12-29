@@ -1,6 +1,31 @@
 # V1: a new design for Khatt
 
-Status: **A, Sheet** is chosen and is being built. B and C stay here for comparison only.
+Status: **A, Sheet** was chosen, built and is live. After the first use some of it changed: see "V2". Where the rest of this file, or the
+mock-up, says something else, V2 is right. B and C stay here for comparison only.
+
+## V2: after the first use
+
+| What the user said | What changed |
+|---|---|
+| The paper should be wider | The sheet fills the window up to 1560 px, with 24 px beside it. Inner margins of 7.5% keep the lines from getting too long. |
+| The writing controls can go to the top, also on a phone | Undo, Redo, Line, Paragraph and Title stand at the top on every screen. |
+| The language settings are confusing | See "Two languages" below. |
+| The empty page says things twice | One short sentence in the handwriting: "Speak or type here." |
+| The background does not look good | A warm light grey instead of dark green. |
+| "Rename or delete" should say manage | "Manage my handwritings". |
+
+- **Below the sheet** stand the message, the speak button in the middle, and Copy, Save picture and Clear, which appear with the first text. An
+  empty page has only the button there. The message beside the button needs no row of its own, so the sheet is higher too. Up to 1180 px wide it has one.
+- **Phone:** one row of 48 px at the top with the name and the writing tools; below, Copy, the speak button and More. The sheet gets 79% of the
+  height at 375 x 720 (78% before). A second row at the top was tried and dropped: it cost half a line of text.
+- **Two languages:** the button says "I speak" above the language, and its menu "Language you speak" has nothing but languages. The new menu "Settings"
+  has harakat, corrections, my own words and "Language of the buttons". Harakat is always there, not only while Arabic is chosen, so nothing comes and goes.
+  The login page and the device test say "Change to العربية".
+- **Paper** stays a menu of its own: it is about the look, and one long menu would be harder to read.
+- **Colours:** desk `#e4e2de`, sheet `#fefefd`, text `#22252a`. Yellow `#f5b92e` with a dark edge is only for the speak button; red for stop and
+  delete; green `#14664f` for what is chosen. Four desks were compared on the real page: a lighter one (`#efeeeb`) hardly parted from the sheet, a cool one
+  (`#e2e5e6`) looked like an office program, a darker stone (`#cdc9c2`) was heavy and nearly beige.
+- **Other words:** "Paper colour" and "Ink colour" instead of "Colour" and "Ink"; ink "Normal" instead of "As written".
 
 Open a file in a browser; the small box at the top changes state and language. The address also takes them:
 `a-sheet.html#state=finished&lang=ar&say=ur` (`lang` is the interface, `say` the spoken language).
@@ -155,7 +180,8 @@ Measured with real drawn ink with all harakat, 40 lines for each of six writers 
 - Not checked: a real phone, a screen reader, Safari and Chrome, harakat on Nastaliq lines, an open keyboard on the phone,
   cream, grey and dark paper on the green desk. Arabic and Urdu texts were not read by a native speaker.
 
-The built page was checked in the same way: 218 screens, lowest contrast 4.86, no small button, nothing cut or too wide.
+V2 as built was checked in the same way: 238 screens, lowest text contrast 4.51 (grey text on a button under the pointer), edges of buttons at least 3.1,
+no button under 44 px, nothing cut or too wide.
 
 ## Build plan
 

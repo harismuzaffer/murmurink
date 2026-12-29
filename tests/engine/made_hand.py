@@ -1,0 +1,54 @@
+"""Handwritings for the ink tests, made from the app's base font, so that no real person's writing is needed."""
+import random
+
+import cv2
+import numpy as np
+
+from khatt.handwriting.drawing import draw_word
+from khatt.handwriting.imitation import ImitatedHand
+from khatt.handwriting.letters import every_form
+from khatt.handwriting.samples import Hand, Repair, Sample
+
+RUNS = "محمد سلام كتاب بيت على لا الشمس يكتب صديق جميل ثم نحن في الله ينتظر مدرسة تفاحة".split()
+
+
+def made_hand(number: int) -> ImitatedHand:
+    """A handwriting with letters and runs of its own, joints that do not fit, wide gaps and repairs."""
+    chance = random.Random(number)
+    stroke = chance.uniform(2.5, 7)
+    size = chance.uniform(0.2, 0.5), chance.uniform(0.2, 0.45)
+    gaps = {"letter": [chance.gauss(3, 4) for _ in range(chance.choice([2, 40]))],
+            "word": [chance.gauss(22, 9) for _ in range(chance.choice([3, 60]))]}
+    hand = Hand(stroke, size[1] * 420, chance.uniform(40, 130), size, gaps, {}, sway=chance.uniform(0, 5))
+    own = [change(hand.font_sample(letter), chance) for letter in chance.choices(every_form(), k=150)]
+    own += [change(as_run(hand, word), chance) for word in RUNS for _ in range(2) if as_run(hand, word)]
+    own += [hand.font_sample(letter) for letter in every_form()[::9]]
+    for sample in own:
+        hand.samples.setdefault(sample.letters, []).append(sample)
+    hand.repairs["محمد"] = Repair(own[:3], [own[4].letters[0]])
+    hand.repairs["في"] = Repair(chance.sample(own, 20), [letter for sample in chance.sample(own, 9) for letter in sample.letters])
+    return ImitatedHand(hand)
+
+
+def as_run(hand: Hand, word: str) -> Sample | None:
+    """The first letters of a word as one sample, as if they had been cut out of a page together."""
+    drawing = draw_word(Hand(hand.stroke, 90, 60, hand.font_size, {"letter": [], "word": []}, {}, font=hand.font), word, 0)
+    letters = tuple(letter for sample in drawing.samples for letter in sample.letters)
+    if len(letters) < 2 or any(letter.joined_right != (i > 0) for i, letter in enumerate(letters)):
+        return None  # more than one connected group
+    return Sample(letters, drawing.ink, drawing.base)
+
+
+def change(sample: Sample, chance: random.Random) -> Sample:
+    """Another picture of the same letters: rougher, a little thicker or thinner, its joints moved."""
+    ink = cv2.GaussianBlur(sample.ink, (3, 3), chance.uniform(0.4, 1.2))
+    noise = np.random.default_rng(chance.randrange(10 ** 6)).uniform(0.7, 1.15, ink.shape)
+    ink = np.round(np.clip(ink * noise, 0, 1) * 255).astype(np.float32) / 255
+
+    def moved(edge):
+        if edge is None:
+            return None
+        top = min(max(0.0, edge[0] + chance.randint(-3, 3)), ink.shape[0] - 1.0)
+        return top, min(float(ink.shape[0]), max(top + 1, edge[1] + chance.randint(-3, 3)))
+    return Sample(sample.letters, ink, sample.base + chance.uniform(-2, 2), moved(sample.entry), moved(sample.exit),
+                  sample.right_pad, sample.left_pad, cost=chance.choice([0.0, 0.1, 0.8, 9.0]))

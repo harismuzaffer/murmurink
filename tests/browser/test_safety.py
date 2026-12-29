@@ -2,7 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import choose_handwriting, chosen_handwriting, wait_for_words
+from browser_tools import choose_handwriting, chosen_handwriting, show_in, wait_for_words
 from test_page import STOPPED, add_handwriting, speak
 
 KEEP_STREAM = """() => {
@@ -240,5 +240,5 @@ def test_page_works_without_storage(page):
     page.reload()
     speak(page, 6)
     expect(page.locator("#message")).to_contain_text("could not store your text")
-    page.get_by_role("button", name="العربية", exact=True).click()
+    show_in(page, "ar")
     expect(page.locator("#speak-label")).to_have_text("ابدأ الكلام")

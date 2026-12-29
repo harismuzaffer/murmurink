@@ -1,0 +1,15 @@
+[package]
+name = "khatt-learning"
+version = "0.1.0"
+edition = "2024"
+description = "Learns a handwriting from page photos, for Khatt's web page. A port of khatt/handwriting/."
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

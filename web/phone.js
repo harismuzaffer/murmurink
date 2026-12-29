@@ -26,13 +26,11 @@ export class Phone {
   }
 
   arrange() {
-    const isPhone = this.query.matches;
-    if (isPhone) {
-      document.querySelector("h1").after(find("edit-tools"), find("copy"));
+    if (this.query.matches) {
+      find("speaking").before(find("copy"));
       find("more").append(find("settings"), find("page-tools"));
     } else {
-      document.querySelector("h1").after(find("settings"));
-      find("writing-tools").prepend(find("edit-tools"));
+      find("writing-tools").before(find("settings"));
       find("page-tools").prepend(find("copy"));
       find("speech-menu").after(find("page-tools"));
     }

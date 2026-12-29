@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_tools import OWN, add_button, choose_handwriting, open_handwritings, open_more, wait_for_words
+from browser_tools import OWN, add_button, choose_handwriting, open_handwritings, open_more, show_in, wait_for_words
 
 SHOTS = Path(os.environ.get("KHATT_SHOTS", Path(__file__).parent / "screenshots"))
 PROJECT = Path(__file__).resolve().parents[2]
@@ -276,8 +276,7 @@ def test_server_stops_and_comes_back(page, server):
 def test_phone_width_in_arabic(page):
     page.set_viewport_size({"width": 375, "height": 720})
     add_handwriting(page, "قلمي")
-    open_more(page)
-    page.get_by_role("button", name="العربية", exact=True).click()
+    show_in(page, "ar")
     assert page.evaluate("document.documentElement.dir") == "rtl"
     page.reload()  # the choice is remembered
     page.get_by_role("button", name="ابدأ الكلام").click()
@@ -303,7 +302,7 @@ def test_whole_flow_by_keyboard(page):
     page.keyboard.press("Space")  # Enter is a new line while somebody speaks
     expect(page.get_by_role("button", name="Start speaking")).to_be_focused()
     seen = []
-    for _ in range(9):
+    for _ in range(14):
         page.keyboard.press("Tab")
         seen.append(page.evaluate("document.activeElement.id"))
     assert [name for name in ("speech-settings", "copy", "save-picture", "clear", "hand-settings") if name in seen] == \

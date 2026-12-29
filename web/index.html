@@ -14,11 +14,39 @@
 <body>
   <header>
     <h1><span class="unseen" data-t="title">Khatt</span></h1>
+    <!-- Shown at the end of the row. It comes first, so that Shift+Tab leads from the text straight to the writing tools. -->
     <div id="settings">
       <button id="hand-settings" popovertarget="hand-menu"><span class="soft" data-t="handwriting"></span> <bdi id="hand-name"></bdi></button>
       <button id="page-settings" data-t="pageSettings" popovertarget="page-menu"></button>
-      <button id="language" data-t="otherLanguage"></button>
+      <button id="open-settings" popovertarget="settings-menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        <span data-t="settings"></span>
+      </button>
       <button id="open-account" data-t="account" popovertarget="account-menu" hidden></button>
+    </div>
+    <div id="writing-tools">
+      <div id="edit-tools" role="group" data-t-label="editTools">
+        <button id="undo-edit" data-t-label="undoEdit">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
+        </button>
+        <button id="redo-edit" data-t-label="redoEdit">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
+        </button>
+      </div>
+      <div id="layout-tools" role="group" data-t-label="layoutTools">
+        <button id="new-line" data-t-label="newLine">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H5M9 9.5 4.5 14 9 18.5"/></svg>
+          <span data-t="newLine_short"></span>
+        </button>
+        <button id="new-paragraph" data-t-label="newParagraph">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 8h9M4 16h16M4 20h9"/></svg>
+          <span data-t="newParagraph_short"></span>
+        </button>
+        <button id="make-title" data-t-label="lineTitle" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M12 5v11M4 21h16"/></svg>
+          <span data-t="lineTitle_short"></span>
+        </button>
+      </div>
     </div>
     <!-- styles.js fills in the choices, and puts the part first that fits the spoken language. -->
     <div id="hand-menu" class="menu" popover role="group" data-t-label="handwriting">
@@ -41,6 +69,10 @@
       </div>
     </div>
     <div id="page-menu" class="menu" popover role="group" data-t-label="pageSettings"></div>
+    <div id="settings-menu" class="menu" popover role="group" data-t-label="settings">
+      <div id="speech-choices"></div>
+      <div id="page-language"></div>
+    </div>
     <div id="account-menu" class="menu" popover role="group" data-t-label="accountMenu">
       <p><span data-t="loggedInAs"></span><strong><bdi id="account-name"></bdi></strong></p>
       <p id="is-owner" data-t="isOwner"></p>
@@ -70,7 +102,7 @@
 
   <main id="sheet">
     <div id="writing" dir="rtl" lang="ar"></div>
-    <p id="hint"><span class="written"></span><span class="help"></span></p>
+    <p id="hint" class="written"></p>
   </main>
 
   <footer>
@@ -80,31 +112,6 @@
         <button id="undo" class="quiet" data-t="undo" hidden></button>
       </div>
       <div id="offer" role="status"></div>
-    </div>
-
-    <div id="writing-tools">
-      <div id="edit-tools" role="group" data-t-label="editTools">
-        <button id="undo-edit" data-t-label="undoEdit">
-          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
-        </button>
-        <button id="redo-edit" data-t-label="redoEdit">
-          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
-        </button>
-      </div>
-      <div id="layout-tools" role="group" data-t-label="layoutTools">
-        <button id="new-line" data-t-label="newLine">
-          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H5M9 9.5 4.5 14 9 18.5"/></svg>
-          <span data-t="newLine_short"></span>
-        </button>
-        <button id="new-paragraph" data-t-label="newParagraph">
-          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 8h9M4 16h16M4 20h9"/></svg>
-          <span data-t="newParagraph_short"></span>
-        </button>
-        <button id="make-title" data-t-label="lineTitle" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M12 5v11M4 21h16"/></svg>
-          <span data-t="lineTitle_short"></span>
-        </button>
-      </div>
     </div>
 
     <!-- One button in two halves: speak, and the language that is spoken. -->
@@ -121,12 +128,11 @@
         <span id="speak-short" class="short"></span>
       </button>
       <button id="speech-settings" popovertarget="speech-menu">
-        <span id="spoken" class="full"></span>
-        <span id="spoken-short" class="short"></span>
+        <span class="named"><small data-t="iSpeak"></small> <span id="spoken"></span></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
       </button>
     </div>
-    <div id="speech-menu" class="menu" popover role="group" data-t-label="speechSettings"></div>
+    <div id="speech-menu" class="menu" popover role="group" data-t-label="speech_language"></div>
 
     <div id="page-tools">
       <button id="copy" data-t-label="copy">
@@ -144,6 +150,7 @@
         <span class="full" data-t="clear"></span>
       </button>
     </div>
+
 
     <button id="open-more" popovertarget="more" data-t-label="more">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>

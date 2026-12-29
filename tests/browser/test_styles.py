@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import choose_handwriting, open_handwritings, open_more
+from browser_tools import choose_handwriting, open_handwritings, show_in
 from scripted_server import Speaker, press, shown_lines, word_at, write
 from test_page import add_handwriting
 from test_page_look import choose, picture_difference
@@ -53,6 +53,7 @@ def test_a_style_on_the_page(page, language, style):
     box = word_at(page, 2).bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.keyboard.press("Escape")
+    expect(page.locator(".cursor")).to_be_visible()  # painted with the next frame
     cursor = page.locator(".cursor").bounding_box()
     word = word_at(page, 2).bounding_box()
     assert word["x"] - 3 <= cursor["x"] <= word["x"] + word["width"] + 3
@@ -173,22 +174,19 @@ def test_the_sheet_and_the_button_stand_in_the_middle(page, width, height):
     measure = """() => {
       const middle = (one) => { const box = document.querySelector(one).getBoundingClientRect(); return [(box.left + box.right) / 2, box.top, box.width]; };
       const writing = getComputedStyle(document.getElementById('writing'));
-      const sheet = document.getElementById('sheet').getBoundingClientRect();
-      return { sheet: middle('#sheet')[0], shape: sheet.width / sheet.height, button: middle('#speaking'), margins: [writing.paddingLeft, writing.paddingRight] };
+      return { sheet: middle('#sheet')[0], width: middle('#sheet')[2], button: middle('#speaking'), margins: [writing.paddingLeft, writing.paddingRight] };
     }"""
     before = page.evaluate(measure)
     assert abs(before["sheet"] - width / 2) <= 1 and before["margins"][0] == before["margins"][1]
     assert abs(before["button"][0] - width / 2) <= 1
-    if width >= 1366 and height >= 900:
-        assert abs(before["shape"] - 1.414) < 0.1  # paper on its side
+    assert before["width"] == (min(width - 48, 1560) if width > 820 else width - 12)  # as wide as is good to read
     speaker.start()
     assert page.evaluate(measure)["button"] == before["button"]
     speaker.stop()
     for language in ("ur", "en"):
         pick(page, "language", language)
         assert page.evaluate(measure)["button"] == before["button"]
-    open_more(page)
-    page.locator("#language").click()
+    show_in(page, "ar")
     assert page.evaluate(measure)["button"] == before["button"]
 
 

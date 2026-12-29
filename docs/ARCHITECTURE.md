@@ -76,6 +76,8 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
   once in the normal font.
 - No font can move a line. The font "Khatt Line" has only a space and comes first in every font list, so it alone decides the height
   of a line and the place of its baseline. `size-adjust` in `style.css` makes the styles look equally big.
+- `web/speech-options.js` has the spoken language (menu at the speak button) and the switches for harakat and corrections, which stand in the menu
+  "Settings" with the language of the page's own texts (`app.js`, `strings.js`).
 - Nastaliq needs higher lines (`data-tall`). This changes when a language or style is chosen, never when a word arrives.
 
 ## Layout, editing, harakat and languages (contract for tickets E1, S1, H2; the orchestrator owns this section)

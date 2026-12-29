@@ -1,7 +1,11 @@
 /* The device test: one plain column. Colours and controls come from style.css. */
 body { height: auto; min-height: 100dvh; grid-template-columns: min(94vw, 680px); justify-content: center; padding-bottom: 24px; }
 header { width: 100%; }
-main { align-self: start; width: 100%; padding: 20px 22px; background: var(--paper); border-radius: 4px; }
+header .name { margin-inline-end: auto; }
+/* The button names only the other language, so that alone would not say what it does. */
+#language::before { content: "Change to"; }
+[lang="ar"] #language::before { content: "التبديل إلى"; }
+main { align-self: start; width: 100%; padding: 20px 22px; background: var(--paper); border-radius: 4px; box-shadow: 0 0 0 1px rgb(50 45 35 / 0.1), 0 2px 5px rgb(50 45 35 / 0.1); }
 h1 { margin: 0; font-size: 1.4rem; }
 
 fieldset { margin: 0; padding: 0; border: 0; }

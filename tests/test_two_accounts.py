@@ -105,7 +105,7 @@ OWN_TESTS = {"/api/account/password", "/api/account/sessions", "/api/account/del
 BOTH_TRIED = {"/", "/ws/dictate", "/api/abilities", "/api/harakat", "/api/words", "/api/handwritings",
               "/api/handwritings/{id}", "/api/handwritings/{id}/words", "/api/handwritings/{id}/ink.png",
               "/api/learn", "/api/learn/{id}", "/api/learn/{id}/save"}
-NOBODYS = {"/engine-files/{file}"}  # the same program for everybody, but only after the login
+NOBODYS = {"/engine-files/{file}", "/learning-files/{file}"}  # the same programs for everybody, but only after the login
 
 
 def all_routes(client):

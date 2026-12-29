@@ -1,8 +1,10 @@
-"""The menu at the speak button: the language, harakat and corrections."""
+"""The menu at the speak button with the spoken language, and the settings: harakat, corrections, language of the buttons."""
+import re
+
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import open_more, wait_until_still
+from browser_tools import close_menus, open_settings, show_in, wait_until_still
 from scripted_server import Speaker, kept_text, shown_lines, with_harakat, word_at, write
 from test_page import add_handwriting, shoot
 
@@ -10,19 +12,51 @@ BUTTON = "#speech-settings"
 
 
 def pick(page, name, value):
-    page.locator(BUTTON).click()
-    page.locator(f"#speech-menu label:has(input[name={name}][value={value}])").click()
-    page.keyboard.press("Escape")
-    expect(page.locator("#speech-menu")).to_be_hidden()
+    """The language in the menu at the speak button, harakat and corrections in the settings."""
+    if name == "language":
+        page.locator(BUTTON).click()
+    else:
+        open_settings(page)
+    page.locator(f"label:has(input[name={name}][value={value}])").click()
+    close_menus(page)
+    expect(page.locator(".menu:popover-open")).to_have_count(0)
 
 
 def test_only_what_is_installed_is_offered(page):
     Speaker(page)
     expect(page.locator(BUTTON)).to_be_hidden()  # nothing to choose
     Speaker(page, harakat=True)
+    expect(page.locator(BUTTON)).to_be_hidden()
+    open_settings(page)
+    expect(page.locator("#settings-menu [name=harakat]")).to_have_count(2)
+    expect(page.locator("#settings-menu :is([name=fixes], #own-words)")).to_have_count(0)
+
+
+def test_each_language_is_named_for_what_it_is(page):
+    """The language that is spoken and the one of the buttons cannot be taken for each other."""
+    Speaker(page, languages=["ar", "en", "ur"], harakat=True, fixes=True)
+    expect(page.locator(BUTTON)).to_have_text(re.compile(r"I speak\s+العربية"))
     page.locator(BUTTON).click()
-    expect(page.locator("#speech-menu [name=language]")).to_have_count(0)
-    expect(page.locator("#speech-menu [name=harakat]")).to_have_count(2)
+    menu = page.locator("#speech-menu")
+    expect(menu.locator("legend")).to_have_text(["Language you speak"])
+    expect(menu.locator("label")).to_have_text(["العربية", "English", "اردو"])
+    page.keyboard.press("Escape")
+    open_settings(page)
+    expect(page.get_by_role("group", name="Language of the buttons")).to_be_visible()
+    page.keyboard.press("Escape")
+    show_in(page, "ar")
+    assert page.evaluate("document.documentElement.dir") == "rtl"
+    expect(page.locator(BUTTON)).to_have_text(re.compile(r"أتكلم\s+العربية"))  # the spoken language is the same
+    show_in(page, "en")
+    assert page.evaluate("document.documentElement.dir") == "ltr"
+
+
+def test_an_empty_page_says_once_what_to_do(page):
+    Speaker(page, languages=["ar", "en", "ur"])
+    for language, text in {"en": "Speak or type here.", "ur": "بولیں یا یہاں لکھیں۔", "ar": "تكلّم أو اكتب هنا."}.items():
+        pick(page, "language", language)
+        expect(page.locator("#sheet")).to_have_text(text)
+        expect(page.locator("#message")).to_be_empty()
 
 
 def test_start_message_and_memory(page):
@@ -38,7 +72,7 @@ def test_start_message_and_memory(page):
     speaker.stop()
     assert speaker.starts[-1] == usual | {"harakat": True}
     pick(page, "language", "en")
-    expect(page.locator("#hint")).to_contain_text("speak English")
+    expect(page.locator("#hint")).to_have_text("Speak or type here.")
     speaker.start()
     speaker.say("Hello big world")
     speaker.stop()
@@ -91,8 +125,8 @@ def test_harakat_that_fail_change_nothing(page):
     pick(page, "harakat", "on")
     expect(page.locator("#message")).to_contain_text("Khatt is not running")
     assert shown_lines(page) == ["نص قصير"]
-    page.locator(BUTTON).click()
-    expect(page.locator("#speech-menu [name=harakat][value=off]")).to_be_checked()
+    open_settings(page)
+    expect(page.locator("[name=harakat][value=off]")).to_be_checked()
     page.errors.clear()
 
 
@@ -114,27 +148,34 @@ def test_menu_by_keyboard(page):
     page.locator(BUTTON).focus()
     page.keyboard.press("Enter")
     page.keyboard.press("Tab")
-    expect(page.locator("#speech-menu [name=language][value=ar]")).to_be_focused()
-    page.keyboard.press("Tab")
-    page.keyboard.press("ArrowLeft")
-    expect(page.locator("#speech-menu [name=harakat][value=on]")).to_be_focused()
+    expect(page.locator("[name=language][value=ar]")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("[name=language][value=en]")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator(BUTTON)).to_be_focused()
+    page.locator("#open-settings").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("[name=harakat][value=on]")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#open-settings")).to_be_focused()
 
 
 @pytest.mark.parametrize("width, height", [(1366, 600), (375, 560)])
 @pytest.mark.parametrize("language", ["en", "ar"])
-def test_menu_stays_in_the_window(page, width, height, language):
+def test_menus_stay_in_the_window(page, width, height, language):
     page.set_viewport_size({"width": width, "height": height})
-    Speaker(page, languages=["ar", "en", "ur"], harakat=True)
+    Speaker(page, languages=["ar", "en", "ur"], harakat=True, fixes=True)
     if language == "ar":
-        open_more(page)
-        page.locator("#language").click()
-    page.locator(BUTTON).click()
-    wait_until_still(page)
-    box = page.locator("#speech-menu").bounding_box()
-    assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
-    shoot(page, f"speech_menu_{language}_{width}")
+        show_in(page, "ar")
+    for menu, show in {"speech": lambda: page.locator(BUTTON).click(), "settings": lambda: open_settings(page)}.items():
+        show()
+        wait_until_still(page)
+        box = page.locator(f"#{menu}-menu").bounding_box()
+        assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
+        shoot(page, f"{menu}_menu_{language}_{width}")
+        close_menus(page)
     assert page.evaluate("document.documentElement.scrollWidth") <= width
 
 

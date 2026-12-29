@@ -4,7 +4,7 @@ import { language } from "./strings.js";
 const STRINGS = {
   en: {
     title: "Khatt",
-    otherLanguage: "العربية",
+    otherLanguage: "Change to \u2068العربية\u2069",
     name: "Name",
     nameHelp: "2 to 40 letters or numbers, in Arabic or in Latin letters. You log in with it.",
     password: "Password",
@@ -48,7 +48,7 @@ const STRINGS = {
   },
   ar: {
     title: "خط",
-    otherLanguage: "English",
+    otherLanguage: "التبديل إلى \u2068English\u2069",
     name: "الاسم",
     nameHelp: "من حرفين إلى ٤٠ حرفًا أو رقمًا، بالعربية أو باللاتينية. ستسجّل الدخول به.",
     password: "كلمة المرور",

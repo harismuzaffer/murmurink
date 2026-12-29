@@ -114,6 +114,7 @@ export class Pointer {
     editor.focus();
     editor.isBusy = true;
     editor.onMoved();
+    editor.marks.paintNow(); // not with the next frame: a letter typed before it would scroll to the old place of the field
   }
 
   selectLine(offset) {

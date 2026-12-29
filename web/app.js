@@ -3,6 +3,7 @@ import { account, isStillMine, watchLogin } from "./account.js";
 import { AccountMenu } from "./account-menu.js";
 import { api } from "./api.js";
 import { Dictation } from "./dictation.js";
+import { choiceGroup } from "./choices.js";
 import { AddDialog, ManageDialog } from "./handwritings.js";
 import { FixBubble } from "./fix-bubble.js";
 import { Fixes } from "./fixes.js";
@@ -19,7 +20,7 @@ import { Problem } from "./problem.js";
 import { SpeechOptions } from "./speech-options.js";
 import { forgetAll, read, write } from "./storage.js";
 import { Styles } from "./styles.js";
-import { explain, localNumber, switchLanguage, t, translatePage } from "./strings.js";
+import { chooseLanguage, explain, language, localNumber, t, translatePage } from "./strings.js";
 
 const REMEMBER = "khatt-handwriting";
 const KEEP_EVERY = 500; // ms
@@ -29,8 +30,9 @@ const LOUD_LEVEL = 0.15; // fills the ring around the button
 
 const LASTING = ["cleared", "addingHarakat", "stillWorking"]; // messages that are true for as long as they stand
 
-// On an empty page: how the writing will look, in each language.
-const INVITATION = { ar: "تكلّم، وستُكتب كلماتك هنا.", en: "Speak, and your words are written here.", ur: "بولیے، آپ کے الفاظ یہاں لکھے جائیں گے۔" };
+// On an empty page: what to do, in the language that is spoken and in its handwriting.
+const INVITATION = { ar: "تكلّم أو اكتب هنا.", en: "Speak or type here.", ur: "بولیں یا یہاں لکھیں۔" };
+const PAGE_LANGUAGES = [["en", "English"], ["ar", "العربية"]]; // of the buttons
 
 // After these the login may be over. A connection that is refused for that reason gives no reason at all.
 const LOGIN_PROBLEMS = ["logged_out", "server_down"];
@@ -51,7 +53,7 @@ let isLeaving = false; // the text in this browser is removed, and must not be s
 const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: onMoved, buttons: find("writing-tools") });
 const phone = new Phone(paper);
 const layout = new Layout(paper.editor);
-const options = new SpeechOptions(find("speech-menu"), { onChange: showSpeechChoice, onOwnWords: openOwnWords });
+const options = new SpeechOptions(find("speech-menu"), find("speech-choices"), { onChange: showSpeechChoice, onOwnWords: openOwnWords });
 const fixes = new Fixes(paper, { onChange: onFixed, onMade: showFix, onBare: addMissingHarakat });
 const fixBubble = new FixBubble(fixes, find("sheet"));
 const offer = new Offer(find("offer"), { onLeft: () => speak.focus() });
@@ -177,11 +179,10 @@ function showTools() {
   find("speak-short").textContent = t({ idle: "start_short", listening: "stop_short" }[state] ?? "wait_short");
   speak.setAttribute("aria-label", label);
   const idle = state === "idle";
-  for (const id of ["hand-settings", "add", "manage", "page-settings", "open-account"]) find(id).disabled = !idle;
-  options.setLive(!idle);
+  for (const id of ["hand-settings", "add", "manage", "page-settings", "open-settings", "open-account"]) find(id).disabled = !idle;
   find("speech-settings").disabled = !idle && state !== "listening";
   for (const id of ["copy", "save-picture", "clear"]) find(id).disabled = !idle || paper.isEmpty;
-  find("speech-settings").hidden = options.isEmpty;
+  find("speech-settings").hidden = options.hasOneLanguage;
   document.body.classList.toggle("speaking", !idle);
   find("hint").hidden = !idle || !paper.isEmpty;
   showHint();
@@ -190,12 +191,7 @@ function showTools() {
 
 function showHint() {
   const direction = options.language === "en" ? "ltr" : "rtl";
-  const written = find("hint").querySelector(".written");
-  Object.assign(written, { lang: options.language, textContent: INVITATION[options.language] });
-  find("hint").dir = direction;
-  const help = find("hint").querySelector(".help");
-  help.dir = document.documentElement.dir;
-  help.textContent = t(`hint_${options.language}`);
+  Object.assign(find("hint"), { lang: options.language, dir: direction, textContent: INVITATION[options.language] });
   paper.setBlankDirection(direction);
 }
 
@@ -207,10 +203,7 @@ function showEditTools() {
 }
 
 async function startSpeaking() {
-  find("more").hidePopover();
-  for (const id of ["page-menu", "hand-menu"]) find(id).hidePopover(); // settled words must not move while somebody speaks
-  find("speech-menu").hidePopover();
-  find("account-menu").hidePopover();
+  closeMenus(); // some choices move the words, which must stay in place while somebody speaks
   setState("starting");
   say(null);
   await loaded; // the button may be pressed before the page knows the chosen handwriting
@@ -293,6 +286,10 @@ function finishSpeaking({ recording, hasEarlierWords }, problem) {
   setState("idle");
   if (problem) complain(problem);
   else say(recording?.length || hasEarlierWords ? "stopped" : "noSpeech");
+}
+
+function closeMenus() {
+  document.querySelectorAll(".menu:popover-open").forEach((menu) => menu.hidePopover());
 }
 
 // Tells the user when nothing is heard. A timer, because a muted microphone may send no audio at all.
@@ -463,7 +460,7 @@ function offerOwnWord(text, heard) {
 }
 
 function openOwnWords() {
-  find("speech-menu").hidePopover();
+  find("settings-menu").hidePopover();
   ownWordsDialog.open();
 }
 
@@ -525,13 +522,19 @@ for (const [id, act] of Object.entries({
   find(id).addEventListener("click", act);
 }
 
-find("language").addEventListener("click", () => {
-  switchLanguage();
+find("page-language").addEventListener("change", ({ target }) => {
+  chooseLanguage(target.value);
   showLanguage();
+  closeMenus(); // they belong on the other side now
 });
+
+function showPageLanguage() {
+  find("page-language").replaceChildren(choiceGroup("page-language", t("pageLanguage"), PAGE_LANGUAGES, language));
+}
 
 function showLanguage() {
   translatePage();
+  showPageLanguage();
   look.translate();
   options.translate();
   offer.translate();
@@ -570,5 +573,6 @@ async function loadHandwritings() {
 
 setState("idle");
 translatePage();
+showPageLanguage();
 showChoices();
 const loaded = load();

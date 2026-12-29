@@ -299,3 +299,21 @@ def test_random_edits_during_a_dictation(page, speaker, seed):
         shown = " ".join(shown_lines(page)).split()
         assert shown == user.split() + waiting
     speaker.stop()
+
+
+def test_typing_before_the_next_frame_does_not_move_the_view(page, speaker):
+    """A slow device draws late. The text field must already stand at the clicked word, or Firefox scrolls to its old place."""
+    page.set_viewport_size({"width": 700, "height": 500})
+    speaker.start()
+    speaker.say(" ".join(["كلمة"] * 160))
+    page.evaluate("sheet.scrollTop = 0")
+    word_at(page, 2).click()
+    page.wait_for_timeout(100)
+    page.evaluate("sheet.scrollTop = sheet.scrollHeight")
+    top = page.evaluate("sheet.scrollTop")
+    page.evaluate("() => { const soon = requestAnimationFrame; window.requestAnimationFrame = (draw) => setTimeout(() => soon(draw), 400); }")
+    word_at(page, len(speaker.words) - 5).click()
+    page.keyboard.type("نص")
+    page.wait_for_timeout(600)
+    assert page.evaluate("sheet.scrollTop") == top
+    speaker.stop()

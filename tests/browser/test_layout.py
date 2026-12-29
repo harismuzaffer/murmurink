@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_tools import open_more
+from browser_tools import show_in
 from scripted_server import Speaker, field_text, kept_text, press, shown_lines, word_at, write
 from test_page import add_handwriting, shoot
 from test_page_look import LOOKS, choose
@@ -135,8 +135,7 @@ def test_buttons_at_the_cursor(page, speaker, name, lines):
 def test_buttons_by_keyboard_act_where_the_cursor_was(page):
     write(page, "أول ثان\nثالث")
     page.keyboard.press("Control+Home")
-    for _ in range(4):  # Undo, New line, New paragraph, Title
-        page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
     expect(page.get_by_role("button", name="Title")).to_be_focused()
     page.keyboard.press("Space")
     assert shown_lines(page) == ["# أول ثان", "ثالث"]
@@ -321,8 +320,7 @@ def test_look_of_an_essay(page, width, height, language):
     page.set_viewport_size({"width": width, "height": height})
     add_handwriting(page)
     if language == "ar":
-        open_more(page)
-        page.locator("#language").click()
+        show_in(page, "ar")
     speaker = Speaker(page)
     shoot(page, f"empty_{language}_{width}")
     speaker.start()

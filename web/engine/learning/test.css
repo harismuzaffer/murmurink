@@ -1,0 +1,6 @@
+/* Only what test-page.css does not have. */
+#sheet { max-height: 34vh; overflow: hidden; border: 1px solid var(--rule); }
+#sheet img { display: block; width: 100%; }
+#words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 10px; background: #fff; }
+#copy { margin: 10px 0; }
+[hidden] { display: none !important; }

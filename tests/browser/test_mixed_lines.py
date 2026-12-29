@@ -88,6 +88,7 @@ def test_editing_a_word_in_the_middle(mixed):
     box = word_at(mixed, 3).bounding_box()
     mixed.mouse.click(box["x"] + box["width"] * 0.4, box["y"] + box["height"] / 2)
     mixed.keyboard.press("Escape")
+    expect(mixed.locator(".cursor")).to_be_visible()  # painted with the next frame
     cursor = mixed.locator(".cursor").bounding_box()
     assert box["x"] - 2 <= cursor["x"] <= box["x"] + box["width"] + 2
 

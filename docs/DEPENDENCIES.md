@@ -32,6 +32,7 @@ In the group `setup` of `pyproject.toml`, which the group `dev` includes. The se
 |---|---|---|
 | Playpen Sans Arabic, in `khatt/handwriting/fonts/` | Letters that the user's page does not contain | SIL OFL 1.1 |
 | Model `rakansuliman/arabic-htr-small`, 81 MB, downloaded once and converted to `reader.onnx` by `uv run python -m khatt.handwriting.download` | Finds the letters on the user's page | **No licence stated.** Private use only for now; must not be redistributed |
+| The same reader with 16-bit weights, 38 MB to download, in `models/browser-learning/` (not in git), made by `browser/learning/build.py` | Finds the letters when a handwriting is learned in the browser | As above: only behind the login |
 | Model Ichkil v0.3.0 (`ichkil/ichkil`), 22 MB, installed by `uv run python -m khatt.harakat.setup` | Adds harakat | MIT, stated by its author. Part of its training text is non-commercial: see `docs/tickets/H2.md` |
 | Two recordings in `web/engine/samples/`, from Google's FLEURS | Speech for the device test page | CC BY 4.0 |
 

@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 ENGINE_FILES = WEB.parent / "models" / "browser"  # for recognising speech in the browser; browser/build.py makes them
+LEARNING_FILES = WEB.parent / "models" / "browser-learning"  # for learning a handwriting there; from browser/learning/build.py
 MAX_WORDS = 200  # in one request for ink or harakat; the page splits longer texts
 MAX_AUDIO_MESSAGE = 64 * 1024
 NOBODY = '<meta name="khatt-account" content="">'  # in index.html
@@ -254,7 +255,17 @@ async def page(request):
 @routes.get(r"/engine-files/{file:[\w-][\w.-]*}")
 async def engine_file(request):
     """A program or model for the browser. A route and not a static folder, so that it needs the login."""
-    path = ENGINE_FILES / request.match_info["file"]
+    return file_in(ENGINE_FILES, request)
+
+
+@routes.get(r"/learning-files/{file:[\w-][\w.-]*}")
+async def learning_file(request):
+    """Like engine_file. The reader's licence is not settled, so these files must never be public."""
+    return file_in(LEARNING_FILES, request)
+
+
+def file_in(folder, request):
+    path = folder / request.match_info["file"]
     if not path.is_file():
         raise web.HTTPNotFound
     return web.FileResponse(path)

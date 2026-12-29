@@ -2,14 +2,14 @@
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import wait_until_still
+from browser_tools import show_in, wait_until_still
 from scripted_server import Speaker, press, shown_lines, word_at, write
 from test_page import shoot
 
 UPRIGHT = [(375, 720, 75), (360, 640, 75), (375, 550, 70), (320, 568, 70)]
 SIZES = UPRIGHT + [(720, 360, 70), (640, 360, 70)]
 LONG = "ذهبنا إلى البحر في الصباح ثم عدنا إلى البيت وقرأنا كتابا جديدا عن الخط " * 8
-BAR = ["#new-line", "#new-paragraph", "#speak", "#speech-settings", "#make-title", "#open-more"]
+BAR = ["#new-line", "#new-paragraph", "#make-title", "#speak", "#speech-settings", "#open-more"]
 
 BOXES = """(all) => all.map((one) => {
   const { left, top, right, bottom } = document.querySelector(one).getBoundingClientRect();
@@ -32,7 +32,7 @@ def share(page):
 @pytest.fixture(params=["en", "ar"])
 def phone(page, request):
     if request.param == "ar":
-        page.locator("#language").click()
+        show_in(page, "ar")
     page.set_viewport_size({"width": 375, "height": 720})
     return Speaker(page, fixes=True, harakat=True, languages=["ar", "en"])
 
@@ -55,11 +55,19 @@ def test_room_for_the_text(page, phone):
                 assert not any(overlap(one, other) for other in places[i + 1:]), (width, height, controls[i])
             for left, top, right, bottom in places[:-1]:
                 assert right - left >= 44 and bottom - top >= 44, (width, height)
-            assert page.evaluate("""() => [...document.querySelectorAll('footer button')].every((one) =>
+            assert page.evaluate("""() => [...document.querySelectorAll('footer button, #layout-tools button')].every((one) =>
               one.scrollWidth <= one.clientWidth + 1)"""), (width, height)  # no label is cut
             if state == "idle":
                 phone.start()
         phone.stop()
+
+
+def test_writing_tools_above_the_sheet_and_the_speak_button_below(page, phone):
+    for width, height in [(375, 720), (320, 568), (720, 360), (1000, 800), (1366, 640), (1920, 990)]:
+        resize(page, width, height)
+        sheet, speak, *tools = boxes(page, "#sheet", "#speaking", "#undo-edit", "#redo-edit", "#new-line", "#new-paragraph", "#make-title")
+        assert all(tool[3] <= sheet[1] + 0.5 for tool in tools), (width, height)
+        assert speak[1] >= sheet[3] or height <= 480  # beside the sheet of a phone on its side
 
 
 def test_nothing_moves_while_speaking(page, phone):
@@ -113,7 +121,7 @@ def test_the_menu(page, phone):
     phone.stop()
     page.locator("#open-more").click()
     wait_until_still(page)
-    for one in ("#hand-settings", "#save-picture", "#clear", "#page-settings", "#language"):
+    for one in ("#hand-settings", "#save-picture", "#clear", "#page-settings", "#open-settings"):
         box = page.locator(one).bounding_box()
         assert box["height"] >= 44 and box["y"] >= 0 and box["y"] + box["height"] <= 720
     page.locator("#page-settings").click()

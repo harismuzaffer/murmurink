@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_tools import close_menus, open_more, wait_for_words, wait_until_still
+from browser_tools import close_menus, open_more, show_in, wait_for_words, wait_until_still
 from test_page import BASELINES, WATCH_SETTLED, add_handwriting, shoot, speak
 
 SIZES = [(1634, 925), (1920, 940), (1536, 730), (1440, 780), (1366, 768), (1366, 640), (1280, 720), (1280, 600), (375, 720)]
@@ -42,7 +42,7 @@ def look_of(page):
 def test_everything_fits_without_scrolling(page, language):
     add_handwriting(page)
     if language == "ar":
-        page.locator("#language").click()
+        show_in(page, "ar")
     for width, height in SIZES:
         page.set_viewport_size({"width": width, "height": height})
         tall, wide, sheet, lowest = page.evaluate("""() => {
@@ -59,22 +59,24 @@ def test_everything_fits_without_scrolling(page, language):
 
 @pytest.mark.parametrize("look", LOOKS[:3])
 @pytest.mark.parametrize("width", [1366, 375])
-def test_hint_stands_between_the_ruled_lines(page, look, width):
+def test_hint_stands_on_the_first_line(page, look, width):
     page.set_viewport_size({"width": width, "height": 720})
     choose(page, **look)
     page.wait_for_timeout(100)
-    lines, first, pitch = page.evaluate("""() => {
-      const range = document.createRange();
-      range.selectNodeContents(document.querySelector('#hint .help'));
+    baseline, first, height, pitch = page.evaluate("""() => {
+      const hint = document.getElementById('hint');
       const writing = document.getElementById('writing');
-      const top = writing.getBoundingClientRect().top;
-      const boxes = [...range.getClientRects()].map((box) => [box.top - top, box.bottom - top]);
-      const first = parseFloat(getComputedStyle(writing).getPropertyValue('--first-baseline')) + 1;
-      return [boxes, first, parseFloat(getComputedStyle(writing).lineHeight)];
+      const mark = document.createElement('span');
+      mark.className = 'baseline-mark';
+      hint.append(mark);
+      const style = getComputedStyle(writing);
+      const baseline = mark.getBoundingClientRect().bottom - writing.getBoundingClientRect().top;
+      mark.remove();
+      const height = hint.clientHeight - parseFloat(style.paddingTop);
+      return [baseline, parseFloat(style.getPropertyValue('--first-baseline')), height, parseFloat(style.lineHeight)];
     }""")
-    assert lines
-    for top, bottom in lines:
-        assert (top - first) // pitch == (bottom - first - 1) // pitch
+    assert abs(baseline - first) < 1
+    assert abs(height - pitch) < 1  # one line
 
 
 @pytest.mark.parametrize("look", LOOKS)
@@ -171,13 +173,12 @@ def test_menu_by_keyboard(page):
 @pytest.mark.parametrize("width, height", [(1366, 600), (375, 720), (375, 560)])
 def test_menu_in_arabic_stays_in_the_window(page, width, height):
     page.set_viewport_size({"width": width, "height": height})
-    open_more(page)
-    page.locator("#language").click()
+    show_in(page, "ar")
     open_more(page)
     page.locator("#page-settings").click()
     wait_until_still(page)
     box = page.locator("#page-menu").bounding_box()
     assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
-    page.locator("#page-menu").get_by_text("داكنة").click()
-    expect(page.locator("#page-menu").get_by_text("أبيض", exact=True)).to_be_visible()
+    page.locator("#page-menu").get_by_text("داكن").click()
+    expect(page.locator("#page-menu .on-dark")).to_be_visible()
     shoot(page, f"menu_arabic_{width}x{height}")

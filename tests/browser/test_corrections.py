@@ -4,7 +4,7 @@ import random
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import choose_handwriting, open_more
+from browser_tools import choose_handwriting, open_settings, show_in
 from scripted_server import (Speaker, field_text, kept_text, press, selection, shown_lines, with_harakat, word_at,
                              write)
 from test_layout import draw
@@ -436,7 +436,7 @@ def test_an_offer_goes_away_by_itself(page, speaker):
 
 
 def open_words(page):
-    page.locator("#speech-settings").click()
+    open_settings(page)
     page.locator("#own-words").click()
     expect(page.locator("#words-dialog")).to_be_visible()
 
@@ -469,8 +469,8 @@ def test_the_switch(page):
     speaker.start()
     speaker.stop()
     assert speaker.starts[-1]["fixes"] is True
-    page.locator("#speech-settings").click()
-    page.locator("#speech-menu label:has(input[name=fixes][value=off])").click()
+    open_settings(page)
+    page.locator("#settings-menu label:has(input[name=fixes][value=off])").click()
     page.keyboard.press("Escape")
     speaker.start()
     speaker.say("قال مظهر لنا")
@@ -479,8 +479,8 @@ def test_the_switch(page):
     speaker.stop()
     assert speaker.starts[-1]["fixes"] is False
     Speaker(page, harakat=True)  # a server without corrections
-    page.locator("#speech-settings").click()
-    expect(page.locator("#speech-menu [name=fixes], #own-words")).to_have_count(0)
+    open_settings(page)
+    expect(page.locator("[name=fixes], #own-words")).to_have_count(0)
 
 
 # --- How it looks
@@ -496,8 +496,7 @@ PLACES = """() => ['#sheet', '#layout-tools', '#speak', '#page-tools', '#writing
 def test_nothing_moves(page, language, width, height, background):
     page.set_viewport_size({"width": width, "height": height})
     if language == "ar":
-        open_more(page)
-        page.locator("#language").click()
+        show_in(page, "ar")
     speaker = Speaker(page, fixes=True, harakat=True, languages=["ar", "en", "ur"])
     choose(page, background=background)
     speaker.start()

@@ -204,8 +204,8 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   9,780 pictures identical to Python, the rest invisible except 2 marks one pixel away; 15,000 sentences corrected the same. A word takes 7 to 13 ms (median).
   Before others get the app: credit the sources of the word lists (Tatoeba, Wikipedia), check the letter table made from Playpen Sans Arabic.
 - 29 Dec, 09:40. **V1 done** and accepted, released with **S3**. On a quiet laptop 95% of the words were visible after 440 to 459 ms in six runs, two for each clip.
-- Open: a word is edited while speaking and a scroll event arrives late (very busy computer): the view follows the voice although it should stay.
-  Seen once in `test_view_stays_with_the_edit_and_follows_the_voice_afterwards`; older than V1. Next: a new line when the writing direction changes.
+- **Fixed** with V2: typing right after a click, before the next frame, scrolled the page to the old place of the text field (slow devices).
+  Found through `test_view_stays_with_the_edit_and_follows_the_voice_afterwards`. Next: a new line when the writing direction changes.
 - **D1's rebuilt `models/browser` belongs to its new, unreleased `web/engine`**: always ship the two together.
 - 29 Dec, 09:32. **Released 5340847** (V1 + S3), live and checked. Old and new version in turns on the server, three runs each: median 538 to 586 and 505 to 564 ms,
   95% 1032 to 1178 and 965 to 1063 ms: not slower. A round trip to the server took 0.16 to 0.27 s at that time.
@@ -217,3 +217,10 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   keep at least one full reading for each phrase.
 - **O2: learning in the browser is feasible** (laptop: 1 photo 73 s, 5 photos 129 s); memory with 5 photos was 538 MB, new way of opening photos not measured yet.
 - The orchestrator stopped further comparisons in D1, O2 and P2: the phone test comes first.
+- 29 Dec, 10:05. **D1 done**, released as 00addaa; the user runs the new phone test. Laptop: recogniser busy 30% instead of 75%, median 0.24 s, 95% 0.74 to 1.2 s (goal 0.5 not met).
+- 29 Dec, 10:30. **O2 done** and accepted. Memory now 221 MB (1 photo) to 307 MB (5). Route `/learning-files/`, tests and ship.sh by the orchestrator. Its phone test page
+  `/static/engine/learning/test.html` goes online with V2, together with O1's files, which it needs. The reader's licence must be settled before anybody else gets it.
+- 29 Dec, 10:50. **V2 done** and accepted, goes online with O1 and O2 (their files, not yet connected to the page).
+- 29 Dec, 11:15. **Phone test of 00addaa** (user's phone, five rounds): median 0.17 to 0.20 s, 95% 1.08 to 1.13 s, finish 0.41 to 0.49 s, busy 51%, start 1.4 s, no slowing down.
+  Decision: offline version in the browser, no Android app for now. **D2** (running, D1's agent): bring the 95% down with the free time, merge P2-reuse.
+- 29 Dec, 12:20. V2 against 00addaa in turns on a quiet laptop, two runs each: 95% 451 and 457 against 451 and 461 ms. Released.
