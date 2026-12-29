@@ -1,0 +1,131 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -53,6 +53,8 @@
+ mod file;
+ #[cfg(target_arch = "wasm32")]
+ mod host_file;
++#[cfg(all(feature = "std", not(target_arch = "wasm32")))]
++mod part_file;
+ // a static library without std carries its allocator (the host's malloc) and panic handler
+ #[cfg(all(not(feature = "std"), not(target_arch = "wasm32"), not(test)))]
+ mod no_std_runtime;
+@@ -179,6 +181,13 @@
+         })
+     }
+ 
++    /// Khatt: as `load_file`, with the pack in the middle of another file, such as an Android app.
++    #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
++    pub fn load_part(pack: &std::path::Path, start: u64, size: u64, vad: &[u8]) -> Result<Models, &'static str> {
++        let file = part_file::File::part(pack, start, size).map_err(|_| "model file: cannot open")?;
++        Ok(Models { asr: crate::model::Model::from_open_file(file)?, vad: Vad::from_onnx(vad)?, para: None, exec: None })
++    }
++
+     /// Khatt: as `load_file`, with the pack read piece by piece from the browser (see `host_file`).
+     #[cfg(target_arch = "wasm32")]
+     pub fn load_from_host(vad: &[u8]) -> Result<Models, &'static str> {
+@@ -247,6 +256,18 @@
+     /// The code of the model's `k`-th language.
+     fn code(&self, k: usize) -> &str {
+         &self.asr.langs[k].code
++    }
++
++    /// Khatt: as `tinyasr_try` in ffi.rs, for Rust, where a panic can be caught: reads a short sound once, to see how well
++    /// a language fits it. Gives the pieces of its words, and the logarithm of how likely each of them is.
++    #[cfg(feature = "std")]
++    pub fn try_on(&self, sound: &[f32], lang: &str) -> Result<Vec<(String, f32)>, String> {
++        let lang = self.one_lang(lang)?;
++        let mut x = sound.to_vec();
++        x.resize(sound.len() + session::TAIL, 0.0);
++        let tokens = self.with_threads(|| self.asr.full(&x, lang, 1, false, None));
++        let piece = |id: usize| self.asr.pieces.get(id).map_or("", |p| p.as_str()).into();
++        Ok(tokens.iter().map(|t| (piece(t.id as usize), t.logp)).collect())
+     }
+ 
+     /// Streaming chunk of the recognizer (ms).
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -19,7 +19,7 @@
+ #[cfg(target_arch = "wasm32")]
+ use crate::host_file::File; // Khatt
+ #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
+-use std::fs::File;
++use crate::part_file::File; // Khatt
+ use crate::pool::{copy, give, zeros};
+ use crate::kernels::{Linear, Packed, Quant, QuantF, Weight, exp, gemm_attn_qk, gemm_attn_wv, ln, sigmoid, tanh};
+ 
+@@ -1484,6 +1484,12 @@
+     #[cold]
+     pub fn from_file(path: &std::path::Path) -> Result<Model, &'static str> {
+         let file = File::open(path).map_err(|_| "model file: cannot open")?;
++        Self::from_tensors(Tensors::parse_file(file)?)
++    }
++
++    /// Khatt: see `Models::load_part`.
++    #[cfg(feature = "std")]
++    pub fn from_open_file(file: File) -> Result<Model, &'static str> {
+         Self::from_tensors(Tensors::parse_file(file)?)
+     }
+ 
+--- /dev/null
++++ b/src/part_file.rs
+@@ -0,0 +1,60 @@
++//! Khatt: a part of a file that looks like a file of its own. In an Android app the models lie uncompressed inside the app's
++//! file; copying them out would take their room twice. They are read, not mapped, so their place needs no alignment.
++
++use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
++use std::path::Path;
++
++pub struct File {
++    whole: std::fs::File, // stands at `start + at`
++    start: u64,
++    size: u64,
++    at: u64,
++}
++
++impl File {
++    pub fn open(path: &Path) -> Result<File> {
++        let size = std::fs::metadata(path)?.len();
++        File::part(path, 0, size)
++    }
++
++    pub fn part(path: &Path, start: u64, size: u64) -> Result<File> {
++        let mut whole = std::fs::File::open(path)?;
++        if start.checked_add(size).is_none_or(|end| end > whole.metadata().map_or(0, |data| data.len())) {
++            return Err(Error::new(ErrorKind::UnexpectedEof, "the file is shorter"));
++        }
++        whole.seek(SeekFrom::Start(start))?;
++        Ok(File { whole, start, size, at: 0 })
++    }
++
++    pub fn metadata(&self) -> Result<&File> {
++        Ok(self)
++    }
++
++    pub fn len(&self) -> u64 {
++        self.size
++    }
++}
++
++impl Read for File {
++    fn read(&mut self, target: &mut [u8]) -> Result<usize> {
++        let most = self.size.saturating_sub(self.at).min(target.len() as u64) as usize;
++        let count = self.whole.read(&mut target[..most])?;
++        self.at += count as u64;
++        Ok(count)
++    }
++}
++
++impl Seek for File {
++    fn seek(&mut self, to: SeekFrom) -> Result<u64> {
++        let at = match to {
++            SeekFrom::Start(at) => Some(at),
++            SeekFrom::Current(step) => self.at.checked_add_signed(step),
++            SeekFrom::End(step) => self.size.checked_add_signed(step),
++        };
++        // Beyond the end is allowed, as in any file; nothing can be read there.
++        let place = at.and_then(|at| self.start.checked_add(at)).ok_or_else(|| Error::other("before the start of the part"))?;
++        self.whole.seek(SeekFrom::Start(place))?;
++        self.at = place - self.start;
++        Ok(self.at)
++    }
++}

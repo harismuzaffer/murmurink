@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From web/style.css and web/icon.svg -->
+<resources>
+    <color name="desk">#e4e2de</color>
+    <color name="text">#22252a</color>
+    <color name="chosen">#14664f</color>
+    <color name="icon_background">#1d4b40</color>
+    <color name="icon_stroke">#f5bd3d</color>
+</resources>

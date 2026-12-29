@@ -1,0 +1,7 @@
+[package]
+name = "khatt-harakat"
+version = "0.1.0"
+edition = "2024"
+description = "The network that chooses the harakat. network.rs is browser/harakat/src/network.rs."
+
+[dependencies]

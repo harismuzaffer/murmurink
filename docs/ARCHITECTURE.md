@@ -66,10 +66,15 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - `python -m khatt.accounts … adopt NAME` copies the data from before the accounts into one.
 
 ## The look of the page
-- `web/look.js` holds the choices of the "Paper" menu, keeps them in `localStorage` (`khatt-page`) and writes them as data attributes
-  on `#sheet`. `style.css` turns them into sizes and colours: `--size` is the writing, `--pitch` the distance between two lines.
-- Ink pictures come from the server as they were written. A colour is an SVG filter over the picture (`index.html`), so no picture
-  is drawn or loaded again. A dark background always uses light ink.
+- `web/look.js` holds the choices of the "Paper" menu and keeps them in `localStorage` (`khatt-page`): a paper with the distance
+  between its lines in millimetres, a number for the size of the writing, and the colours. It writes them on `#sheet`: colours and paper
+  as data attributes, the two numbers as `--lines` and `--number`. `style.css` makes `--pitch` (distance between two lines) and `--size`
+  (of the writing) of them. Writing of size 18 just fits lines of 8 mm; the millimetres only give the proportions.
+- The lines are never nearer than `--room` allows, so that no writing runs into the line above: writing that is too big makes them wider.
+- What was stored before the papers (`size` as a word, `spacing`) is turned into numbers in `look.js`, with the lines it had then.
+- Ink pictures come from the server as they were written. A colour is one SVG filter (`index.html`) over all words together, so no
+  picture is drawn or loaded again. One filter for each picture made new words late on a page full of small writing. What lies
+  behind a word is therefore see-through there. A dark background always uses light ink.
 - `paper.toPicture()` reads the same CSS values. The colours of the filters are the same as `--one-ink`: change both together.
 - `web/styles.js` holds the "Handwriting" menu: learned handwritings (Arabic only) and ready-made styles. Each language remembers its
   own style (`khatt-styles`). A style is a web font in `web/fonts/`, loaded only when a word is shown in it. The word stands there at

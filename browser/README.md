@@ -4,7 +4,8 @@
 `khatt.harakat.setup` have installed. It took 5.5 minutes on the busy laptop and uses no network.
 
 - `browser.patch`: goes on top of `khatt/speech/tinyasr.patch`. Reads the language pack piece by piece from the page, and
-  adds a multiplication for x86 processors that gives the same results.
+  adds a multiplication for x86 processors that gives the same results. Also keeps words from being written twice at the end of a
+  sentence or at a cut (`docs/tickets/A1.md`); the server's recogniser does not have that yet.
 - `port/`: the few functions that the page calls. `harakat/`: `khatt/harakat/network.py` once more, in Rust.
 - The JavaScript is in `web/engine/`, the tests in `tests/engine/`.
 

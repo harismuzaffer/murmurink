@@ -581,6 +581,7 @@ function showLanguage() {
 async function load() {
   const [text] = await Promise.all([keptText.open(), loadHandwritings(), loadAbilities()]);
   paper.restore(text);
+  styles.fitLines(); // the text may have Urdu in it
   showTools();
   getReady();
   paper.redraw(); // also reads the handwriting, which takes a second, before the first word needs it

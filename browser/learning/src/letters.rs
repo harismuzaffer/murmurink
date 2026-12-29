@@ -148,7 +148,7 @@ pub fn as_drawn(word: &[char]) -> Vec<char> {
     order_on_paper(word).into_iter().map(|i| mirrored(word[i])).collect()
 }
 
-fn runs_left_to_right(c: char) -> bool {
+pub fn runs_left_to_right(c: char) -> bool {
     let from_the_right = matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfeff | 0x10800..=0x10fff | 0x1e800..=0x1efff);
     is_digit(c) || is_letter(c) && !from_the_right
 }

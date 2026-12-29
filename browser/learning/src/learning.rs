@@ -4,11 +4,12 @@ use crate::cutting::{Group, INK, Line, Part, Piece, cut_line, has_arm, row_at};
 use crate::drawing::{Drawing, Placed, draw_word, gap, left_of, paste};
 use crate::font::BaseFont;
 use crate::grid::{Grid, Sparse};
-use crate::letters::{Kind, Letter, Side, clean, every_form, is_letter, is_mark, words};
+use crate::letters::{Kind, Letter, Side, clean, every_form, is_letter, is_mark, runs_left_to_right, words};
 use crate::numbers::{Random, interpolate, median, median_f32, sum};
 use crate::page::{InkPage, guess_line_counts, line_centres, read_page, split_lines, turned};
 use crate::reader::{Found, Reader, Scores, best_path, highest};
 use crate::samples::{Gaps, Hand, Mark, Repair, Sample, is_ink, joint_at, side_gap, with_mark};
+use crate::threads::leave_if_stopped;
 use crate::vision::{Piece as Stroke, dilate, largest, pieces, to_byte};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -27,6 +28,11 @@ const TIE: f64 = 0.005; // a smaller difference says nothing
 const MISSED_LETTERS: f64 = 0.05; // doubt added for missed letters
 const UNREADABLE: f64 = 0.30;
 const FEWEST_LETTERS: usize = 30;
+const FIRST_LINES: usize = 5; // from all over the page, to see whether it is in Latin letters
+const MOSTLY: usize = 4; // so many times more Latin letters than Arabic ones: not an Arabic page
+// Shares of the progress on one page
+const CLEANED: f64 = 0.1;
+const READ: f64 = 0.95;
 const VOWEL_MARKS: f64 = 0.05; // harakat per letter
 const MAX_CUT_COST: f64 = 1.1; // above this the cut does not go through a clean joining stroke
 const FAMILY: usize = 4; // letters needed to tell which size is usual
@@ -60,17 +66,19 @@ impl Learner {
     }
 
     /// Read one page and cut its lines into letters. A page with an empty text is read by the reader itself.
-    pub fn take_apart(&mut self, grey: Grid<u8>, text: &str) -> Result<(), Problem> {
+    /// `progress` gets the share of this page that is done.
+    pub fn take_apart(&mut self, grey: Grid<u8>, text: &str, progress: &mut dyn FnMut(f64)) -> Result<(), Problem> {
         let written: Vec<Vec<char>> = words(text);
         let (page, layout) = if written.is_empty() {
-            read_layout(grey, &self.reader)?
+            read_layout(grey, &self.reader, progress)?
         } else {
-            find_layout(grey, text.lines().filter(|line| !line.trim().is_empty()).count(), &written, &self.reader)?
+            find_layout(grey, text.lines().filter(|line| !line.trim().is_empty()).count(), &written, &self.reader, progress)?
         };
         let vowel_marks = has_vowel_marks(&layout.read(&self.reader).concat());
         let mut lines = Vec::new();
         for ((ink, words), read) in layout.lines.iter().zip(&layout.texts).zip(&layout.scores) {
             if !words.is_empty() {
+                leave_if_stopped();
                 let found = self.reader.locate(&read.0, read.1, words);
                 lines.push(cut_line(ink.unpack(), words, &found, page.stroke, &self.font, vowel_marks, written.is_empty()));
             }
@@ -115,9 +123,35 @@ impl Layout {
 struct Splitter<'a> {
     reader: &'a Reader,
     known: Vec<(u64, Reading)>, // the oldest one first
+    progress: &'a mut dyn FnMut(f64),
+    expected: usize, // lines, if the page is easy
+    done: f64, // the progress
 }
 
-impl Splitter<'_> {
+impl<'a> Splitter<'a> {
+    fn new(reader: &'a Reader, progress: &'a mut dyn FnMut(f64)) -> Splitter<'a> {
+        progress(CLEANED);
+        Splitter { reader, known: Vec::new(), progress, expected: 0, done: CLEANED }
+    }
+
+    /// Whether the page is clearly in Latin letters. The reader knows them, but only Arabic ones can be learned, and without
+    /// this check it would try every direction and many line counts. A few lines tell; they need not be read again.
+    fn is_latin(&mut self, ink: &Grid<f32>, count: usize) -> bool {
+        let lines = split_lines(ink, &line_centres(ink, count));
+        self.expected = self.expected.max(lines.len());
+        let first = lines.len().min(FIRST_LINES);
+        let (mut latin, mut arabic) = (0, 0);
+        for i in 0..first {
+            let read = self.read(&lines[(2 * i + 1) * lines.len() / (2 * first)]);
+            if doubt_of(std::slice::from_ref(&read)) < UNREADABLE {
+                let letters = self.reader.read(read.0.rows().rev()).chars().filter(|&c| is_letter(c)).collect::<Vec<_>>();
+                let from_the_left = letters.iter().filter(|&&c| runs_left_to_right(c)).count();
+                (latin, arabic) = (latin + from_the_left, arabic + letters.len() - from_the_left);
+            }
+        }
+        latin >= FEWEST_LETTERS && latin > MOSTLY * arabic
+    }
+
     /// Split a page into this many lines, or fewer if some are empty.
     fn split(&mut self, ink: &Grid<f32>, count: usize) -> Layout {
         let centres = line_centres(ink, count);
@@ -138,6 +172,10 @@ impl Splitter<'_> {
             return reading.clone();
         }
         let reading = Rc::new(self.reader.scores(&ink));
+        // How many lines there will be is not known: a page that is hard to read is split in other ways too. So each line
+        // takes a share of what is left.
+        self.done += (READ - self.done) * (1.0 - (-2.0 / self.expected.max(1) as f64).exp());
+        (self.progress)(self.done);
         self.known.push((key, reading.clone()));
         while self.known.iter().map(|(_, reading)| reading.0.data.len()).sum::<usize>() > MOST_SCORES {
             self.known.remove(0);
@@ -177,13 +215,17 @@ fn once(counts: &[usize]) -> Vec<usize> {
 }
 
 /// Find the lines of the page and the words on each, turning a sideways page if needed.
-fn find_layout(grey: Grid<u8>, line_count: usize, text: &[Vec<char>], reader: &Reader) -> Result<(InkPage, Layout), Problem> {
+fn find_layout(grey: Grid<u8>, line_count: usize, text: &[Vec<char>], reader: &Reader,
+               progress: &mut dyn FnMut(f64)) -> Result<(InkPage, Layout), Problem> {
     let page = clean_page(grey)?;
-    let mut splitter = Splitter { reader, known: Vec::new() };
+    let mut splitter = Splitter::new(reader, progress);
     for quarter_turns in [0, 1, 3, 2] {
         let other;
         let ink = if quarter_turns == 0 { &page.ink } else { other = turned(&page.ink, quarter_turns); &other };
         let guess = guess_line_counts(ink)[0];
+        if splitter.is_latin(ink, guess) {
+            break;
+        }
         // Trying other line counts on a turned page as well would only make a refusal slower.
         // The usual mistakes of the guess are one line more or less, or two lines taken for one.
         let mut counts = vec![guess];
@@ -209,13 +251,17 @@ struct PageReading {
 }
 
 /// Find the lines of the page and read the words on each, turning a sideways page if needed.
-fn read_layout(grey: Grid<u8>, reader: &Reader) -> Result<(InkPage, Layout), Problem> {
+fn read_layout(grey: Grid<u8>, reader: &Reader, progress: &mut dyn FnMut(f64)) -> Result<(InkPage, Layout), Problem> {
     let page = clean_page(grey)?;
-    let mut splitter = Splitter { reader, known: Vec::new() };
+    let mut splitter = Splitter::new(reader, progress);
     let (mut best, mut doubts) = (None, Vec::new());
     for quarter_turns in [0, 1, 3, 2] {
         let ink = turned(&page.ink, quarter_turns);
-        let found = read_with_counts(&ink, quarter_turns, around(guess_line_counts(&ink)[0]), &mut splitter);
+        let guess = guess_line_counts(&ink)[0];
+        if splitter.is_latin(&ink, guess) {
+            return Err("unreadable_page");
+        }
+        let found = read_with_counts(&ink, quarter_turns, around(guess), &mut splitter);
         doubts.push((quarter_turns, found.as_ref().map_or(f64::INFINITY, |found| found.doubt)));
         best = clearer(best, found);
         if best.as_ref().is_some_and(|best| best.doubt < CLEAR_PAGE) {

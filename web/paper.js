@@ -32,6 +32,7 @@ export class Paper {
     this.handwriting = 0; // counts up when the handwriting changes, and all ink with it
     this.following = true;
     this.lines = document.createElement("div");
+    this.lines.className = "lines";
     this.lines.setAttribute("aria-hidden", "true"); // the editor's text field is what a screen reader reads
     this.baselineMark = document.createElement("span");
     this.baselineMark.className = "baseline-mark";
@@ -237,6 +238,9 @@ export class Paper {
     }
     putInOrder(this.lines, lines.map(({ line }) => line.element));
     lines.forEach(({ line, words }) => showLine(line, words, this.blankDirection));
+    // The margin of a ruled page is on the side where its first line starts.
+    const { dir } = lines[0].line.element;
+    if (this.sheet.dataset.starts !== dir) this.sheet.dataset.starts = dir;
   }
 
   // An empty last line shows where the next word will go, unless the cursor is in the text.

@@ -72,7 +72,7 @@ Status: TODO, DOING, DONE, BLOCKED. Edited only by the orchestrator.
 1. Read docs/tickets/T1.md, T2.md, B2.md and B3.md for where each agent stopped.
 2. T2: finish re-checking the 20 fixes.
 3. T1: finish the speech exam (evaluation/exam_speech.py); freeze khatt/handwriting/, then run evaluation/exam_handwriting.py.
-4. Quiet machine, about 10 minutes: /tmp/claude-1000/s/659293091723/scratchpad/i1/compare.sh (lost after a reboot) for the 20-35 ms slowdown.
+4. Quiet machine, about 10 minutes: a script (lost after a reboot) for the 20-35 ms slowdown.
 5. W1: README and user guide. Then ask the user about deleting the unused speech models (12 GB).
 Not tested by anyone: real microphone, real phone photo, the suggested passage copied by hand.
 
@@ -255,3 +255,11 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   (1f0): 298 / 158 / 135 ms with 1 / 2 / 3 threads. In dictation busy 89%, at most 0.44 s behind. App: 38 s of Arabic took 22, 28 and 33 s of work, once 3.0 s behind.
   D2 spends free time on re-readings on purpose; on a phone that makes heat, and heat makes it slow. A1 continues: fewer readings, better cores.
 - 29 Dec, 16:15. **A3 done** and accepted (docs/tickets/A3.md): the page works without a server, backups of handwritings go from the website into the app. Reviewed by the orchestrator. Release: the website part.
+
+## 29 Dec, evening: the Android app comes into the project
+- Live on the website: Murmurink, no cursor before the text is pressed, backups, language question for a handwriting (10bfc43).
+- Merged: C2 repeats, A1 native engine (heat measured on the phone: +0.1 degree in 3 minutes, before +0.7 to +2.1), A2 app, N1 papers and size.
+- Running: review of the engine and the app by somebody who did not write them; E1 English handwriting; U1 Urdu handwriting.
+- Next: fixes from the review, one new app version, tests on the phone, then the website.
+- 29 Dec, night. **Decided by the user:** nobody else gets the app or the site, so licences do not matter now and no reader of our own is trained.
+  docs/research/licences.md is there in case that changes. Order: Android app, then the website on the user's device (**O3**, running in a copy).

@@ -5,8 +5,8 @@
 
 const SHOW_AFTER = 0.14;
 const SETTLE_AFTER = 1.0;
-const PAUSE_AFTER = 1.2;
-const PAUSE_OVERLAP = 0.5; // a word that starts so soon before a pause is noticed may already be a new one
+export const PAUSE_AFTER = 1.2;
+export const PAUSE_OVERLAP = 0.5; // a word that starts so soon before a pause is noticed may already be a new one
 const SAME_WORD_WITHIN = 0.6; // seconds a word's time may move between two passes
 const MARKS = new Set(".،؟!؛:…\"'«»,?;");
 const GUESSED_END = new Set(".،…");
@@ -29,6 +29,11 @@ export class Settler {
   // `read`, when readings are rare: { words: how many of the words the last reading wrote, count: readings so far }.
   // Then a word settles only after two readings agreed on it. Without `read`, time alone decides, as in Python.
   update(now, words, committed = 0, read = null) {
+    return this.transcript(this.advance(now, words, committed, read));
+  }
+
+  // As `update`, but gives only the newest words. Words that settled long ago may be missing in `words`.
+  advance(now, words, committed = 0, read = null) {
     const fresh = this.openWords(words);
     this.read = read;
     this.noteChanges(now, fresh, words.length - fresh.length);
@@ -37,7 +42,7 @@ export class Settler {
     while (count < fresh.length && (count < final || this.isSteady(now, count, fresh.length))) count++;
     if (final < count && count === fresh.length) this.silentUntil = now - PAUSE_OVERLAP;
     this.settle(fresh.slice(0, count));
-    return this.transcript(this.visible(now, fresh.slice(count)));
+    return this.visible(now, fresh.slice(count));
   }
 
   // The recording is over: settle whatever is left.
@@ -49,6 +54,11 @@ export class Settler {
 
   transcript(newest) {
     return { settled: [...this.settled], newest, times: [...this.times] };
+  }
+
+  // Whether an earlier transcript is no longer true, now that these are the newest words. Settled words never change.
+  differs({ settled, newest: before }, newest) {
+    return settled.length !== this.settled.length || !isSameList(before, newest);
   }
 
   // The words after the settled ones.
@@ -119,6 +129,8 @@ export class Settler {
     return [...visible];
   }
 }
+
+export const isSameList = (a, b) => a.length === b.length && a.every((one, index) => one === b[index]);
 
 // The word without marks around it.
 function bare(text) {

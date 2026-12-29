@@ -1,6 +1,8 @@
 // Gives the user a file: a normal download, or in the Android app its "save as", because downloads do not work there.
 import { Problem } from "./problem.js";
 
+let saves = 0; // each has its number, which the app repeats in its answer
+
 // Resolves to false if the user changed their mind; a browser does not tell.
 export async function saveFile(file, name) {
   if ("khattApp" in window) return askApp(file, name);
@@ -15,9 +17,16 @@ export async function saveFile(file, name) {
 
 async function askApp(file, name) {
   const data = await toBase64(file);
+  const id = ++saves;
   const type = await new Promise((resolve) => {
-    window.khattApp.onmessage = (event) => resolve(JSON.parse(event.data).type);
-    window.khattApp.postMessage(JSON.stringify({ type: "save", name, data }));
+    const hear = (event) => {
+      const answer = JSON.parse(event.data);
+      if (answer.id !== id) return; // for another save, after a second tap
+      window.khattApp.removeEventListener("message", hear);
+      resolve(answer.type);
+    };
+    window.khattApp.addEventListener("message", hear);
+    window.khattApp.postMessage(JSON.stringify({ type: "save", id, name, data }));
   });
   if (type === "saved") return true;
   if (type === "cancelled") return false;

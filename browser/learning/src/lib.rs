@@ -100,7 +100,7 @@ pub unsafe extern "C" fn learning_load(session: &mut Session, weights: *const u1
 pub unsafe extern "C" fn learning_read(session: &mut Session, text: *const u8, size: usize) -> bool {
     let grey = session.pages.remove(0).finished();
     let text = String::from_utf8_lossy(unsafe { from_raw_parts(text, size) });
-    session.keep(|learner| learner.take_apart(grey, &text)).is_some()
+    session.keep(|learner| learner.take_apart(grey, &text, &mut report)).is_some()
 }
 
 /// Makes the hand after the last page. False if there is a problem.

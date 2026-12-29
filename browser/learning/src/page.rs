@@ -2,6 +2,7 @@
 //! the reasons for the numbers are. Large pictures are given up as soon as possible, because a phone has little memory.
 use crate::grid::{Grid, Sparse};
 use crate::numbers::{interpolate, median, median_f32, percentile, round, sum};
+use crate::threads::leave_if_stopped;
 use crate::vision::*;
 
 pub const LONG_SIDE: usize = 2800;
@@ -66,6 +67,7 @@ impl Intake {
 /// `LONG_SIDE` pixels.
 pub fn read_page(grey: Grid<u8>) -> Option<InkPage> {
     let mut ink = darkness_of(&grey);
+    leave_if_stopped();
     drop(grey);
     let mut counts = [0u64; 256];
     ink.data.iter().for_each(|&v| counts[(v * 255.0) as u8 as usize] += 1);
@@ -80,17 +82,22 @@ pub fn read_page(grey: Grid<u8>) -> Option<InkPage> {
     let (low, range) = ((0.45 * level) as f32, typical - (0.45 * level) as f32);
     ink.data.iter_mut().for_each(|v| *v = ((*v - low) / range).clamp(0.0, 1.0));
     let stroke = stroke_width(&ink);
+    leave_if_stopped();
     let stroke = erase_ruled_lines(&mut ink, stroke);
+    leave_if_stopped();
     erase_crossed_out(&mut ink, stroke);
+    leave_if_stopped();
     erase_specks_and_folds(&mut ink, stroke);
     if (ink.data.iter().filter(|&&v| v > SOLID).count() as f64 / ink.data.len() as f64) < 0.0005 {
         return None; // nothing but rules or dirt
     }
+    leave_if_stopped();
     let mut inside = ink.map(|v| (v > SOLID) as u8);
     erode(&mut inside, 3, 3);
     let levels: Vec<f64> = dark.data.iter().zip(&inside.data).filter(|(_, inside)| **inside > 0).map(|(&v, _)| v as f64).collect();
     let darkness = if levels.is_empty() { (255.0 * (1.0 - typical)) as f64 } else { 255.0 - median(&levels) };
     drop((dark, inside, levels));
+    leave_if_stopped();
     Some(InkPage { ink: straighten(ink), stroke, darkness })
 }
 

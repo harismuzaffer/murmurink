@@ -155,10 +155,10 @@ def test_nastaliq_lines_are_higher_before_the_first_word(page):
     assert page.evaluate(PITCH) == usual
 
 
-@pytest.mark.parametrize("size", ["small", "large"])
+@pytest.mark.parametrize("size", [7, 28])
 def test_every_style_fits_its_ruling_in_other_sizes(page, size):
     Speaker(page, languages=LANGUAGES)
-    choose(page, size=size, spacing="tight")
+    choose(page, paper="squared", size=size)
     write(page, "\n".join(["# " + TEXT["en"][:12], TEXT["en"], TEXT["ar"], TEXT["ur"]]))
     page.evaluate("document.fonts.ready")
     rows = page.evaluate(ROWS)

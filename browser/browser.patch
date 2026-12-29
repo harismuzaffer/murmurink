@@ -1,5 +1,5 @@
 diff --git a/src/ffi.rs b/src/ffi.rs
-index bdeb01c..e813894 100644
+index 4af6f68..af1e7c8 100644
 --- a/src/ffi.rs
 +++ b/src/ffi.rs
 @@ -497,6 +497,29 @@ pub unsafe extern "C" fn tinyasr_session_set_phrases(s: *mut CSession, phrases:
@@ -507,7 +507,7 @@ index 3c57bf2..fe23cb8 100644
                  let map: Vec<i64> = (from..heard).filter(|i| !(heard - 8..heard - 8 + cut).contains(i)).map(|i| i as i64).collect();
                  let mut audio: Vec<f32> = map.iter().flat_map(|&i| &sound[i as usize * 2 * ROW..(i as usize + 1) * 2 * ROW]).copied().collect();
 diff --git a/src/session.rs b/src/session.rs
-index 93e3d5a..8888804 100644
+index 93e3d5a..954f341 100644
 --- a/src/session.rs
 +++ b/src/session.rs
 @@ -23,8 +23,6 @@ use crate::{Event, Models, Options, Word};
@@ -634,7 +634,34 @@ index 93e3d5a..8888804 100644
          let k = ((keep - self.aud0) / FR).max(0) as usize;
          let k = k.min(self.aud.len() / FR as usize);
          self.aud.drain(..k * FR as usize);
-@@ -352,6 +406,65 @@ impl<'m> Session<'m> {
+@@ -294,9 +348,9 @@ impl<'m> Session<'m> {
+         self.out(ws, ws.iter().enumerate().map(|(i, w)| if i == 0 && self.ended { cap(&w.w) } else { w.w.clone() }), self.last_end)
+     }
+ 
+-    /// Frozen words go out once (commit); the open region and the live tail on every change.
+-    #[cold]
+-    fn display(&mut self) {
++    /// Khatt: the stream's words that no re-decode has written yet. One function for the screen and for the end of a
++    /// sentence, which wrote its last word twice when only the screen left out repeats.
++    fn unread(&self) -> Vec<W> {
+         // stream words after the last word the re-decode wrote (not after the audio it saw: if it wrote nothing for
+         // the end, the stream's words stay)
+         let o0 = self.open0 as f64 / SR as f64;
+@@ -326,6 +380,13 @@ impl<'m> Session<'m> {
+             }
+             tw.drain(..k);
+         }
++        tw
++    }
++
++    /// Frozen words go out once (commit); the open region and the live tail on every change.
++    #[cold]
++    fn display(&mut self) {
++        let tw = self.unread();
+         // the tail's first letter is capitalized as one string (the first word with a letter)
+         let mut open = self.cap_first(&self.open);
+         let from = open.last().map_or(self.last_end, |w| w.end as f64); // the tail goes on after the open words
+@@ -352,6 +413,68 @@ impl<'m> Session<'m> {
          }
      }
  
@@ -686,7 +713,10 @@ index 93e3d5a..8888804 100644
 +        if let (Some(a), Some(b)) = (t0, self.now()) {
 +            self.gap = self.pace.rest * (b - a) * SR as f64;
 +        }
-+        let fresh: Vec<W> = words(&self.m.asr.pieces, &tk, 0.0).into_iter().filter(|w| (w.t + w.te) / 2.0 >= cut).collect();
++        let all = words(&self.m.asr.pieces, &tk, 0.0);
++        let (context, mut fresh): (Vec<W>, Vec<W>) = all.into_iter().partition(|w| (w.t + w.te) / 2.0 < cut);
++        let kept: Vec<(f64, String)> = self.open[j.saturating_sub(3)..j].iter().map(|w| (w.te, norm(&w.w))).collect();
++        fresh.drain(..heard_again(&kept, &context, &fresh));
 +        self.full_at = b * FR;
 +        self.full_dirty = false;
 +        self.ntok = self.stoks.len();
@@ -700,7 +730,7 @@ index 93e3d5a..8888804 100644
      fn redecode(&mut self, final_pass: bool) {
          // left context, by how the last sentence was cut: none after an end of utterance, 1 s after a dot inside a
          // re-decode, 4 s after a forced cut mid-sentence
-@@ -369,29 +482,21 @@ impl<'m> Session<'m> {
+@@ -369,34 +492,29 @@ impl<'m> Session<'m> {
              return;
          }
          let t0 = self.now();
@@ -734,7 +764,16 @@ index 93e3d5a..8888804 100644
          let all = words(&self.m.asr.pieces, &tk, 0.0);
          let prev = core::mem::take(&mut self.open);
          // the left context's own words are dropped
-@@ -418,6 +523,7 @@ impl<'m> Session<'m> {
+         let o0 = self.open0 as f64 / SR as f64 - 0.02;
+-        let mut open: Vec<W> = all.into_iter().filter(|w| w.t >= o0).collect();
++        let (context, mut open): (Vec<W>, Vec<W>) = all.into_iter().partition(|w| w.t < o0);
++        if self.ctx_len > 0 {
++            open.drain(..heard_again(&self.last_frozen, &context, &open)); // Khatt
++        }
+         // a re-decode never takes away words that two in a row wrote: if it wrote fewer words than the last one, those
+         // before its first word stay. A word only one of them wrote goes: over the first moments of a sound the model
+         // often guesses words nobody said, and the next re-decode, hearing more, writes others. One that writes nothing at
+@@ -418,6 +536,7 @@ impl<'m> Session<'m> {
          self.prev_ends = core::mem::replace(&mut self.open_ends, ends);
          self.open = open;
          self.full_at = b * FR;
@@ -742,7 +781,7 @@ index 93e3d5a..8888804 100644
          self.full_dirty = false;
          self.ntok = self.stoks.len();
          self.commit(false);
-@@ -471,10 +577,10 @@ impl<'m> Session<'m> {
+@@ -471,10 +590,10 @@ impl<'m> Session<'m> {
              return;
          }
          // no dot: when the re-decoded audio passes CAP, cut at the longest pause between words
@@ -755,7 +794,19 @@ index 93e3d5a..8888804 100644
              }
          }
      }
-@@ -529,7 +635,7 @@ impl<'m> Session<'m> {
+@@ -486,10 +605,8 @@ impl<'m> Session<'m> {
+         if self.full_dirty || self.full_at < self.pos - FR {
+             self.redecode(true);
+         }
+-        let o0 = self.open0 as f64 / SR as f64;
+-        let after = self.open.last().map_or(o0, |w| w.te + 0.04);
+         let lim = p0 as f64 / SR as f64 + 0.5;
+-        let extra: Vec<W> = self.stream_words().into_iter().filter(|w| w.t >= after && w.t >= o0 && w.t < lim).collect();
++        let extra: Vec<W> = self.unread().into_iter().filter(|w| w.t < lim).collect();
+         self.open.extend(extra);
+         self.spoke = false;
+         self.unfinished = false;
+@@ -529,7 +646,7 @@ impl<'m> Session<'m> {
          if self.open.last().is_none_or(|w| !open_end(&w.w, lang)) {
              return;
          }
@@ -764,7 +815,7 @@ index 93e3d5a..8888804 100644
          let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
          let Some(p) = self.finished_speaking(from, (PAD - self.quiet.min(PAD)) as usize) else { return };
          self.ev.push(Event::Eou { at: self.pos as f32 / SR as f32, p });
-@@ -546,14 +652,19 @@ impl<'m> Session<'m> {
+@@ -546,14 +663,19 @@ impl<'m> Session<'m> {
          self.pos += FR;
          if !self.skip_stream {
              let t0 = self.now();
@@ -786,7 +837,7 @@ index 93e3d5a..8888804 100644
                      self.skip_stream = true;
                      self.stoks.clear();
                  }
-@@ -580,7 +691,7 @@ impl<'m> Session<'m> {
+@@ -580,7 +702,7 @@ impl<'m> Session<'m> {
              let q = self.quiet + 1;
              self.quiet = q; // end_sentence reads where the pause began
              let head = self.m.asr.has_head();
@@ -795,7 +846,7 @@ index 93e3d5a..8888804 100644
              if head && !self.opt.low_cpu && q == 6 {
                  let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
                  if let Some(p) = self.finished_speaking(from, 0) {
-@@ -629,7 +740,7 @@ impl<'m> Session<'m> {
+@@ -629,7 +751,7 @@ impl<'m> Session<'m> {
              self.full_dirty = true; // the stream heard something even if the VAD did not say so
          }
          // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
@@ -804,7 +855,7 @@ index 93e3d5a..8888804 100644
          // not on the first moments of a sound: the model guesses whole words from 40 ms of it
          let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
          if self.full_dirty
-@@ -638,8 +749,12 @@ impl<'m> Session<'m> {
+@@ -638,12 +760,30 @@ impl<'m> Session<'m> {
              && (self.pos - self.full_at) as f64 >= self.gap
              && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh)
          {
@@ -818,3 +869,21 @@ index 93e3d5a..8888804 100644
          self.display();
      }
  }
+ 
++/// Khatt: how many of the words `new` are the last ones of `kept`, which stand before a cut (end s, norm). With other audio
++/// before it, the model can time a word a little later than last time: then it lies behind the cut, and would be written
++/// twice. `context` is what the same reading wrote before the cut: a word that was said twice stands there too, where it was,
++/// and the second one comes later than words are moved (0.15 to 0.3 s seen).
++fn heard_again(kept: &[(f64, String)], context: &[W], new: &[W]) -> usize {
++    let still_there = |(te, o): &(f64, String)| context.iter().any(|w| norm(&w.w) == *o && (w.te - te).abs() < 0.5);
++    let moved = |&n: &usize| {
++        let last = &kept[kept.len() - n..];
++        let is_same = new.iter().zip(last).all(|(w, (_, o))| norm(&w.w) == *o);
++        is_same && new[0].te < last[0].0 + 0.4 && !last.iter().any(still_there)
++    };
++    (1..=kept.len().min(new.len())).rev().find(moved).unwrap_or(0)
++}
++
+ /// What a full pass sees of frames starting at frame `a`: silence before the first speech cut to 1 s, pauses over
+ /// 1.6 s to 0.8 + 0.8 s (Silero can mark speech ~0.5 s late; ~2 s of leading silence made the model write nothing for a
+ /// whole sentence), and 0.8 s of silence after. Returns the audio and the original frame of each kept frame.

@@ -1,5 +1,8 @@
 //! Shares work between threads, if the page has any. Without them, everything runs one after the other.
 
+/// For long steps that share out nothing: a native program stops here if it must. The browser just ends the worker.
+pub fn leave_if_stopped() {}
+
 /// Do `work` for each number below `count`, in any order, perhaps at the same time.
 #[cfg(not(target_feature = "atomics"))]
 pub fn for_each(count: usize, work: &(dyn Fn(usize) + Sync)) {

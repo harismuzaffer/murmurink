@@ -1,0 +1,69 @@
+--- a/src/kernel.rs
++++ b/src/kernel.rs
+@@ -110,30 +110,54 @@
+ }
+ 
+ /// Four numbers at a time.
++#[cfg(target_arch = "aarch64")]
+ mod four {
+-    use std::arch::wasm32::*;
++    use std::arch::aarch64::*;
+ 
+     #[inline(always)]
+-    pub unsafe fn load(from: *const f32) -> v128 {
+-        unsafe { v128_load(from.cast()) }
++    pub unsafe fn load(from: *const f32) -> float32x4_t {
++        unsafe { vld1q_f32(from) }
+     }
+ 
+     /// The same number four times.
+     #[inline(always)]
+-    pub unsafe fn same(from: *const f32) -> v128 {
+-        unsafe { v128_load32_splat(from.cast()) }
++    pub unsafe fn same(from: *const f32) -> float32x4_t {
++        unsafe { vld1q_dup_f32(from) }
+     }
+ 
+     #[inline(always)]
+-    pub unsafe fn store(to: *mut f32, numbers: v128) {
+-        unsafe { v128_store(to.cast(), numbers) }
++    pub unsafe fn store(to: *mut f32, numbers: float32x4_t) {
++        unsafe { vst1q_f32(to, numbers) }
+     }
+ 
+     #[inline(always)]
+-    pub fn add_product(sum: v128, a: v128, b: v128) -> v128 {
+-        #[cfg(target_feature = "relaxed-simd")]
+-        return f32x4_relaxed_madd(a, b, sum);
+-        #[cfg(not(target_feature = "relaxed-simd"))]
+-        f32x4_add(sum, f32x4_mul(a, b))
++    pub unsafe fn add_product(sum: float32x4_t, a: float32x4_t, b: float32x4_t) -> float32x4_t {
++        unsafe { vfmaq_f32(sum, a, b) }
+     }
+ }
++
++#[cfg(target_arch = "x86_64")]
++mod four {
++    use std::arch::x86_64::*;
++
++    #[inline(always)]
++    pub unsafe fn load(from: *const f32) -> __m128 {
++        unsafe { _mm_loadu_ps(from) }
++    }
++
++    /// The same number four times.
++    #[inline(always)]
++    pub unsafe fn same(from: *const f32) -> __m128 {
++        unsafe { _mm_set1_ps(*from) }
++    }
++
++    #[inline(always)]
++    pub unsafe fn store(to: *mut f32, numbers: __m128) {
++        unsafe { _mm_storeu_ps(to, numbers) }
++    }
++
++    #[inline(always)]
++    pub unsafe fn add_product(sum: __m128, a: __m128, b: __m128) -> __m128 {
++        unsafe { _mm_add_ps(sum, _mm_mul_ps(a, b)) }
++    }
++}

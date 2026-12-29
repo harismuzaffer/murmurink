@@ -17,7 +17,9 @@ export class DeviceSocket {
     this.inks = new Map(); // by text and seed; null: could not be drawn
     this.drawing = new Map(); // { promise, stop } of the words that are being drawn
     this.state = null; // the newest transcript: { settled, newest, times, languages, language, isFinal, isBehind }
-    this.sent = []; // the words that the page has
+    this.finished = 0; // so many first words are settled and out with their last ink: they are never looked at again
+    this.seen = new Map(); // how often each text is among them
+    this.sent = []; // the words after them that the page has
     this.isPublishing = false;
     this.isImproving = false;
     this.toImprove = null; // the newest state that was sent, but not yet searched for fixes
@@ -136,21 +138,37 @@ export class DeviceSocket {
     this.closeWhenDone();
   }
 
-  // The words of a transcript. The seed counts repeats, so a repeated word is not a copy.
+  // The words of a transcript after the finished ones. The seed counts repeats, so a repeated word is not a copy.
   wordsOf({ settled, newest, languages = [] }) {
     const seen = new Map();
-    return [...settled, ...newest].map((text, index) => {
-      const count = seen.get(text) ?? 0;
+    return [...settled.slice(this.finished), ...newest].map((text, index) => {
+      const id = this.finished + index;
+      const count = seen.get(text) ?? this.seen.get(text) ?? 0;
       seen.set(text, count + 1);
-      return { text, seed: count % VARIANTS, settled: index < settled.length, language: languages[index] ?? this.language };
+      return { id, text, seed: count % VARIANTS, settled: id < settled.length, language: languages[id] ?? this.language };
     });
   }
 
-  // Starts drawing missing words and waits a moment for them. Words of other languages than Arabic get no ink: a
-  // handwriting has only some of their letters, and a mix of ink and font looks untidy.
+  // `words` are out.
+  finish(words) {
+    const isOpen = (word) => !word.settled || (this.hasInk(word) && !this.inks.has(keyOf(word)));
+    const open = words.findIndex(isOpen);
+    const finished = words.slice(0, open < 0 ? words.length : open);
+    for (const { text } of finished) this.seen.set(text, (this.seen.get(text) ?? 0) + 1);
+    this.finished += finished.length;
+    this.sent = this.sent.slice(finished.length);
+  }
+
+  // Words of other languages than Arabic get no ink: a handwriting has only some of their letters, and a mix of ink and font
+  // looks untidy.
+  hasInk({ language }) {
+    return this.handwriting !== null && language === ARABIC;
+  }
+
+  // Starts drawing missing words and waits a moment for them.
   async draw(words) {
     if (this.handwriting === null) return;
-    const wanted = new Map(words.filter(({ language }) => language === ARABIC).map((word) => [keyOf(word), word]));
+    const wanted = new Map(words.filter((word) => this.hasInk(word)).map((word) => [keyOf(word), word]));
     for (const [key, { stop }] of this.drawing) {
       if (wanted.has(key)) continue;
       stop(); // the recogniser changed its mind
@@ -187,19 +205,20 @@ export class DeviceSocket {
 
   // Sends the words from the first one that differs from what the page has.
   sendText(words, { isFinal, languages, language }) {
-    const now = words.map((word, id) => ({
-      id, text: word.text, settled: word.settled,
-      ink: word.language === ARABIC ? this.inks.get(keyOf(word)) ?? null : null,
+    const now = words.map((word) => ({
+      id: word.id, text: word.text, settled: word.settled,
+      ink: this.hasInk(word) ? this.inks.get(keyOf(word)) ?? null : null,
       ...(languages?.length && { language: word.language }), // only told if other languages are noticed
     }));
     let same = 0;
     while (same < Math.min(now.length, this.sent.length) && isSame(now[same], this.sent[same])) same++;
     const isKnown = same === now.length && same === this.sent.length && language === this.sentLanguage;
     if (isKnown && (!isFinal || this.isFinalSent)) return;
+    this.answer({ type: "text", settled_from: this.finished + same, words: now.slice(same), final: isFinal, ...(language && { language }) });
     this.sent = now;
     this.sentLanguage = language;
     this.isFinalSent = isFinal;
-    this.answer({ type: "text", settled_from: same, words: now.slice(same), final: isFinal, ...(language && { language }) });
+    this.finish(words);
   }
 
   // --- Fixes and harakat

@@ -1,0 +1,7 @@
+[package]
+name = "khatt-learning"
+version = "0.1.0"
+edition = "2024"
+description = "Learns a handwriting from page photos. All but lib.rs and threads.rs is browser/learning/src."
+
+[dependencies]

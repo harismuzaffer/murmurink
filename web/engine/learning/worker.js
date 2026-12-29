@@ -22,14 +22,17 @@ self.onmessage = async ({ data }) => {
 async function learn({ pages, folder, threads }) {
   for (const [i, { file }] of pages.entries()) await checkPicture(file, i + 1);
   const files = await load(folder, threads);
-  const program = await LearningProgram.start(files, files.helpers, (done) => report(READ + (1 - READ) * done));
+  let [from, to] = [READY, READ]; // of the progress bar, for the present step
+  const program = await LearningProgram.start(files, files.helpers, (done) => report(from + (to - from) * done));
   for (const [i, { file }] of pages.entries()) await unpack(file, i + 1, program);
   await program.loadReader(files);
   report(READY);
   for (const [i, { text }] of pages.entries()) {
+    [from, to] = [i, i + 1].map((count) => READY + (READ - READY) * count / pages.length);
     stopAt(program.readPage(text), i + 1);
-    report(READY + (READ - READY) * (i + 1) / pages.length);
+    report(to);
   }
+  [from, to] = [READ, 1];
   stopAt(program.finish());
   const { profile, places, ink } = program.learned();
   report(1);

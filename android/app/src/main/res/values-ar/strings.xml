@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mic_refused_title">لا يستطيع Murmurink أن يسمعك</string>
+    <string name="mic_refused">يحتاج Murmurink إلى الميكروفون ليكتب ما تقوله. لا يستمع إلا بعد أن تضغط الزر، ولا يخرج شيء من هاتفك.</string>
+    <string name="mic_refused_for_good">لم يعد أندرويد يسأل عن الإذن. افتح الإعدادات، ثم «الأذونات»، ثم «الميكروفون»، واسمح به.</string>
+    <string name="open_settings">فتح الإعدادات</string>
+    <string name="ok">حسنًا</string>
+    <string name="cancel">إلغاء</string>
+    <string name="photos_title">صور خطّ يدك</string>
+    <string name="take_photo">التقاط صورة</string>
+    <string name="choose_photos">اختيار صور</string>
+    <string name="no_app">لا يوجد في هذا الهاتف تطبيق يستطيع ذلك.</string>
+    <string name="photo_unreadable">تعذّرت قراءة صورة.</string>
+    <string name="old_webview">يحتاج Murmurink إلى نسخة أحدث من ‏«Android System WebView»، وهو الجزء الذي يعرض صفحته. حدّثه ثم افتح Murmurink من جديد. يلزم الاتصال بالإنترنت مرة واحدة.</string>
+    <string name="update">تحديث</string>
+</resources>

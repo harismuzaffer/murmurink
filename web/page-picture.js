@@ -1,5 +1,8 @@
 // "Save picture": the same page as on the screen, down to the last line of writing.
 const SAVE_SCALE = 2;
+const SMALL_SCALE = 4; // at most, so that small writing is as sharp as the ink that was learned
+const SHARP = 84; // pixels for the size of the writing
+const MANY_PIXELS = 24e6; // a page with more is not made larger for small writing: phones have little memory
 const MAX_CANVAS_HEIGHT = 30000; // Firefox refuses canvases taller than 32767
 
 export async function toPicture(paper) {
@@ -7,9 +10,12 @@ export async function toPicture(paper) {
   const area = writing.getBoundingClientRect();
   const margin = parseFloat(getComputedStyle(writing).paddingLeft);
   const height = words.at(-1).element.parentElement.getBoundingClientRect().bottom - area.top + margin;
-  const scale = Math.min(SAVE_SCALE, MAX_CANVAS_HEIGHT / height);
-  const page = layer(area.width, height, scale);
   const style = getComputedStyle(writing);
+  const size = parseFloat(style.fontSize) / 0.42; // of the writing, as in style.css
+  // A whole number, or the ruled lines would not all be equally sharp.
+  const larger = Math.floor(Math.min(Math.ceil(SHARP / size), SMALL_SCALE, Math.sqrt(MANY_PIXELS / (area.width * height))));
+  const scale = Math.min(Math.max(SAVE_SCALE, larger), MAX_CANVAS_HEIGHT / height);
+  const page = layer(area.width, height, scale);
   drawPaper(page, paper, style, area.width, height);
   page.drawImage(drawWords(paper, style, area, height, scale), 0, 0, area.width, height);
   const { canvas } = page;
@@ -22,10 +28,18 @@ function drawPaper(pen, paper, style, width, height) {
   const value = (name) => style.getPropertyValue(name).trim();
   pen.fillStyle = value("--page");
   pen.fillRect(0, 0, width, height);
-  if (paper.sheet.dataset.paper !== "lined") return;
-  const margin = parseFloat(style.paddingLeft);
+  const { paper: kind } = paper.sheet.dataset;
+  if (kind === "plain") return;
+  const [first, pitch, gutter] = [paper.firstBaseline() + 1, paper.pitch(), parseFloat(style.paddingLeft)];
+  const isSquared = kind === "squared";
+  const edge = kind === "normal" ? gutter : 0; // the lines of the other papers go from side to side
   pen.fillStyle = value("--rule");
-  for (let y = paper.firstBaseline() + 1; y < height - margin / 2; y += paper.pitch()) pen.fillRect(margin, y, width - 2 * margin, 1);
+  for (let y = isSquared ? first % pitch : first; y < height - (isSquared ? 0 : gutter / 2); y += pitch) pen.fillRect(edge, y, width - 2 * edge, 1);
+  if (isSquared) for (let x = gutter % pitch; x < width; x += pitch) pen.fillRect(x, 0, 1, height);
+  if (kind === "normal" || isSquared) return;
+  const margin = parseFloat(getComputedStyle(paper.writing, "::after").left);
+  pen.fillStyle = value("--margin");
+  pen.fillRect(margin, 0, 1, height);
 }
 
 // All words on a transparent layer, so that they can be given one colour together.

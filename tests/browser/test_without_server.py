@@ -25,10 +25,12 @@ PHONE = {"width": 375, "height": 720}
 APP = """() => {
   window.khattNative = { postMessage() {} };
   window.app = { saved: [], answer: "saved" };
-  window.khattApp = { postMessage(text) {
-    app.saved.push(JSON.parse(text));
-    setTimeout(() => window.khattApp.onmessage({ data: JSON.stringify({ type: app.answer }) }), 50);
-  } };
+  window.khattApp = Object.assign(new EventTarget(), { postMessage(text) {
+    const wish = JSON.parse(text);
+    app.saved.push(wish);
+    const data = JSON.stringify({ type: app.answer, id: wish.id });
+    setTimeout(() => khattApp.dispatchEvent(new MessageEvent("message", { data })), 50);
+  } });
 }"""
 
 
@@ -507,3 +509,19 @@ def test_a_file_of_the_server_opens_on_the_device_and_draws_the_same(page, serve
     for word, a, b in zip(words, theirs, mine, strict=True):
         assert a["sizes"] == pytest.approx(b["sizes"], abs=1e-6), word
         assert max(abs(x - y) for x, y in zip(a["alpha"], b["alpha"], strict=True)) <= 1, word
+
+
+def test_each_save_hears_its_own_answer(page):
+    """After a second tap the app refuses the second save at once, while the first still waits for the user."""
+    answers = page.evaluate("""async () => {
+      const { saveFile } = await import("/static/save-file.js");
+      const wishes = [];
+      window.khattApp = Object.assign(new EventTarget(), { postMessage: (text) => wishes.push(JSON.parse(text)) });
+      const saves = [saveFile(new Blob(["a"]), "a.png"), saveFile(new Blob(["b"]), "b.png")];
+      while (wishes.length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+      const answer = (id, type) => khattApp.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id, type }) }));
+      answer(wishes[1].id, "cancelled");
+      answer(wishes[0].id, "saved");
+      return Promise.all(saves);
+    }""")
+    assert sorted(answers) == [False, True]

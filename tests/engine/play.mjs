@@ -5,8 +5,13 @@ import { Recording, SAMPLE_RATE } from "../../web/engine/recording.js";
 
 const CHUNK = 320; // 20 ms, as the microphone sends it
 
+// Keeps all words, because the result lists them.
+class WholeRecording extends Recording {
+  forgetSettled() {}
+}
+
 export function play(engine, language, samples, slower = 1, clock = () => performance.now() / 1000, options = {}) {
-  const recording = new Recording(engine, language, { clock: () => slower * clock(), ...options });
+  const recording = new WholeRecording(engine, language, { clock: () => slower * clock(), ...options });
   const rows = [];
   const walls = [];
   const screens = [];

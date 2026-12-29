@@ -12,9 +12,9 @@ from test_page import BASELINES, WATCH_SETTLED, add_handwriting, shoot, speak
 SIZES = [(1634, 925), (1920, 940), (1536, 730), (1440, 780), (1366, 768), (1366, 640), (1280, 720), (1280, 600), (375, 720)]
 LOOKS = [
     {},
-    {"size": "large", "spacing": "tight", "background": "cream", "ink": "black"},
-    {"size": "small", "spacing": "wide", "background": "grey", "ink": "blue"},
-    {"background": "dark"},
+    {"paper": "wide", "size": 28, "background": "cream", "ink": "black"},
+    {"paper": "squared", "size": 7, "background": "grey", "ink": "blue"},
+    {"paper": "college", "background": "dark"},
     {"background": "dark", "ink": "blue", "paper": "plain"},
 ]
 
@@ -25,16 +25,20 @@ def choose(page, **look):
         return
     open_more(page)
     page.locator("#page-settings").click()
+    size = look.pop("size", None)
     for setting, value in look.items():
         page.locator(f"#page-menu label:has(input[name={setting}][value={value}])").click()
+    if size:  # after the paper, which brings a size of its own
+        page.get_by_role("spinbutton").fill(str(size))
     close_menus(page)
     expect(page.locator("#page-menu")).to_be_hidden()
 
 
 def look_of(page):
     return page.evaluate("""() => {
-      const { size, spacing, paper, background, ink } = document.getElementById('sheet').dataset;
-      return { size, spacing, paper, background, ink };
+      const sheet = document.getElementById('sheet');
+      const { paper, background, ink } = sheet.dataset;
+      return { paper, size: Number(sheet.style.getPropertyValue('--number')), background, ink };
     }""")
 
 
@@ -119,7 +123,8 @@ def picture_difference(page):
     page.wait_for_timeout(500)
     screen = Image.open(io.BytesIO(page.locator("#writing").screenshot())).convert("RGB")
     with page.expect_download() as download:
-        page.get_by_role("button", name="Save picture").click()
+        open_more(page)
+        page.locator("#save-picture").click()
     saved = Image.open(download.value.path()).convert("RGB")
     saved = saved.resize((screen.width, round(saved.height * screen.width / saved.width)), Image.Resampling.BOX)
     height = min(saved.height, screen.height) - 2
@@ -131,7 +136,7 @@ def picture_difference(page):
 
 
 def test_choices_are_remembered(page):
-    look = {"size": "large", "spacing": "wide", "paper": "plain", "background": "cream", "ink": "black"}
+    look = {"paper": "narrow", "size": 9, "background": "cream", "ink": "black"}
     choose(page, **look)
     assert look_of(page) == look
     page.reload()
@@ -144,7 +149,7 @@ def test_choices_are_remembered(page):
 def test_damaged_memory(page, stored):
     page.evaluate("(stored) => localStorage.setItem('khatt-page', stored)", stored)
     page.reload()
-    assert look_of(page)["size"] == "medium"
+    assert look_of(page)["size"] == 18 and look_of(page)["paper"] == "normal"
     speak(page, 3)
 
 
@@ -159,12 +164,15 @@ def test_menu_by_keyboard(page):
     page.locator("#page-settings").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("Tab")
-    expect(page.get_by_role("radio", name="Medium")).to_be_focused()
+    expect(page.get_by_role("radio", name="Normal").first).to_be_focused()
     page.keyboard.press("ArrowRight")
-    assert look_of(page)["size"] == "large"
+    assert look_of(page)["paper"] == "college"
     page.keyboard.press("Tab")
-    page.keyboard.press("ArrowLeft")
-    assert look_of(page)["spacing"] == "tight"
+    page.keyboard.press("Enter")
+    assert look_of(page)["size"] == 15
+    page.keyboard.press("Tab")
+    page.keyboard.press("ArrowUp")
+    assert look_of(page)["size"] == 16
     page.keyboard.press("Escape")
     expect(page.locator("#page-menu")).to_be_hidden()
     expect(page.locator("#page-settings")).to_be_focused()

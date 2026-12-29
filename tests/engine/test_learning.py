@@ -7,10 +7,11 @@ import base64
 import io
 import json
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from khatt.handwriting import PageProblem, imitation
 from khatt.server.uploads import decode_page
@@ -116,6 +117,18 @@ async def test_problems_have_the_codes_of_the_server():
         assert (await page.learn([good] * 6))["problem"] == "too_many_pages"
         cut = await page.learn([good, good[:len(good) // 2]])
         assert (cut["problem"], cut["page"]) == ("damaged_picture", 2)
+
+
+async def test_an_english_page_is_refused_early():
+    """The reader knows Latin letters, but only Arabic ones can be learned. The server does not have this check yet."""
+    font = Path(__file__).parents[2] / "web" / "fonts" / "caveat.woff2"
+    page = Image.new("L", (1500, 900), 235)
+    text = "Dear grandmother, thank you for the lovely\n" * 7
+    ImageDraw.Draw(page).multiline_text((80, 60), text, fill=45, font=ImageFont.truetype(str(font), 62), spacing=40)
+    async with learning_page() as learning:
+        result = await learning.learn([photo(np.asarray(page))], [""])
+    assert (result.get("problem"), result.get("page")) == ("unreadable_page", 1)
+    assert len([share for share, _ in result["progress"] if share > 0.05]) <= 5  # one step for each line that was read
 
 
 async def test_learning_can_be_stopped_and_needs_no_shared_memory():

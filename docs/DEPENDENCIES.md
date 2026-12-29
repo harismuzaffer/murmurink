@@ -57,6 +57,18 @@ each. Every licence was also checked in the font's own source project.
 While a style is loading, the page asks for the installed font Noto Naskh Arabic and falls back to any Arabic font.
 The stand-in handwriting uses Fedora's PakType Naskh, Droid Kufi, Vazirmatn and Noto Naskh; only the tests use it.
 
+## The Android app
+
+| Dependency | Why | Licence |
+|---|---|---|
+| androidx.activity 1.13.0, androidx.core 1.19.0 | Results of other apps, "back", edges of the screen, lending a photo file to the camera | Apache 2.0 |
+| androidx.webkit 1.18.0 | Messages between the page and the app | Apache 2.0 |
+| Kotlin standard library, comes with the Android plugin 9.4.0 | The app is written in Kotlin | Apache 2.0 |
+| serde_json 1.0.157 with serde_core, itoa, memchr and zmij | The native engine reads and writes its messages with it | MIT or Apache 2.0 (memchr also Unlicense) |
+
+To build: JDK 21, Android SDK, NDK 30.0.16248370, Gradle 9.7.1, Rust with the target for Android. To test: androidx.test, uiautomator
+(Apache 2.0) and JUnit 4 (EPL 1.0). The recogniser, the reader and the models are the same as for the browser.
+
 ## Tests only
 
 | Dependency | Why | Licence |

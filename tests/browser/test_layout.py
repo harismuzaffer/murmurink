@@ -280,7 +280,7 @@ def test_everything_stands_on_the_ruled_lines(page, look):
     add_handwriting(page)
     choose(page, **look)
     page.set_viewport_size({"width": 500, "height": 900})
-    write(page, "# عنوان طويل جدا لا يتسع له سطر واحد في الصفحة\nنص عادي\n\n# عنوان\nنص")
+    write(page, "# عنوان طويل جدا لا يتسع له سطر واحد في الصفحة حتى إذا كانت الكتابة صغيرة\nنص عادي\n\n# عنوان\nنص")
     page.locator("#speak").focus()
     expect(page.locator("#writing .word img")).to_have_count(page.locator("#writing .word").count())
     places = page.evaluate(ON_LINES)

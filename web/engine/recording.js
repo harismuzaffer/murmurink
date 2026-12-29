@@ -3,6 +3,7 @@ import { Pacer } from "./pace.js";
 import { Settler } from "./settling.js";
 
 export const SAMPLE_RATE = 16000;
+const KEPT = 10; // seconds of settled words that stay: the settler compares new words only with the last settled one
 
 export class Recording {
   // `expected`: phrases that are likely to be said. `pacer` chooses the pace; null gives the pace of the server.
@@ -12,11 +13,11 @@ export class Recording {
     this.clock = clock; // seconds
     this.newsAt = -Infinity; // seconds of audio at the last new word
     this.settler = new Settler();
-    this.committed = []; // TinyASR never changes these again
+    this.committed = []; // TinyASR never changes these again; those that settled long ago are gone
     this.live = [];
     this.read = 0; // how many of the live words come from a reading, not from the stream
     this.samples = 0;
-    this.last = "";
+    this.last = null; // the newest transcript that was given out
   }
 
   // Take float samples; return the new transcript, or null if no word changed.
@@ -29,12 +30,20 @@ export class Recording {
     // Even without news from TinyASR, passing time can settle or reveal a word.
     const words = [...this.committed, ...this.live];
     const read = this.pacer ? { words: this.committed.length + this.read, count: this.readings } : null;
-    const transcript = this.settler.update(this.samples / SAMPLE_RATE, words, this.committed.length, read);
-    const text = JSON.stringify(transcript);
-    const isNews = text !== this.last;
-    this.last = text;
+    const newest = this.settler.advance(this.samples / SAMPLE_RATE, words, this.committed.length, read);
+    this.forgetSettled();
+    const isNews = !this.last || this.settler.differs(this.last, newest);
+    if (isNews) this.last = this.settler.transcript(newest);
     this.keepPace(samples.length / SAMPLE_RATE, worked, isNews);
-    return isNews ? transcript : null;
+    return isNews ? this.last : null;
+  }
+
+  // Without this, each piece of sound would cost more the longer the recording is.
+  forgetSettled() {
+    const until = this.settler.settledUntil - KEPT;
+    let old = 0;
+    while (old < this.committed.length && this.committed[old].end < until) old++;
+    if (old) this.committed.splice(0, old);
   }
 
   keepPace(heard, worked, isNews) {
