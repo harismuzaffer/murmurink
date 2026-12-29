@@ -1,9 +1,12 @@
 // The two dialogs: add a handwriting, and manage the saved ones.
-import { api } from "./api.js";
+import { api } from "./backend.js";
+import { choiceGroup, closeChoice } from "./choices.js";
 import { attempt, find, make, setUpDialog, showProblem } from "./dialogs.js";
 import { drawSample } from "./word.js";
 import { PASSAGE } from "./passages.js";
 import { Problem } from "./problem.js";
+import { backupName, saveFile } from "./save-file.js";
+import { LANGUAGES } from "./speech-options.js";
 import { localNumber, localPercent, t } from "./strings.js";
 
 const MAX_PAGES = 5; // the same limits as in khatt/server/uploads.py
@@ -13,8 +16,9 @@ const ASK_AGAIN = 5 * 60 * 1000; // ms; the server drops a preview after half an
 const FROM_PHOTO = "photo"; // Khatt reads the page itself
 const SUGGESTED = "suggested";
 const OWN_TEXT = "own";
+const LEARNED = "ar"; // the only language whose letters can be learned so far
 const RENAME = 1; // places of the buttons in a row of the list
-const REMOVE = 2;
+const REMOVE = 3;
 
 export class AddDialog {
   // onSaved(handwriting) once it is stored.
@@ -35,6 +39,7 @@ export class AddDialog {
   open() {
     showProblem(this.dialog, null);
     find("#passage").replaceChildren(...PASSAGE.split("\n").map((line) => make("p", {}, line)));
+    this.showLanguages();
     this.showPages();
     this.showStep("#pages-step");
     this.dialog.showModal();
@@ -50,6 +55,15 @@ export class AddDialog {
   }
 
   // --- Choosing pages
+
+  // Says for which language the handwriting will be used, whatever language is spoken at the moment.
+  showLanguages() {
+    const group = choiceGroup("hand-language", t("handLanguage"), Object.entries(LANGUAGES), LEARNED);
+    for (const language of Object.keys(LANGUAGES)) {
+      if (language !== LEARNED) closeChoice(group, language, t("notYet"));
+    }
+    find("#hand-language").replaceChildren(group);
+  }
 
   addPhotos(input) {
     const files = [...input.files];
@@ -243,10 +257,13 @@ export class ManageDialog {
       make("bdi", {}, one.name),
       make("small", {}, t("pageCount", { count: localNumber(one.pages) })));
     const rename = this.button(t("rename"), () => this.askName(row, one));
+    const backup = this.button(t("saveBackup"), () => attempt(this.dialog, async () => {
+      if (await saveFile(await api.backup(one.id), backupName(one.name))) backup.textContent = t("backupSaved");
+    }));
     const remove = this.button(t("remove"), () => this.askRemoval(row, one), "quiet");
     rename.setAttribute("aria-label", `${t("rename")}: ${one.name}`);
     remove.setAttribute("aria-label", `${t("remove")}: ${one.name}`);
-    row.replaceChildren(name, rename, remove);
+    row.replaceChildren(name, rename, backup, remove);
   }
 
   // Put a row back after a question, with the keyboard on the button that asked it.

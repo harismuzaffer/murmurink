@@ -1,8 +1,10 @@
 """Two people on one server: on no route may one of them see, change or stop anything of the other."""
 import asyncio
+import io
 import json
 import logging
 import time
+import zipfile
 
 import pytest
 from aiohttp import DummyCookieJar, WSServerHandshakeError
@@ -103,7 +105,7 @@ OPEN = {("GET", "/login"), ("GET", "/api/account"), ("POST", "/api/login"), ("PO
 OWN_TESTS = {"/api/account/password", "/api/account/sessions", "/api/account/delete", "/api/accounts", "/api/links",
              "/api/links/{id}", "/api/accounts/{id}/reset", "/api/accounts/{id}/block", "/api/accounts/{id}/delete"}
 BOTH_TRIED = {"/", "/ws/dictate", "/api/abilities", "/api/harakat", "/api/words", "/api/handwritings",
-              "/api/handwritings/{id}", "/api/handwritings/{id}/words", "/api/handwritings/{id}/ink.png",
+              "/api/handwritings/{id}", "/api/handwritings/{id}/backup", "/api/handwritings/{id}/words", "/api/handwritings/{id}/ink.png",
               "/api/learn", "/api/learn/{id}", "/api/learn/{id}/save"}
 NOBODYS = {"/engine-files/{file}", "/learning-files/{file}"}  # the same programs for everybody, but only after the login
 
@@ -150,8 +152,33 @@ async def test_saved_handwritings(sara, omar, shared):
     assert (await sara.ask("GET", ink["src"])).status == 200
 
 
+async def test_only_the_owner_gets_the_file(sara, omar, shared):
+    one = await sara.add_handwriting("Unmistakable")
+    path = f"/api/handwritings/{one}/backup"
+    answer = await sara.ask("GET", path)
+    assert answer.status == 200 and answer.headers["Cache-Control"] == "no-store"
+    assert answer.headers["Content-Disposition"].startswith("attachment")
+    with zipfile.ZipFile(io.BytesIO(await answer.read())) as file:
+        meta = json.loads(file.read("meta.json"))
+        assert file.read("profile.json") == (sara.folder / "handwritings" / one / "profile.json").read_bytes()
+    assert (meta["name"], meta["pages"], meta["format"]) == ("Unmistakable", 1, "khatt-handwriting")
+
+    unknown = await omar.json("GET", "/api/handwritings/0123456789ab/backup")
+    assert unknown["code"] == "not_found"
+    assert await omar.json("GET", path) == unknown, "it must look like one that does not exist"
+    assert await omar.code("GET", f"{path}?account={sara.id}") == "account_changed"
+    assert await omar.code("GET", path, headers={"X-Khatt-Account": sara.id}) == "account_changed"
+    nobody = {"Host": SITE, "Origin": f"https://{SITE}"}
+    assert (await shared.get(path, headers=nobody)).status == 401
+    for wrong in ("..", "..%2f..", "%2e%2e%2faccounts.db"):
+        assert (await sara.ask("GET", f"/api/handwritings/{wrong}/backup")).status == 404
+    await sara.ask("DELETE", f"/api/handwritings/{one}")
+    assert await sara.code("GET", path) == "not_found"
+
+
 async def test_previews(sara, omar):
     one = await sara.learn()
+    assert await sara.code("GET", f"/api/handwritings/{one}/backup") == "not_found", "it is not saved yet"
     [ink] = await sara.json("POST", f"/api/handwritings/{one}/words", json=WORDS)
     assert await omar.code("GET", f"/api/learn/{one}") == "preview_gone"
     assert await omar.code("DELETE", f"/api/learn/{one}") == "preview_gone"

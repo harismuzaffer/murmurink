@@ -135,7 +135,7 @@ def test_the_menu(page, phone):
     page.locator("#open-more").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("Tab")
-    expect(page.locator("#hand-settings")).to_be_focused()
+    expect(page.locator("#save-picture")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator("#more")).to_be_hidden()
     expect(page.locator("#open-more")).to_be_focused()
@@ -192,3 +192,63 @@ def test_from_phone_to_desktop_and_back(page, phone):
     expect(page.locator("#save-picture")).to_be_hidden()
     expect(page.locator("#open-more")).to_be_visible()
     shoot(page, "phone")
+
+
+IS_EDITING = "document.activeElement.classList.contains('typing')"
+
+
+def test_no_cursor_until_the_text_is_pressed(page, phone):
+    expect(page.locator(".cursor")).to_be_hidden()
+    assert not page.evaluate(IS_EDITING)
+
+
+@pytest.mark.parametrize("width, height, opener", [(375, 720, "#open-more"), (375, 720, "#speech-settings"), (1366, 768, "#page-settings")])
+def test_a_menu_does_not_bring_the_keyboard_back(page, phone, width, height, opener):
+    resize(page, width, height)
+    write(page, "ذهبنا إلى البحر")
+    word_at(page, 1).click()
+    assert page.evaluate(IS_EDITING)
+    page.locator(opener).click()
+    assert not page.evaluate(IS_EDITING)
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu:popover-open")).to_have_count(0)
+    assert not page.evaluate(IS_EDITING)
+
+
+def test_a_press_that_closes_a_menu_does_not_edit(page, phone):
+    write(page, "ذهبنا إلى البحر")
+    page.locator("#open-more").click()
+    page.mouse.click(180, 120)  # on the text, away from the menu
+    expect(page.locator(".menu:popover-open")).to_have_count(0)
+    assert not page.evaluate(IS_EDITING)
+    page.wait_for_timeout(150)  # nobody presses again so soon that both could be one press
+    word_at(page, 1).click()  # the next one does
+    assert page.evaluate(IS_EDITING)
+
+
+def test_a_dialog_does_not_bring_the_keyboard_back(page, phone):
+    write(page, "ذهبنا إلى البحر")
+    word_at(page, 1).click()
+    page.evaluate("document.getElementById('add-dialog').showModal()")
+    page.evaluate("document.getElementById('add-dialog').close()")
+    assert not page.evaluate(IS_EDITING)
+
+
+def test_the_cursor_goes_with_the_keyboard(page, phone):
+    write(page, "ذهبنا إلى البحر")
+    word_at(page, 1).click()
+    for height in (700, 420):  # the bar of the browser, then the keyboard
+        resize(page, 375, height)
+        assert page.evaluate(IS_EDITING)
+    for height in (500, 600, 700):  # it slides away
+        resize(page, 375, height)
+    page.wait_for_function(f"!({IS_EDITING})")
+
+
+def test_turning_the_phone_keeps_the_cursor(page, phone):
+    write(page, "ذهبنا إلى البحر")
+    resize(page, 720, 360)
+    word_at(page, 1).click()
+    resize(page, 375, 720)
+    page.wait_for_timeout(200)
+    assert page.evaluate(IS_EDITING)

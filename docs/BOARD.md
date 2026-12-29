@@ -240,3 +240,18 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - 29 Dec, 15:05. M3 on a quiet laptop, in turns with 997285a: "natural" 95% 491 to 525 against 436 to 474 ms, "continuous" 444 and 445 against 480 ms. The limit in test_real_speech.py is now 550 ms.
   The final text of "continuous" comes 0.93 s after Stop instead of 0.41 (goal 0.7): a last check of a phrase whose language is unclear. **To improve.** "natural": 0.31 against 0.40 s.
   Seen once at load 15, not again at load 27 and never when quiet: three settled words moved to the next line. Probably a late picture of a word before them; not proven.
+- 29 Dec, 15:10. **Released b4deac3** (M3, first word). On the server, "natural" at the speed of speech, following off / on: sound waits 247 / 261 ms (median), 400 / 484 (95%), 509 / 1031 (most); busy 87 / 88%.
+  The live check beside the building agents gave 1.5 s at 95%; to be repeated on a quiet laptop. Earlier image: khatt-khatt:997285a.
+- Android, 15:10. **Checkpoint 1 reached:** the app builds and starts in the emulator with a stand-in engine; WebView without threads, as expected; everything else the page needs is there. A3: the page works
+  without a server (21 page tests, real learning and speech in Firefox), and a backup from the server draws the same words. Missing for the first version on the phone: A1's engine.
+- 29 Dec, 15:35. **First version on the user's phone** (Pixel 8 Pro, Tensor G3, Android 17, WebView Vanadium 159): installs, starts in 1.5 s. Emulator given up (user). Recogniser as a normal program, cool:
+  one reading 108 ms with 1 thread (95% 109), 111 with 2, 127 with 3, 112 with 4; the browser took 160 with 3. The goal of 100 is just missed, but with a third of the cores. Warm not measured.
+- 29 Dec, 15:45. **C1 done** (docs/research/clean-up.md). Repeats: only 10 of 18,204 words, the recogniser drops them already. Other readings of a sentence chosen by a small language model:
+  5% of the wrong words repaired at 0.69 damaged per 1,000 right ones (limit 1); 1 s per sentence in English, 2.3 s in Arabic and Urdu; 165 MB for each language. Decision by the orchestrator:
+  **not built now**, small gain for the size. After the app: only as an optional part, first the cheaper reading (beam 8). Not checked: real dictation and the user's voice.
+- 29 Dec, 16:00. **N1** (running), wish of the user: papers of real notebooks with narrower lines, and the size of the writing as a number that goes much smaller. Based on A3's page.
+- App tests on the phone ("Khatt check"): 22 of 24 passed, 1 skipped (clipboard), 1 failed because Android did not start the process ("failed to attach"), to be repeated.
+- 29 Dec, 16:05. Rotation test repeated: passed, so 23 of 24 on the phone. **Warm phone (39.5 to 40 degrees, charging): one reading takes 302 ms with one thread instead of 108 cool.** On middle and big cores together
+  (1f0): 298 / 158 / 135 ms with 1 / 2 / 3 threads. In dictation busy 89%, at most 0.44 s behind. App: 38 s of Arabic took 22, 28 and 33 s of work, once 3.0 s behind.
+  D2 spends free time on re-readings on purpose; on a phone that makes heat, and heat makes it slow. A1 continues: fewer readings, better cores.
+- 29 Dec, 16:15. **A3 done** and accepted (docs/tickets/A3.md): the page works without a server, backups of handwritings go from the website into the app. Reviewed by the orchestrator. Release: the website part.

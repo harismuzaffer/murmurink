@@ -5,6 +5,7 @@ import { Spots } from "./spots.js";
 
 const DRAG = 5; // px before a press counts as dragging
 const REST = 450; // ms
+const SAME_PRESS = 100; // ms; browsers differ in whether they close a menu before or after telling of the press
 
 export class Pointer {
   constructor(editor, writing) {
@@ -12,6 +13,9 @@ export class Pointer {
     this.writing = writing;
     this.from = null; // {x, y, word, offset}: where a selection by dragging starts
     this.isDragging = false;
+    this.menuClosed = -Infinity; // when
+    this.closesMenu = false; // the press is only meant to close a menu
+    document.addEventListener("beforetoggle", (event) => this.onMenu(event), true); // it does not bubble
     writing.addEventListener("mousedown", (event) => this.onMouseDown(event));
     writing.addEventListener("pointerdown", (event) => this.onDown(event));
     writing.addEventListener("pointermove", (event) => this.onMove(event));
@@ -29,6 +33,14 @@ export class Pointer {
     return new Spots(this.editor.paper).nearest(clientX - area.left, clientY - area.top);
   }
 
+  // Whoever opens a menu or a dialog has finished editing. Otherwise the browser would go back to the text when it
+  // closes, and a phone would show its keyboard each time.
+  onMenu({ target, newState }) {
+    if (!target.matches(".menu, dialog")) return;
+    if (newState === "open") this.editor.leave();
+    else if (target.matches(".menu")) this.menuClosed = performance.now(); // a press beside a dialog does not close it
+  }
+
   // The text field keeps the keyboard, and the browser must not start a selection of its own.
   onMouseDown(event) {
     if (event.target === this.editor.field) return;
@@ -38,6 +50,8 @@ export class Pointer {
 
   onDown(event) {
     this.isDragging = false;
+    this.closesMenu = Boolean(document.querySelector(".menu:popover-open")) || performance.now() - this.menuClosed < SAME_PRESS;
+    if (this.closesMenu) return;
     this.isTouch = event.pointerType === "touch";
     this.from = event.button === 0 && !event.shiftKey && this.find(event);
     if (!this.from) return;
@@ -90,6 +104,7 @@ export class Pointer {
   }
 
   onClick(event) {
+    if (this.closesMenu) return;
     if (this.isDragging) {
       this.isDragging = false;
       return;

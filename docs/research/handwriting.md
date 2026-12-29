@@ -101,7 +101,7 @@ At reading distance the output passes for the same person. Side by side with a r
 more even spacing, stacked letters (لم, لح) written flat unless the page had that pair, and the font's geometric digits.
 
 ## Images
-All in `/home/tux/code/me/khatt/experiments/handwriting/out/`: `photo_page12.png`, `photo_page8.png`, `khatt_0799.png`,
+All in `~/code/me/khatt/experiments/handwriting/out/`: `photo_page12.png`, `photo_page8.png`, `khatt_0799.png`,
 `khatt_0315.png`, `khatt_0484.png`, `khatt_0800.png` (tuned on), `khatt_0086.png`.
 
 ## Algorithm

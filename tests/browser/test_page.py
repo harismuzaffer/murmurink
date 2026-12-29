@@ -169,7 +169,7 @@ def test_copy_picture_clear_and_undo(page, tmp_path):
     page.locator("#writing .word").nth(3).click()
     page.keyboard.type("تصحيح")
     page.keyboard.press("Enter")
-    expect(page.locator("#message")).to_contain_text("Khatt is not running")
+    expect(page.locator("#message")).to_contain_text("Murmurink is not running")
     with page.expect_download() as download:
         page.get_by_role("button", name="Save picture").click()
     SHOTS.mkdir(parents=True, exist_ok=True)
@@ -263,11 +263,11 @@ def test_server_stops_and_comes_back(page, server):
     page.get_by_role("button", name="Start speaking").click()
     wait_for_words(page, 4)
     server.stop()
-    expect(page.locator("#message")).to_contain_text("Khatt is not running")
+    expect(page.locator("#message")).to_contain_text("Murmurink is not running")
     kept = page.locator("#writing .word").count()
     assert kept >= 4 and page.locator(".word.newest").count() == 0
     page.get_by_role("button", name="Start speaking").click()
-    expect(page.locator("#message")).to_contain_text("Khatt is not running")
+    expect(page.locator("#message")).to_contain_text("Murmurink is not running")
     server.start()
     speak(page, kept + 3)
     page.errors.clear()  # Firefox logs the refused connections
@@ -319,3 +319,17 @@ def test_without_accounts_nothing_shows_them(page):
     page.set_viewport_size({"width": 375, "height": 720})
     page.locator("#open-more").click()
     expect(page.locator("#open-account")).to_be_hidden()
+
+
+@pytest.mark.parametrize("spoken", ["ar", "en"])
+def test_adding_a_handwriting_asks_for_the_language_of_the_page(page, spoken):
+    page.locator("#speech-settings").click()
+    page.locator(f"#speech-menu label:has([value={spoken}])").click()
+    page.keyboard.press("Escape")
+    add_button(page).click()
+    question = page.get_by_role("group", name="Which language is on your page?")
+    expect(question.get_by_role("radio", name="العربية")).to_be_checked()
+    for language in ("English", "اردو"):
+        expect(question.get_by_role("radio", name=language)).to_be_disabled()
+    expect(question.get_by_text("not yet")).to_have_count(2)
+    shoot(page, f"add_language_{spoken}")

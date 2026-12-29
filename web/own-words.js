@@ -1,6 +1,6 @@
 // The user's own words and names, which Khatt writes the way the user does: the list of them, and the offer to
 // remember a word that was corrected by hand.
-import { api } from "./api.js";
+import { api } from "./backend.js";
 import { difference, lettersOf } from "./breaks.js";
 import { attempt, find, make, setUpDialog } from "./dialogs.js";
 import { plainText } from "./paper.js";

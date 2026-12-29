@@ -5,6 +5,7 @@
 export const PHONE = "(max-width: 820px), (max-height: 480px)"; // the same as in style.css
 const READ_WITHIN = 6000; // ms; after that a message leaves the sheet, unless it asks for something
 const GAP = 8; // px around the message
+const KEYBOARD = 120; // px; whatever takes this much height at once is one
 
 const find = (id) => document.getElementById(id);
 
@@ -18,7 +19,12 @@ export class Phone {
     });
     this.arrange();
     new ResizeObserver(() => this.makeRoom()).observe(find("notice"));
-    visualViewport.addEventListener("resize", () => this.fitView());
+    this.width = visualViewport.width;
+    this.lowest = visualViewport.height; // since the user went into the text
+    visualViewport.addEventListener("resize", () => {
+      this.fitView();
+      this.noticeKeyboard();
+    });
     find("more").addEventListener("click", ({ target }) => {
       const button = target.closest("button");
       if (button && !button.hasAttribute("popovertarget")) find("more").hidePopover();
@@ -28,7 +34,7 @@ export class Phone {
   arrange() {
     if (this.query.matches) {
       find("speaking").before(find("copy"));
-      find("more").append(find("settings"), find("page-tools"));
+      find("more").append(find("page-tools"), find("settings")); // what is done with this page, then how it looks
     } else {
       find("writing-tools").before(find("settings"));
       find("page-tools").prepend(find("copy"));
@@ -52,6 +58,16 @@ export class Phone {
     const isCovered = this.query.matches && innerHeight - visualViewport.height > 80;
     document.body.style.height = isCovered ? `${visualViewport.height}px` : "";
     if (isCovered) scrollTo(0, 0);
+  }
+
+  // Whoever puts the keyboard away has finished editing, so the cursor goes too. It may slide away in many small steps.
+  noticeKeyboard() {
+    const { width, height } = visualViewport;
+    const { editor } = this.paper;
+    if (!editor.isActive || width !== this.width) this.lowest = height;
+    this.width = width;
+    this.lowest = Math.min(this.lowest, height);
+    if (this.query.matches && height - this.lowest > KEYBOARD && visualViewport.scale < 1.01) editor.leave();
   }
 
   // After a message has changed. One that `stays` is a problem, or has a button.

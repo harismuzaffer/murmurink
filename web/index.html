@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <!-- Filled in by khatt/server/app.py when there are accounts; read by account.js. -->
   <meta name="khatt-account" content="">
-  <title>Khatt</title>
+  <title>Murmurink</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/khatt-line.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
@@ -13,11 +13,14 @@
 </head>
 <body>
   <header>
-    <h1><span class="unseen" data-t="title">Khatt</span></h1>
+    <h1><span class="unseen" data-t="title">Murmurink</span></h1>
     <!-- Shown at the end of the row. It comes first, so that Shift+Tab leads from the text straight to the writing tools. -->
     <div id="settings">
-      <button id="hand-settings" popovertarget="hand-menu"><span class="soft" data-t="handwriting"></span> <bdi id="hand-name"></bdi></button>
-      <button id="page-settings" data-t="pageSettings" popovertarget="page-menu"></button>
+      <button id="hand-settings" popovertarget="hand-menu"><svg class="in-menu" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19zM13.5 7.5l3 3"/></svg><span class="soft" data-t="handwriting"></span> <bdi id="hand-name"></bdi></button>
+      <button id="page-settings" popovertarget="page-menu">
+        <svg class="in-menu" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h7"/></svg>
+        <span data-t="pageSettings"></span>
+      </button>
       <button id="open-settings" popovertarget="settings-menu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
         <span data-t="settings"></span>
@@ -57,6 +60,11 @@
         <button id="add" class="row">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span data-t="addHandwriting"></span>
+        </button>
+        <!-- Only without a server. -->
+        <button id="open-backup" class="row" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V6h6l2 2h8v11zM12 16v-5M9.5 13 12 10.5l2.5 2.5"/></svg>
+          <span data-t="openBackup"></span>
         </button>
         <button id="manage" class="row" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg>
@@ -160,6 +168,9 @@
     <div id="more" class="menu" popover role="group" data-t-label="more"></div>
   </footer>
 
+  <!-- For "Open a backup". Without accept: phones do not know this kind of file, and would not let it be chosen. -->
+  <input id="backup-file" type="file" hidden>
+
   <dialog id="add-dialog" aria-labelledby="add-title">
     <div class="dialog-head">
       <h2 id="add-title" data-t="addTitle"></h2>
@@ -170,6 +181,7 @@
     <p class="problem" role="alert"></p>
 
     <form id="pages-step" novalidate>
+      <div id="hand-language"></div>
       <p data-t="photoHelp"></p>
       <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="unseen">
       <label for="photos" class="button" data-t="choosePhotos"></label>

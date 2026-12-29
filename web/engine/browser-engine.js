@@ -12,6 +12,8 @@ const SLOW = 5; // seconds of audio not read yet at which the page is asked to s
 const ARABIC = "ar";
 
 export class BrowserEngine {
+  patience = SLOW;
+
   // onProgress(done, total) counts downloaded bytes. Throws a FileProblem, or an Error if the engine does not start.
   // `threads` limits their number, for measurements.
   static async load({ folder, language, harakat = false, onProgress, threads = Infinity }) {
@@ -143,7 +145,7 @@ class EngineSocket {
       const behind = this.sent / 16000 - data.seconds;
       this.engine.memory = data.memory; // grows during the first recording
       this.onWork({ ...data, behind });
-      if (behind > SLOW && !this.isStopped && !this.wasAsked) {
+      if (behind > this.engine.patience && !this.isStopped && !this.wasAsked) {
         this.wasAsked = true;
         this.answer({ type: "please_stop", code: "too_slow" });
       }

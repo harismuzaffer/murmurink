@@ -10,7 +10,7 @@ import pytest
 
 from khatt.fixes import Heard, phrases, slips
 from khatt.fixes.expected import expected
-from khatt.server.dictation import FIX_CONTEXT, Dictation
+from khatt.server.dictation import Dictation
 from khatt.server.fixer import Fixer
 from khatt.server.own_words import MAX_OWN_WORDS, clean
 from khatt.server.problems import Problem
@@ -173,38 +173,58 @@ class NoFiles:
 
 
 def recordings(count: int) -> list[dict]:
-    """Recordings whose settled words grow, with some words after them that may still change."""
+    """Recordings whose settled words grow, with some words after them that may still change. In every third one the
+    speaker goes over to other languages, and Khatt notices it."""
     speaker, made = Speaker(2), []
     for number in range(count):
-        language = ("ar", "ar", "en", "ur")[number % 4]
-        heard = speaker.timed([word for _ in range(6) for word in speaker.sentence(language) + [speaker.chance.choice(["نعم.", "ثم،", "و"])]])
+        language, is_mixed = ("ar", "ar", "en", "ur")[number % 4], number % 3 == 0
+        spoken, words = [], []
+        for _ in range(6):
+            now = speaker.chance.choice(["ar", "en", "ur"]) if is_mixed else language
+            part = speaker.sentence(now) + [speaker.chance.choice(["نعم.", "ثم،", "و"])]
+            words += part
+            spoken += [now] * len(part)
+        heard = speaker.timed(words)
         states, settled = [], 0
         while settled < len(heard):
             settled = min(len(heard), settled + speaker.chance.choice([0, 1, 1, 2, 5, 30]))
             newest = heard[settled:settled + speaker.chance.choice([0, 1, 2, 3])]
+            told = {"languages": spoken[:settled + len(newest)]} if is_mixed else {}
             states.append({"settled": [word[0] for word in heard[:settled]], "newest": [word[0] for word in newest],
-                           "times": [word[1:] for word in heard[:settled]], "isBehind": speaker.chance.random() < 0.2})
+                           "times": [word[1:] for word in heard[:settled]], "isBehind": speaker.chance.random() < 0.2} | told)
         made.append({"language": language, "own": own_words(language), "states": states})
     return made
+
+
+class States:
+    """Takes the place of the event for which `Dictation.improve` waits: gives it one state after the other."""
+
+    def __init__(self, dictation: Dictation, states: list[dict]):
+        self.dictation, self.states, self.answers = dictation, list(states), []
+
+    async def wait(self) -> None:
+        dictation, state = self.dictation, self.states.pop(0)
+        dictation.socket.sent = []
+        self.answers.append(dictation.socket.sent)
+        dictation.audio = bytearray(10 ** 6 if state["isBehind"] else 0)
+        dictation.transcript = Transcript(state["settled"], state["newest"], [tuple(time) for time in state["times"]],
+                                          state.get("languages", []))
+        dictation.sent = [dictation.for_page(index, word) for index, word in enumerate(dictation.words())]
+        dictation.final_sent = not self.states
+
+    def clear(self) -> None:
+        pass
 
 
 async def by_server(recording: dict, fixer: Fixer, monkeypatch) -> list[list[dict]]:
     """What the server sends after each state."""
     dictation = Dictation(Socket(), None, None, CountingHarakat(), fixer, NoFiles(recording["own"]))
     dictation.language = recording["language"]
+    dictation.wants_harakat = True
+    dictation.sent_changed = States(dictation, recording["states"])
     monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: 0.0)  # so that harakat never rest
-    answers, searched = [], 0
-    for state in recording["states"]:
-        dictation.socket.sent = []
-        dictation.audio = bytearray(10 ** 6 if state["isBehind"] else 0)
-        dictation.transcript = Transcript(state["settled"], state["newest"], [tuple(time) for time in state["times"]])
-        if len(state["settled"]) > searched:
-            await dictation.send_fixes(state["settled"], max(0, searched - FIX_CONTEXT), len(state["settled"]))
-            searched = len(state["settled"])
-        if recording["language"] == "ar":
-            await dictation.add_harakat(dictation.written(state["settled"]), state["newest"])
-        answers.append(dictation.socket.sent)
-    return answers
+    await dictation.improve()
+    return dictation.sent_changed.answers
 
 
 def without(messages: list[dict], key: str) -> list[dict]:

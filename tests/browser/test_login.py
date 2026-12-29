@@ -99,7 +99,7 @@ def test_invitation(page, server, accounts, language, width):
     page.on("request", lambda request: asked.append(request.url + str(request.headers)))
     token = accounts.invite().token
     page.goto(f"{server.address}/login#invite={token}")  # in the tab that shows the login already
-    heading = {"en": "Welcome to Khatt", "ar": "أهلًا بك في «خط»"}[language]
+    heading = {"en": "Welcome to Murmurink", "ar": "أهلًا بك في Murmurink"}[language]
     expect(page.get_by_role("heading", name=heading)).to_be_focused()
     assert page.url == f"{server.address}/login#invite"
     assert page.evaluate("[document.documentElement.scrollWidth, document.documentElement.dir]") == [
@@ -125,7 +125,7 @@ def test_a_link_that_is_over(page, server, accounts):
 
 def test_reload_asks_for_the_link_again(page, server, accounts):
     page.goto(f"{server.address}/login#invite={accounts.invite().token}")
-    expect(page.get_by_role("heading")).to_have_text("Welcome to Khatt")
+    expect(page.get_by_role("heading")).to_have_text("Welcome to Murmurink")
     page.reload()
     expect(page.get_by_role("alert")).to_contain_text("Open your link again")
 
@@ -180,7 +180,7 @@ def test_a_link_from_another_website_finds_the_login(page, server, accounts, sar
 def test_the_server_is_away(page, server, sara):
     server.stop()
     fill(page, name="Sara")
-    expect(page.get_by_role("alert")).to_contain_text("Khatt does not answer.")
+    expect(page.get_by_role("alert")).to_contain_text("Murmurink does not answer.")
     server.start()
     page.errors.clear()  # Firefox reports the failed request itself
     page.locator("#send").click()

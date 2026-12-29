@@ -9,14 +9,14 @@ const SIGN_OF_LIFE = 2000; // ms between "working" messages while the recogniser
 const BEHIND = 0.5; // seconds of audio that wait to be recognised, at which harakat pause
 
 export class DeviceSocket {
-  // `parts` are { inker, words, speechFor(language), ownWords(), canAddHarakat(), log }.
+  // `parts` are { inker, words, abilities(), speechFor(language), ownWords(), addHarakat(words), log }.
   constructor(parts) {
     this.parts = parts;
     this.readyState = WebSocket.CONNECTING;
     this.waiting = []; // messages of the page, until the recogniser is ready
     this.inks = new Map(); // by text and seed; null: could not be drawn
     this.drawing = new Map(); // { promise, stop } of the words that are being drawn
-    this.state = null; // the newest transcript: { settled, newest, times, isFinal, isBehind }
+    this.state = null; // the newest transcript: { settled, newest, times, languages, language, isFinal, isBehind }
     this.sent = []; // the words that the page has
     this.isPublishing = false;
     this.isImproving = false;
@@ -46,52 +46,70 @@ export class DeviceSocket {
   }
 
   async start(message) {
-    const { type, handwriting = null, language = ARABIC, harakat = false, fixes = true } = JSON.parse(message);
+    const { type, handwriting = null, language = ARABIC, harakat = false, fixes = true, notice = false } = JSON.parse(message);
     const isRight = type === "start" && (handwriting === null || typeof handwriting === "string")
-      && typeof harakat === "boolean" && typeof fixes === "boolean";
-    if (!isRight) {
+      && [harakat, fixes, notice].every((wish) => typeof wish === "boolean");
+    const { languages, harakat: canMark } = isRight ? await this.parts.abilities() : {};
+    if (!isRight || !languages.includes(language)) {
       this.refuse("bad_request");
       return;
     }
-    this.handwriting = language === ARABIC ? handwriting : null; // it has only the Arabic letters
+    if (this.readyState !== WebSocket.OPEN) return;
+    this.language = language; // of the words, unless the recogniser says another one
+    const mayBeArabic = language === ARABIC || notice;
+    this.handwriting = mayBeArabic ? handwriting : null; // it has only the Arabic letters
     if (this.handwriting !== null) {
       this.parts.inker.open(this.handwriting).catch((error) => this.parts.log("No ink for this recording", error));
     }
     const [engine, ownWords] = await Promise.all([this.parts.speechFor(language), this.parts.ownWords()]);
     if (this.readyState !== WebSocket.OPEN) return;
-    const wantsHarakat = harakat && language === ARABIC && (await this.parts.canAddHarakat());
-    await this.parts.words.ask("start", { language, wantsFixes: fixes, wantsHarakat, ownWords });
-    const expected = fixes ? await this.parts.words.ask("expected", { language, ownWords }) : [];
+    const port = harakat && mayBeArabic && canMark ? this.openHarakat() : null;
+    await this.parts.words.ask("start", { language, wantsFixes: fixes, harakat: port, ownWords }, port ? [port] : []);
+    const spoken = notice ? languages : [language];
+    const nothing = Object.fromEntries(spoken.map((one) => [one, []]));
+    const { [language]: expected, ...others } = fixes ? await this.parts.words.ask("expected", { languages: spoken, ownWords }) : nothing;
     if (this.readyState !== WebSocket.OPEN) return;
     this.listen(engine);
     // `expected` is for a recogniser that can be told which phrases to expect; one that cannot ignores it.
     this.inner.onopen = () => {
       clearInterval(this.life); // from here on the engine says it
-      this.inner.send(JSON.stringify({ type: "start", language, harakat: false, expected }));
+      this.inner.send(JSON.stringify({ type: "start", language, expected, notice, others }));
       this.waiting.splice(0).forEach((one) => this.inner.send(one));
     };
   }
 
+  // The worker for the corrections asks here for harakat. Gives its end of the line.
+  openHarakat() {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = async ({ data: words }) => {
+      try {
+        port1.postMessage({ marked: await this.parts.addHarakat(words) });
+      } catch (error) {
+        port1.postMessage({ reason: String(error) });
+      }
+    };
+    this.harakat = port1;
+    this.parts.addHarakat([]).catch((error) => this.parts.log("Harakat could not be got ready", error)); // before the first words
+    return port2;
+  }
+
   // --- From the recogniser
 
-  // The engine's own socket says when it works, fails or falls behind. Its `text` messages do not tell when the words were
-  // spoken, which the search for fixes needs, so the words are taken from the answers of its worker.
+  // The engine's own socket says when it works, fails or falls behind. The words come apart from it, because its `text`
+  // messages do not tell when they were spoken, which the search for fixes needs.
   listen(engine) {
-    this.inner = engine.connect({ onWork: ({ behind }) => (this.isBehind = behind > BEHIND) });
-    const { id } = this.inner;
-    this.hear = ({ data }) => {
-      if (data.id === id && data.transcript) this.take(data.transcript, data.type === "finished");
-    };
-    engine.speech.addEventListener("message", this.hear);
-    this.stopListening = () => engine.speech.removeEventListener("message", this.hear);
+    this.inner = engine.connect({
+      onWork: ({ behind }) => (this.isBehind = behind > BEHIND),
+      onTranscript: (transcript, isFinal) => this.take(transcript, isFinal),
+    });
     this.inner.onmessage = ({ data }) => {
       const message = JSON.parse(data);
       if (message.type === "text" || message.type === "harakat") return;
       this.answer(message);
       if (message.type === "error") this.close();
     };
-    // It closes just before the last words arrive here. If none come, something went wrong.
-    this.inner.onclose = () => setTimeout(() => !this.state?.isFinal && this.close());
+    // If it closes before the last words have come, something went wrong.
+    this.inner.onclose = () => !this.state?.isFinal && this.close();
   }
 
   take(transcript, isFinal) {
@@ -109,19 +127,30 @@ export class DeviceSocket {
     while (this.hasNews && this.readyState === WebSocket.OPEN) {
       this.hasNews = false;
       const { state } = this;
-      const words = withSeeds(state);
+      const words = this.wordsOf(state);
       await this.draw(words);
-      this.sendText(words, state.isFinal);
+      this.sendText(words, state);
       this.improve(state);
     }
     this.isPublishing = false;
     this.closeWhenDone();
   }
 
-  // Starts drawing missing words and waits a moment for them.
+  // The words of a transcript. The seed counts repeats, so a repeated word is not a copy.
+  wordsOf({ settled, newest, languages = [] }) {
+    const seen = new Map();
+    return [...settled, ...newest].map((text, index) => {
+      const count = seen.get(text) ?? 0;
+      seen.set(text, count + 1);
+      return { text, seed: count % VARIANTS, settled: index < settled.length, language: languages[index] ?? this.language };
+    });
+  }
+
+  // Starts drawing missing words and waits a moment for them. Words of other languages than Arabic get no ink: a
+  // handwriting has only some of their letters, and a mix of ink and font looks untidy.
   async draw(words) {
     if (this.handwriting === null) return;
-    const wanted = new Map(words.map((word) => [keyOf(word), word]));
+    const wanted = new Map(words.filter(({ language }) => language === ARABIC).map((word) => [keyOf(word), word]));
     for (const [key, { stop }] of this.drawing) {
       if (wanted.has(key)) continue;
       stop(); // the recogniser changed its mind
@@ -157,14 +186,20 @@ export class DeviceSocket {
   }
 
   // Sends the words from the first one that differs from what the page has.
-  sendText(words, isFinal) {
-    const now = words.map((word, id) => ({ id, text: word.text, settled: word.settled, ink: this.inks.get(keyOf(word)) ?? null }));
+  sendText(words, { isFinal, languages, language }) {
+    const now = words.map((word, id) => ({
+      id, text: word.text, settled: word.settled,
+      ink: word.language === ARABIC ? this.inks.get(keyOf(word)) ?? null : null,
+      ...(languages?.length && { language: word.language }), // only told if other languages are noticed
+    }));
     let same = 0;
     while (same < Math.min(now.length, this.sent.length) && isSame(now[same], this.sent[same])) same++;
-    if (same === now.length && same === this.sent.length && (!isFinal || this.isFinalSent)) return;
+    const isKnown = same === now.length && same === this.sent.length && language === this.sentLanguage;
+    if (isKnown && (!isFinal || this.isFinalSent)) return;
     this.sent = now;
+    this.sentLanguage = language;
     this.isFinalSent = isFinal;
-    this.answer({ type: "text", settled_from: same, words: now.slice(same), final: isFinal });
+    this.answer({ type: "text", settled_from: same, words: now.slice(same), final: isFinal, ...(language && { language }) });
   }
 
   // --- Fixes and harakat
@@ -191,8 +226,12 @@ export class DeviceSocket {
   }
 
   async sendWithInk(message) {
+    // A fix is in the language of the words that it replaces, and harakat are for Arabic only.
+    const language = message.type === "fix" ? this.state.languages?.[message.from] ?? this.language : ARABIC;
     const words = [];
-    for (const { seed, ...word } of message.words) words.push({ ...word, ink: await this.ink(word.text, seed) });
+    for (const { seed, ...word } of message.words) {
+      words.push({ ...word, ink: language === ARABIC ? await this.ink(word.text, seed) : null });
+    }
     this.answer({ ...message, words });
   }
 
@@ -220,22 +259,12 @@ export class DeviceSocket {
     if (this.readyState === WebSocket.CLOSED) return;
     this.readyState = WebSocket.CLOSED;
     clearInterval(this.life);
-    this.stopListening?.();
+    this.harakat?.close();
     for (const { stop } of this.drawing.values()) stop();
     this.inner?.close();
     this.onclose?.();
   }
 }
 
-// The words of a transcript. The seed counts repeats, so a repeated word is not a copy.
-function withSeeds({ settled, newest }) {
-  const seen = new Map();
-  return [...settled, ...newest].map((text, index) => {
-    const count = seen.get(text) ?? 0;
-    seen.set(text, count + 1);
-    return { text, seed: count % VARIANTS, settled: index < settled.length };
-  });
-}
-
 const keyOf = ({ text, seed }) => `${seed} ${text}`;
-const isSame = (a, b) => a.text === b.text && a.settled === b.settled && a.ink?.src === b.ink?.src;
+const isSame = (a, b) => a.text === b.text && a.settled === b.settled && a.language === b.language && a.ink?.src === b.ink?.src;

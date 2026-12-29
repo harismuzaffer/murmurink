@@ -18,10 +18,18 @@ const MOST_HEARD = 10;
 const LONGEST_WORD = 60;
 
 export class Saved {
+  // Throws a Problem if this browser cannot keep anything.
   static async open(name = "khatt") {
+    const saved = Saved.later(name);
+    await saved.connect();
+    return saved;
+  }
+
+  // Opens the storage only when it is first used, so that a problem with it is told there.
+  static later(name = "khatt") {
     const saved = new Saved();
     saved.name = name;
-    await saved.connect();
+    saved.database = null;
     return saved;
   }
 

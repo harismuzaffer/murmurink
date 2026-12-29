@@ -42,7 +42,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-.short, #more, #open-more { display: none; } /* only where there is little room */
+.short, #more, #open-more, .in-menu { display: none; } /* only where there is little room */
 
 body {
   margin: 0;
@@ -55,8 +55,8 @@ body {
 
 header { grid-area: top; display: flex; align-items: center; gap: 4px; width: var(--wide); }
 /* The name in ink. A picture gives the letters their shape, so that it needs no font. */
-header :is(h1, .name) { display: block; margin: 0; margin-inline-end: 20px; flex: none; width: 84px; height: 28px; overflow: hidden; background: currentcolor; mask: url("name-en.svg") left / contain no-repeat; }
-[dir="rtl"] header :is(h1, .name) { width: 60px; height: 38px; mask: url("name-ar.svg") right / contain no-repeat; }
+header :is(h1, .name) { display: block; margin: 0; margin-inline-end: 20px; flex: none; width: 156px; height: 24px; overflow: hidden; background: currentcolor; mask: url("name.svg") left / contain no-repeat; }
+[dir="rtl"] header :is(h1, .name) { mask-position: right; }
 h2 { margin: 0; font-size: 1.35rem; }
 h3 { margin: 24px 0 4px; font-size: 1rem; }
 p { margin: 4px 0 12px; line-height: 1.55; }
@@ -378,8 +378,8 @@ footer {
 }
 [dir="rtl"] .menu { inset-inline: auto calc((100vw - var(--wide)) / 2); }
 #speech-menu, [dir="rtl"] #speech-menu { inset: auto 0 calc(var(--below) + var(--dock) + 8px); --menu: 300px; margin-inline: auto; }
-.menu fieldset { display: flex; gap: 6px; margin: 0; padding: 0; border: none; }
-.menu legend, .menu h3 { padding: 0; margin: 12px 0 6px; font-size: 0.88rem; font-weight: 600; color: var(--ink-soft); }
+.menu fieldset, #hand-language fieldset { display: flex; gap: 6px; margin: 0; padding: 0; border: none; }
+.menu legend, .menu h3, #hand-language legend { padding: 0; margin: 12px 0 6px; font-size: 0.88rem; font-weight: 600; color: var(--ink-soft); }
 .menu label { position: relative; margin: 0; }
 .menu label > span { cursor: pointer; }
 .menu :focus-visible ~ span { outline: 3px solid var(--chosen); outline-offset: 2px; }
@@ -482,6 +482,13 @@ dialog::backdrop { background: rgb(35 32 28 / 0.5); }
 .dialog-head .close { display: flex; align-items: center; margin-inline-end: -14px; padding: 0 11px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 label { display: block; margin: 12px 0 4px; }
+#hand-language label { flex: 1; margin: 0; }
+#hand-language span { display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; height: 64px; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 8px; line-height: 1.3; cursor: pointer; }
+#hand-language { margin-bottom: 16px; }
+#hand-language :checked ~ span { border: 2px solid var(--chosen); background: #e8f2ed; font-weight: 600; }
+#hand-language :focus-visible ~ span { outline: 3px solid var(--chosen); outline-offset: 2px; }
+#hand-language :disabled ~ span { opacity: 1; border-style: dashed; color: var(--ink-soft); cursor: default; }
+#hand-language small { font-size: 0.75rem; }
 textarea, #new-name { width: 100%; }
 textarea { min-height: 130px; line-height: 1.8; font-family: "Noto Naskh Arabic", serif; font-size: 1.1rem; }
 progress { width: 100%; height: 8px; accent-color: var(--chosen); }
@@ -552,8 +559,7 @@ progress { width: 100%; height: 8px; accent-color: var(--chosen); }
   #hint { padding-top: 16px; }
 
   header { gap: 0; width: 100%; padding: env(safe-area-inset-top) 6px 0; }
-  header :is(h1, .name) { width: 66px; height: 22px; margin-inline: 8px auto; }
-  [dir="rtl"] header :is(h1, .name) { width: 48px; height: 30px; }
+  header :is(h1, .name) { flex: 0 1 104px; min-width: 0; height: 16px; margin-inline: 8px auto; }
   #edit-tools::after { margin-inline: 2px; }
   #layout-tools > button, footer > :is(#copy, #open-more) { display: flex; flex-direction: column; gap: 0; overflow: clip; min-height: 44px; padding: 0 7px; font-size: 0.72rem; line-height: 1.4; }
 
@@ -587,6 +593,12 @@ progress { width: 100%; height: 8px; accent-color: var(--chosen); }
   #more > * { display: block; visibility: visible; }
   #more > * + * { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   #more button, #more #page-tools > button { display: flex; flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 0 8px; border: none; background: none; font-size: 1rem; }
+  /* Side by side at the top, away from the thumb that has just opened the menu: "Clear" is not to be hit by accident. */
+  #more #page-tools:has(:enabled) { display: flex; gap: 10px; }
+  #more #page-tools:not(:has(:enabled)) { display: none; }
+  #more #page-tools:not(:has(:enabled)) + * { margin-top: 0; padding-top: 0; border-top: none; }
+  #more #page-tools > button { flex: 1; width: auto; justify-content: center; border: 1px solid var(--edge); }
+  #more .in-menu { display: block; }
   #more button:hover { background: var(--wash) !important; }
   #more button:disabled { display: none; }
   #more :is(.full, #hand-name) { display: inline; }
@@ -597,7 +609,7 @@ progress { width: 100%; height: 8px; accent-color: var(--chosen); }
   [dir="rtl"] #more [popovertarget]::after { transform: rotate(135deg); }
   #more [popovertarget]:not(:has(bdi))::after { margin-inline-start: auto; }
 
-  dialog { padding: 14px 18px 18px; }
+  dialog { max-height: calc(100dvh - 2 * max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom))); padding: 14px 18px 18px; }
   #pages > li { grid-template-columns: 72px 1fr; gap: 12px; }
   #pages .photo { width: 72px; height: 96px; }
 }
@@ -639,6 +651,11 @@ progress { width: 100%; height: 8px; accent-color: var(--chosen); }
   body { grid-template: "sheet speak speak" minmax(0, 1fr) "status speak speak" 34px / minmax(0, 1fr) 60px 60px; }
   header, footer > :is(#copy, #open-more) { display: none !important; }
 }
+
+/* In the app the page must feel like one: no zoom by tapping twice, no pulling beyond the end, no selected buttons. */
+[data-device] { touch-action: manipulation; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+[data-device] :is(button, .button, header, footer, .menu) { user-select: none; -webkit-user-select: none; }
+[data-device] summary { padding-block: 12px; min-height: 44px; } /* for a finger */
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

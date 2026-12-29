@@ -1,7 +1,7 @@
 // Harakat for words that are on the page already.
 //
 // They are asked for in parts, so that the first words have theirs soon, and what is in view comes first.
-import { api } from "./api.js";
+import { api } from "./backend.js";
 import { isUrdu, plainText } from "./paper.js";
 
 const PART = 40; // words

@@ -372,7 +372,7 @@ def test_server_gone_while_editing(page, server):
     word_at(page, 1).click()
     page.keyboard.type("نص")
     page.keyboard.press("Enter")
-    expect(page.locator("#message")).to_contain_text("Khatt is not running")
+    expect(page.locator("#message")).to_contain_text("Murmurink is not running")
     assert shown_lines(page) == ["واحد نص ثلاثة أربعة خمسة"]
     assert kept_text(page) == "واحد نص ثلاثة أربعة خمسة"
     server.start()

@@ -1,7 +1,7 @@
-// Connects the controls, the writing area and the server.
+// Connects the controls, the writing area and what does the work (backend.js).
 import { account, isStillMine, watchLogin } from "./account.js";
 import { AccountMenu } from "./account-menu.js";
-import { api } from "./api.js";
+import { api, isOnDevice, prepare } from "./backend.js";
 import { Dictation } from "./dictation.js";
 import { choiceGroup } from "./choices.js";
 import { AddDialog, ManageDialog } from "./handwritings.js";
@@ -17,6 +17,7 @@ import { toPicture } from "./page-picture.js";
 import { Paper } from "./paper.js";
 import { Phone } from "./phone.js";
 import { Problem } from "./problem.js";
+import { saveFile } from "./save-file.js";
 import { SpeechOptions } from "./speech-options.js";
 import { forgetAll, read, write } from "./storage.js";
 import { Styles } from "./styles.js";
@@ -264,12 +265,13 @@ function newDictation() {
       showLevel(Math.min(1, level / LOUD_LEVEL).toFixed(2));
       if (level > QUIET_LEVEL) silence.heard();
     },
-    onStopping() {
+    onStopping(problem) {
       if (dictation.next) return;
+      if (problem) complain(problem); // at once: somebody who goes on speaking must see that nobody listens
       silence.stop();
       setState("finishing");
     },
-    onWaiting: () => say("stillWorking"),
+    onWaiting: () => dictation.reason || say("stillWorking"),
     onEnd(problem) {
       const { next } = dictation;
       if (!next) finishSpeaking(dictation, problem);
@@ -287,6 +289,7 @@ function finishSpeaking({ recording, hasEarlierWords }, problem) {
   options.follow(null);
   onTextChanged();
   setState("idle");
+  if (problem && message?.problem === problem) return; // shown since it stopped; a screen reader would say it again
   if (problem) complain(problem);
   else say(recording?.length || hasEarlierWords ? "stopped" : "noSpeech");
 }
@@ -395,12 +398,45 @@ for (const [id, dialog] of [["add", addDialog], ["manage", manageDialog]]) {
   });
 }
 
+find("open-backup").hidden = !api.openBackup;
+find("open-backup").addEventListener("click", () => {
+  find("hand-menu").hidePopover();
+  find("backup-file").click();
+});
+
+find("backup-file").addEventListener("change", async ({ target }) => {
+  const [file] = target.files;
+  target.value = ""; // so that the same file can be chosen again
+  if (!file) return;
+  say("openingBackup");
+  try {
+    useNew(await api.openBackup(file));
+  } catch (problem) {
+    complain(problem);
+  }
+});
+
 // --- How Khatt listens
+
+// Not while somebody speaks: the recogniser in use must finish its last words first.
+async function getReady() {
+  try {
+    await prepare(options.language);
+  } catch (problem) {
+    complain(problem);
+  }
+}
+
+// In the app nobody expects a microphone that still listens behind other apps.
+document.addEventListener("visibilitychange", () => {
+  if (isOnDevice && document.hidden && state === "listening") dictation.stop();
+});
 
 async function showSpeechChoice(name, isStored) {
   if (name === "language") {
     showChoices();
     if (state === "listening") changeLanguage();
+    else getReady();
   }
   showTools();
   if (name === "harakat") await switchHarakat();
@@ -486,12 +522,7 @@ find("copy").addEventListener("click", async () => {
 
 find("save-picture").addEventListener("click", async () => {
   try {
-    const address = URL.createObjectURL(await toPicture(paper));
-    const link = document.createElement("a");
-    link.href = address;
-    link.download = "khatt.png";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(address), 60000); // the download needs it for a moment
+    await saveFile(await toPicture(paper), "murmurink.png");
   } catch (error) {
     console.error(error);
     say("saveFailed");
@@ -551,6 +582,7 @@ async function load() {
   const [text] = await Promise.all([keptText.open(), loadHandwritings(), loadAbilities()]);
   paper.restore(text);
   showTools();
+  getReady();
   paper.redraw(); // also reads the handwriting, which takes a second, before the first word needs it
 }
 

@@ -1,7 +1,7 @@
 // The corrections in Node, as web/engine/device/words-worker.js uses them.
 //   corrections.mjs find       stdin [{ words: [[text, start, end]], language, own }]   -> [[phrases, slips], …]
 //   corrections.mjs expected   stdin [[language, [own word, …]], …]
-//   corrections.mjs improve    stdin [{ language, own, states: [{ settled, newest, times, isBehind }] }] -> messages per state
+//   corrections.mjs improve    stdin [{ language, own, states: [{ settled, newest, times, languages, isBehind }] }] -> messages per state
 //   corrections.mjs clean      stdin [own words, …] -> the cleaned list, or the code of the problem
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -21,14 +21,17 @@ const modes = {
     return [finder.find(heard, language, own), findSlips(lists, heard, language)];
   },
   expected: ([language, own]) => expected(lists, language, own),
-  improve: ({ language, own, states }) => {
+  improve: async ({ language, own, states }) => {
     const improver = new Improver({
-      findFixes: (words) => [...finder.find(words, language, own), ...findSlips(lists, words, language)],
+      language,
+      findFixes: (words, spoken) => [...finder.find(words, spoken, own), ...findSlips(lists, words, spoken)],
       // Marks a word with the number of words after it, so that every new reading shows.
-      addHarakat: language === "ar" ? (words) => words.map((word, index) => word + (words.length - index)) : null,
+      addHarakat: language === "ar" || states[0].languages ? (words) => words.map((word, index) => word + (words.length - index)) : null,
       clock: () => 0, // so that harakat never rest
     });
-    return states.map((state) => improver.update(state));
+    const messages = [];
+    for (const state of states) messages.push(await improver.update(state));
+    return messages;
   },
   clean: (words) => {
     try {
@@ -40,4 +43,4 @@ const modes = {
 };
 
 const work = modes[process.argv[2]];
-console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(work)));
+console.log(JSON.stringify(await Promise.all(JSON.parse(readFileSync(0, "utf8")).map(work))));

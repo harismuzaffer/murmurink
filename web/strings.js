@@ -1,9 +1,9 @@
-// Every text of the interface, in English and Arabic. {name} is filled in by t().
+// Every text of the interface, in English and Arabic. {name} is filled in by t(). device-strings.js has more for the app.
 import { read, write } from "./storage.js";
 
 const STRINGS = {
   en: {
-    title: "Khatt",
+    title: "Murmurink",
     settings: "Settings",
     pageLanguage: "App language",
     pageSettings: "Paper",
@@ -48,12 +48,12 @@ const STRINGS = {
     speech_harakat: "Harakat",
     harakatHelp: "Adds the small vowel marks to Arabic words.",
     speech_notice: "Follow my language",
-    noticeHelp: "When you go on in another language after a short pause, Khatt writes that language.",
+    noticeHelp: "When you go on in another language after a short pause, Murmurink writes that language.",
     speech_fixes: "Corrections",
     fixesHelp: "Fixes words that were heard wrongly, and underlines them. Click one to change it back.",
     ownWords: "My own words",
-    ownWordsHelp: "Names and words Khatt should know.",
-    wordsHelp: "Khatt writes these the way you do. Useful for names, places and words that it keeps hearing wrongly.",
+    ownWordsHelp: "Names and words Murmurink should know.",
+    wordsHelp: "Murmurink writes these the way you do. Useful for names, places and words that it keeps hearing wrongly.",
     wordLabel: "A word, as you write it",
     add: "Add",
     noWords: "Your list is empty.",
@@ -88,12 +88,12 @@ const STRINGS = {
     notKept: "The browser could not store your text. Copy it before you close this page.",
     choiceNotKept: "This handwriting is in use, but the browser could not remember the choice.",
     stopped: "Click a word to correct it, or click anywhere and type.",
-    tooQuiet: "Khatt cannot hear you. Check that the right microphone is on and not muted.",
+    tooQuiet: "Murmurink cannot hear you. Check that the right microphone is on and not muted.",
     noSpeech: "No speech was heard. Move closer to the microphone and try again.",
     handwriting: "Handwriting",
     ownHands: "My handwriting",
     readyStyles: "Ready-made styles",
-    arabicOnly: "Khatt learns Arabic letters only. This language is written in the style chosen above.",
+    arabicOnly: "Murmurink learns Arabic letters only. This language is written in the style chosen above.",
     style_naskh: "Naskh",
     style_ruqaa: "Ruqaa",
     style_nastaliq: "Nastaliq",
@@ -115,10 +115,12 @@ const STRINGS = {
     undo: "Undo",
     close: "Close",
     addTitle: "Add my handwriting",
-    photoHelp: "Choose a photo of any Arabic page you have written. Khatt reads it and learns your letters. Lay the page flat in good light and let it fill the picture. Two pages come closer to your hand than one, and five are the most. Khatt keeps what it learns, not the photos.",
+    handLanguage: "Which language is on your page?",
+    notYet: "not yet",
+    photoHelp: "Choose a photo of any Arabic page you have written. Murmurink reads it and learns your letters. Lay the page flat in good light and let it fill the picture. Two pages come closer to your hand than one, and five are the most. Murmurink keeps what it learns, not the photos.",
     noPage: "No written page yet?",
     writeHelp: "Copy this text by hand with a dark pen on plain white paper, then add a photo of it. It contains every form of every letter. Your lines may break anywhere.",
-    fromPhoto: "Whatever is written on it (Khatt reads it)",
+    fromPhoto: "Whatever is written on it (Murmurink reads it)",
     suggestedText: "The suggested text",
     choosePhotos: "Choose photos",
     pageNumber: "Page {number}",
@@ -136,12 +138,16 @@ const STRINGS = {
     nameExample: "My handwriting",
     save: "Save",
     tryAgain: "Use other photos",
-    saved: "“{name}” is saved and in use.",
+    saved: "“{name}” is saved. It is used when you write Arabic.",
     manageTitle: "My handwritings",
     noneSaved: "No handwriting is saved yet.",
     pageCount: "Pages: {count}",
     rename: "Rename",
     remove: "Delete",
+    saveBackup: "Save a backup",
+    backupSaved: "Backup saved",
+    openBackup: "Open a backup",
+    openingBackup: "Opening the backup…",
     confirmRemove: "Delete “{name}”? This cannot be undone.",
     keep: "Keep it",
     removed: "“{name}” was deleted.",
@@ -149,7 +155,7 @@ const STRINGS = {
     account: "Account",
     accountMenu: "Your account",
     loggedInAs: "Logged in as",
-    isOwner: "You look after this Khatt.",
+    isOwner: "You look after this Murmurink.",
     changePassword: "Change password",
     logOut: "Log out",
     logOutEverywhere: "Log out on all devices",
@@ -196,19 +202,20 @@ const STRINGS = {
       mic_in_use: "The microphone could not be opened. Another program may be using it.",
       mic_failed: "The microphone could not be started. Reload the page and try again. Your text is kept.",
       mic_lost: "The microphone was disconnected. What you said until then is written.",
-      server_down: "Khatt is not running. Start it again, then try once more. Your text is kept.",
-      bad_answer: "Khatt gave an answer this page does not understand. Reload the page. Your text is kept.",
+      save_failed: "The file could not be saved. Try again, or choose another place for it.",
+      server_down: "Murmurink is not running. Start it again, then try once more. Your text is kept.",
+      bad_answer: "Murmurink gave an answer this page does not understand. Reload the page. Your text is kept.",
       // The page checks these itself before uploading, so the server's own text never arrives.
       no_pages: "Choose at least one picture of your handwriting.",
       too_many_pages: "That is too many pictures. Use at most 5 pages.",
-      no_text: "Write down what this page says, so that Khatt can match the letters.",
+      no_text: "Write down what this page says, so that Murmurink can match the letters.",
       file_too_big: "This picture is larger than 25 MB. Use a smaller one.",
       short_password: "Use at least 10 characters for the password.",
-      bad_own_words: "Khatt can remember at most 500 words of your own, each with 1 to 60 characters.",
+      bad_own_words: "Murmurink can remember at most 500 words of your own, each with 1 to 60 characters.",
     },
   },
   ar: {
-    title: "خطّ",
+    title: "Murmurink",
     settings: "الإعدادات",
     pageLanguage: "لغة التطبيق",
     pageSettings: "الورق",
@@ -253,7 +260,7 @@ const STRINGS = {
     speech_harakat: "التشكيل",
     harakatHelp: "يضيف الحركات إلى الكلمات العربية.",
     speech_notice: "اتّباع لغتي",
-    noticeHelp: "إذا تابعت الكلام بلغة أخرى بعد وقفة قصيرة، يكتب خطّ بتلك اللغة.",
+    noticeHelp: "إذا تابعت الكلام بلغة أخرى بعد وقفة قصيرة، يكتب البرنامج بتلك اللغة.",
     speech_fixes: "التصحيح",
     fixesHelp: "يصحّح ما سُمع خطأً ويضع تحته خطًا. اضغط على الكلمة لإعادتها كما كانت.",
     ownWords: "كلماتي الخاصة",
@@ -320,6 +327,8 @@ const STRINGS = {
     undo: "تراجع",
     close: "إغلاق",
     addTitle: "أضف خط يدي",
+    handLanguage: "ما لغة صفحتك؟",
+    notYet: "ليس بعد",
     photoHelp: "اختر صورة لأي صفحة عربية كتبتها بيدك، وسيقرؤها البرنامج ويتعلّم حروفك. ضع الورقة مستوية في ضوء جيد واجعلها تملأ الصورة. صفحتان أقرب إلى خطك من صفحة واحدة، والحد الأقصى خمس. يحتفظ البرنامج بما تعلّمه فقط، لا بالصور.",
     noPage: "ليست لديك صفحة مكتوبة؟",
     writeHelp: "انسخ هذا النص بيدك بقلم داكن على ورق أبيض غير مسطّر، ثم أضف صورته. فيه كل أشكال الحروف، وابدأ سطرًا جديدًا حيث تشاء.",
@@ -341,12 +350,16 @@ const STRINGS = {
     nameExample: "خط يدي",
     save: "حفظ",
     tryAgain: "استعمل صورًا أخرى",
-    saved: "حُفظ «{name}» وهو مستعمل الآن.",
+    saved: "حُفظ «{name}»، ويُستعمل عندما تكتب بالعربية.",
     manageTitle: "خطوطي",
     noneSaved: "لا توجد خطوط محفوظة بعد.",
     pageCount: "الصفحات: {count}",
     rename: "تسمية",
     remove: "حذف",
+    saveBackup: "حفظ نسخة",
+    backupSaved: "حُفظت النسخة",
+    openBackup: "فتح نسخة محفوظة",
+    openingBackup: "جارٍ فتح النسخة…",
     confirmRemove: "هل تريد حذف «{name}»؟ لا يمكن التراجع عن ذلك.",
     keep: "إبقاء",
     removed: "حُذف «{name}».",
@@ -401,9 +414,10 @@ const STRINGS = {
       mic_in_use: "تعذّر فتح الميكروفون. ربما يستعمله برنامج آخر.",
       mic_failed: "تعذّر تشغيل الميكروفون. أعد تحميل الصفحة وحاول مرة أخرى. نصّك محفوظ.",
       mic_lost: "انفصل الميكروفون. كُتب ما قلته حتى تلك اللحظة.",
-      server_down: "برنامج خطّ لا يعمل. شغّله من جديد ثم حاول مرة أخرى. نصّك باقٍ في الصفحة.",
+      save_failed: "تعذّر حفظ الملف. حاول مرة أخرى أو اختر مكانًا آخر له.",
+      server_down: "برنامج Murmurink لا يعمل. شغّله من جديد ثم حاول مرة أخرى. نصّك باقٍ في الصفحة.",
       bad_answer: "وصل رد غير مفهوم من البرنامج. أعد تحميل الصفحة. نصّك محفوظ.",
-      not_local: "هذا الطلب لم يأتِ من صفحة خطّ على هذا الحاسوب.",
+      not_local: "هذا الطلب لم يأتِ من صفحة Murmurink على هذا الحاسوب.",
       bad_request: "لم يفهم البرنامج هذا الطلب. أعد تحميل الصفحة وحاول مرة أخرى. نصّك محفوظ.",
       busy: "البرنامج يستمع الآن في نافذة أخرى. أوقفه هناك أولًا.",
       learning_now: "البرنامج يتعلّم خطًا الآن ويحتاج إلى المعالج كله. حاول بعد بضع دقائق.",
@@ -471,6 +485,15 @@ const STRINGS = {
 const REMEMBER = "khatt-language";
 const saved = read(REMEMBER);
 export let language = saved in STRINGS ? saved : navigator.language.startsWith("ar") ? "ar" : "en";
+
+// More texts, or other ones, for some of the keys. Languages that the page does not have are left out.
+export function addStrings(more) {
+  for (const [name, strings] of Object.entries(STRINGS)) {
+    const { errors, ...texts } = more[name] ?? {};
+    Object.assign(strings, texts);
+    Object.assign(strings.errors, errors);
+  }
+}
 
 export function t(key, values = {}) {
   return STRINGS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name]);

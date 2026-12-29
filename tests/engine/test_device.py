@@ -25,10 +25,11 @@ MINUTE = 60_000
 PREPARE = """async () => {
     const { DeviceKhatt } = await import("/static/engine/device/khatt.js");
     window.DeviceKhatt = DeviceKhatt;
+    window.parts = { ...(await import("/static/engine/browser-parts.js")) };
     window.attempt = (work) => Promise.resolve().then(work).catch((error) => ({ problem: error.code ?? `no code: ${error.message}`, message: error.message }));
     window.bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
     window.text = async (blob) => btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""));
-    window.khatt = await DeviceKhatt.open();
+    window.khatt = await DeviceKhatt.open({ parts });
 }"""
 ADD = """({ profile, ink, name = "My hand" }) => attempt(() =>
     khatt.addHandwriting({ name, pages: 2, profile: bytes(profile), ink: bytes(ink) }))"""
@@ -164,7 +165,7 @@ async def test_the_user_refuses_to_keep_the_data(page):
 async def test_a_backup_goes_to_the_server_and_back(page, saved_hand, tmp_path):
     added = await page.evaluate(ADD, files(saved_hand) | {"name": "a/b: خطّ"})
     name, file = await page.evaluate("async (id) => { const { file, name } = await khatt.exportHandwriting(id); return [name, await text(file)]; }", added["id"])
-    assert name == "a b خطّ.khatt"
+    assert name == "a b خطّ.murmurink"
     with zipfile.ZipFile(io.BytesIO(base64.b64decode(file))) as archive:
         assert archive.testzip() is None
         assert sorted(archive.namelist()) == ["ink.npz", "meta.json", "profile.json"]
@@ -281,7 +282,7 @@ async def test_storage_that_is_refused(page):
         const codes = [];
         for (const name of ["SecurityError", "InvalidStateError", "UnknownError"]) {
             IDBFactory.prototype.open = () => { throw new DOMException("no", name); };
-            codes.push((await attempt(() => DeviceKhatt.open({ database: "other" }))).problem);
+            codes.push((await attempt(() => DeviceKhatt.open({ parts, database: "other" }))).problem);
         }
         IDBFactory.prototype.open = real;
         return codes;
@@ -369,6 +370,44 @@ async def test_a_recording_with_ink_and_fixes(page, saved_hand):
     assert messages.index(fixes[0]) > messages.index(next(text for text in texts if len(text["words"]) + text["settled_from"] == 4 or text["settled_from"] == 2))
 
 
+async def test_a_recording_that_goes_over_to_english(page, saved_hand):
+    """As the server does it: each word tells its language, only Arabic ones get ink, and fixes know the language."""
+    added = await page.evaluate(ADD, files(saved_hand))
+    await pretend(page)
+    await page.evaluate("""() => {
+        khatt.parts.abilities = async () => ({ languages: ["ar", "en", "ur"], harakat: true, notice: true });
+        khatt.parts.addHarakat = async (words) => words.map((word) => word + "\u064e");
+        khatt.able = null;
+        const load = khatt.useLanguage;
+        khatt.useLanguage = async (language) => { // as the engine of the app, which tells the languages
+            const engine = await load(language);
+            const connect = engine.connect.bind(engine);
+            engine.connect = ({ onTranscript, ...others }) => connect({ ...others, onTranscript: (transcript, isFinal) => {
+                const words = [...transcript.settled, ...transcript.newest];
+                const languages = words.map((word) => (/[a-z]/i.test(word) ? "en" : "ar"));
+                onTranscript({ ...transcript, languages, language: languages.at(-1) }, isFinal);
+            } });
+            return engine;
+        };
+    }""")
+    await page.evaluate(RECORD, {"handwriting": added["id"], "language": "ar", "notice": True, "harakat": True})
+    await page.evaluate("begun")
+    await page.evaluate("say(['ذهبنا'], ['hello'])")
+    await page.evaluate("say(['ذهبنا', 'asalm', 'alaykum', '2026'], [], 'finished')")
+    assert await page.evaluate("ended")
+    messages = await page.evaluate("messages")
+    shown = []
+    for message in (message for message in messages if message["type"] == "text"):
+        shown[message["settled_from"]:] = message["words"]
+    assert message["language"] == "ar"
+    assert [(word["language"], bool(word["ink"])) for word in shown] == [("ar", True), ("en", False), ("en", False), ("ar", True)]
+    [fix] = [message for message in messages if message["type"] == "fix"]
+    assert (fix["text"], [word["ink"] for word in fix["words"]]) == ("Assalamu alaikum", [None, None])
+    marked = {word["id"]: word["text"] for message in messages if message["type"] == "harakat" for word in message["words"]}
+    assert marked == {0: "ذهبنا\u064e", 3: "2026\u064e"} and all(
+        word["ink"] for message in messages if message["type"] == "harakat" for word in message["words"])
+
+
 async def test_late_ink_and_no_ink(page, saved_hand):
     """Text must never wait for ink; a handwriting that is gone only means the standard font."""
     added = await page.evaluate(ADD, files(saved_hand))
@@ -401,7 +440,7 @@ async def test_an_english_recording_corrects_own_words(page):
     messages = await page.evaluate("messages")
     assert [(m["from"], m["to"], m["text"], m["sure"], m["reason"]) for m in messages if m["type"] == "fix"] == [
         (1, 2, "Muzaffar,", True, "own_word"), (2, 4, "Assalamu alaikum", True, "phrase")]
-    assert "Assalamu alaikum" in await page.evaluate("khatt.words.ask('expected', { language: 'en', ownWords: [] })")
+    assert "Assalamu alaikum" in await page.evaluate("khatt.words.ask('expected', { languages: ['en'], ownWords: [] }).then(({ en }) => en)")
 
 
 @pytest.mark.parametrize("start", ['{"type":"stop"}', "[]", "null", "{", '{"type":"start","handwriting":5}', '{"type":"start","language":"xx"}',
@@ -438,7 +477,7 @@ async def test_a_recogniser_that_fails_or_a_page_that_leaves(page):
 async def test_a_real_recording(page, server, saved_hand):
     """Everything real: the recogniser, harakat, ink and corrections, with a recording of 35 seconds sent at once."""
     added = await page.evaluate(ADD, files(saved_hand))
-    assert await page.evaluate("khatt.api.abilities()") == {"languages": ["ar", "en", "ur"], "harakat": True, "fixes": True}
+    assert await page.evaluate("khatt.api.abilities()") == {"languages": ["ar", "en", "ur"], "harakat": True, "fixes": True, "notice": False}
     assert await page.evaluate("khatt.api.addHarakat(['سلام', 'عليكم'])") != ["سلام", "عليكم"]
     assert (await page.evaluate("attempt(() => khatt.api.addHarakat(['a b']))"))["problem"] == "bad_request"
     messages = await page.evaluate("""async (handwriting) => {

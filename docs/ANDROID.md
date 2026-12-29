@@ -4,7 +4,7 @@ A real app, offline, without login. Its screens are the page in `web/`, shown in
 Decided by the user on 29 December 2026.
 
 ## Fixed decisions
-- Folder `android/`, Kotlin, Gradle. Application id `xyz.murmurink.app`, name "Khatt". At least Android 10 (API 29).
+- Folder `android/`, Kotlin, Gradle. Application id `xyz.murmurink.app`, name "Murmurink". At least Android 10 (API 29).
 - **No INTERNET permission.** The first version carries all models in the app (ar, en, ur, harakat, learning), so "offline" can be proved.
   Downloading languages when first chosen comes later.
 - The page is served from the app's own files at `https://appassets.androidplatform.net/` (WebViewAssetLoader), a secure origin.
@@ -62,5 +62,9 @@ Decided by the user on 29 December 2026.
 - `web/` at `/static/…`, `web/index.html` at `/`; the Content-Security-Policy of `HEADERS` in `khatt/server/app.py`.
 - The WebView must be Chrome 125 or newer: check at start and ask for an update of "Android System WebView" otherwise.
 - Android pads the WebView by system bars, cutout and keyboard; window background `#e4e2de`; `textZoom` 100.
-- `khattApp` also saves pictures (`khatt.png`), not only backups (`*.khatt`). The backup field has no `accept`; photos have one and `multiple`.
+- `khattApp` also saves pictures (`murmurink.png`), not only backups (`*.murmurink`). The backup field has no `accept`; photos have one and `multiple`.
 - Back button: `window.khattBack()` closes the open menu or dialog and returns true, or false if nothing was open.
+
+## Testing (decision of the user, 29 December 2026)
+No emulator: it is too slow. Android tests run on the user's own phone, by cable, when the orchestrator says that it is connected; only the arm64 build is
+made. Only Khatt and its test package may be touched there. Tests use a separate application id, so that they never clear the user's own data.

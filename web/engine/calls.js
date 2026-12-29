@@ -27,11 +27,12 @@ export function callWorker(address) {
   };
 
   return {
-    ask(method, argument) {
+    // `transfer` lists what the worker takes over, such as a port.
+    ask(method, argument, transfer = []) {
       worker ??= start();
       return new Promise((resolve, reject) => {
         waiting.set(++number, { resolve, reject });
-        worker.postMessage({ id: number, method, argument });
+        worker.postMessage({ id: number, method, argument }, transfer);
       });
     },
     close: () => stop("closed"),

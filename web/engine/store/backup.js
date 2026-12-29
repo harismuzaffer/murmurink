@@ -3,6 +3,7 @@
 //
 // A file that is brought back may come from anybody. It is only taken if it is small enough, has exactly these parts, and
 // both readProfile() and a few drawn words find nothing wrong.
+import { backupName } from "../../save-file.js";
 import { cleanName } from "./saved.js";
 import { problem } from "./problems.js";
 import { LARGEST_INK, LARGEST_PROFILE } from "./profile.js";
@@ -14,13 +15,12 @@ const LARGEST_META = 10_000;
 const LARGEST = LARGEST_INK + LARGEST_PROFILE + LARGEST_META;
 const MOST_PAGES = 1000;
 const A_DAY = 24 * 60 * 60;
-export const ENDING = ".khatt";
 
 // Returns { file, name }: a Blob and a good name for it.
 export function pack({ name, created, pages }, { profile, ink }) {
   const meta = { format: FORMAT, version: VERSION, name, created, pages };
   const file = writeZip({ "meta.json": new TextEncoder().encode(JSON.stringify(meta)), "profile.json": profile, "ink.npz": ink });
-  return { file, name: (name.replace(/[\\/:*?"<>|.\s]+/g, " ").trim() || "khatt") + ENDING };
+  return { file, name: backupName(name) };
 }
 
 // The parts of a backup: { name, created, pages, profile, ink }, or a Problem. The caller checks the handwriting itself.

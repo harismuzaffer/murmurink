@@ -1,4 +1,4 @@
-# Khatt
+# Murmurink
 
 Speak Arabic and watch it being written, while you speak, in your own handwriting.
 Everything runs on your computer. Nothing is sent to the internet.
@@ -11,7 +11,7 @@ uv run python -m khatt
 ```
 
 Open http://127.0.0.1:8765 in Firefox, allow the microphone, press **Start speaking**, and talk.
-Lighter words may still change. Press Ctrl+C in the terminal to stop Khatt.
+Lighter words may still change. Press Ctrl+C in the terminal to stop Murmurink.
 
 ## Add your handwriting
 
@@ -20,7 +20,7 @@ Lighter words may still change. Press Ctrl+C in the terminal to stop Khatt.
 2. Open **Handwriting** at the top (on a phone in **More**), click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about half a minute for three photos, once.
 3. Check the preview, name it and save it. It is then in use.
 
-Khatt reads the page itself. If the preview has wrong letters, choose **Something else** under *This page says* and type
+Murmurink reads the page itself. If the preview has wrong letters, choose **Something else** under *This page says* and type
 what the page says. No written page yet? The same window has a text to copy that contains every form of every letter.
 
 ## Good to know
@@ -28,7 +28,7 @@ what the page says. No written page yet? The same window has a text to copy that
 - Your text stays in Firefox on this computer, unencrypted, until you press **Clear**.
 - Handwritings are stored in `data/handwritings/`. **Manage my handwritings** in the menu **Handwriting** changes them. Your photos are not kept: once learning has
   ended only the learned ink is left. Handwritings from older versions still have their photos in their folder, `page_1.png` and so on.
-- **Handwriting** at the top also has ready-made styles for each language. Khatt learns Arabic letters only, so English and Urdu
+- **Handwriting** at the top also has ready-made styles for each language. Murmurink learns Arabic letters only, so English and Urdu
   are always written in one of these. Each language remembers its own style.
 - **Paper** at the top changes the writing size, line spacing, lines, paper colour and ink. The browser remembers it, and
   **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
@@ -40,7 +40,7 @@ what the page says. No written page yet? The same window has a text to copy that
 - The language beside **Start speaking** is the one you speak (Arabic, English or Urdu). You can change it while you speak; nothing
   you say is lost. **Settings** at the top adds harakat to Arabic. About 1 word in 6 gets
   a wrong mark, mostly on its ending, so read them through.
-- **You may go on in another language**: pause for half a second first. Khatt notices after about two seconds, writes the
+- **You may go on in another language**: pause for half a second first. Murmurink notices after about two seconds, writes the
   phrase again in that language, and starts a new line where the writing direction changes. One undo takes that line back.
   **Settings** has a switch for it, "Follow my language".
 - Speak close to the microphone in a quiet room: other voices nearby can add false words.
@@ -57,26 +57,26 @@ uv run python -m khatt.handwriting.download
 uv run python -m khatt.harakat.setup     # optional: harakat
 ```
 
-This was only run on the computer Khatt was built on. A fresh install is not tested.
+This was only run on the computer Murmurink was built on. A fresh install is not tested.
 
 ## On the server
 
-`deploy/ship.sh` uploads this folder to the server and restarts Khatt there. `deploy/murmurink.caddy` is the Caddy part:
+`deploy/ship.sh` uploads this folder to the server and restarts Murmurink there. `deploy/murmurink.caddy` is the Caddy part:
 it needs a password hash from `caddy hash-password`. The data on the server is kept in `~/khatt/data`.
 
-Khatt can also ask everybody to log in with an account of their own (`--accounts`). This is built but switched off, and not released:
+Murmurink can also ask everybody to log in with an account of their own (`--accounts`). This is built but switched off, and not released:
 `docs/tickets/L1.md` says how to use it and what is left to do. Until then the shared password of Caddy protects the server.
 
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
-| Khatt says the speech model is missing | Run the setup commands above |
-| The page cannot reach Khatt | Check that it is still running in the terminal, then reload; your text is kept |
-| Khatt could not read this page | Use a sharper, brighter photo of an Arabic page, or type what it says |
+| Murmurink says the speech model is missing | Run the setup commands above |
+| The page cannot reach Murmurink | Check that it is still running in the terminal, then reload; your text is kept |
+| Murmurink could not read this page | Use a sharper, brighter photo of an Arabic page, or type what it says |
 | Text appears late | Close heavy programs; speech needs about 2 of 16 processor threads |
 
-## Before giving Khatt to anyone else
+## Before giving Murmurink to anyone else
 
 - TinyASR, the speech engine, is GPL-3.0: you must offer the app's source under the same licence.
 - The handwriting reader model states no licence. Get permission or replace it first.

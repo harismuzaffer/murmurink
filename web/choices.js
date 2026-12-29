@@ -16,3 +16,10 @@ export function choiceGroup(name, title, choices, chosen) {
   }));
   return group;
 }
+
+// Show a choice that cannot be made yet, with the reason.
+export function closeChoice(group, value, reason) {
+  const input = group.querySelector(`[value="${value}"]`);
+  input.disabled = true;
+  input.nextElementSibling.append(Object.assign(document.createElement("small"), { textContent: reason }));
+}

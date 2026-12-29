@@ -1,7 +1,7 @@
 """Problems with accounts. The page translates them by code; `message` is the English text."""
 
 MESSAGES = {
-    "bad_request": "Khatt did not understand this request. Reload the page and try again.",
+    "bad_request": "Murmurink did not understand this request. Reload the page and try again.",
     "not_logged_in": "You are not logged in.",
     "account_changed": "Somebody else has logged in in this browser. Reload the page.",
     "owner_only": "Only the owner can do this.",
@@ -9,7 +9,7 @@ MESSAGES = {
     "wrong_password": "This password is not right.",
     "blocked": "This account is blocked. Ask the person who invited you.",
     "too_many_tries": "Too many tries. Wait a little, then try again.",
-    "server_busy": "Khatt is busy. Try again in a few seconds.",
+    "server_busy": "Murmurink is busy. Try again in a few seconds.",
     "bad_link": "This link does not work any more. Each link works once and for a limited time. Ask for a new one.",
     "bad_name": "Use 2 to 40 letters or numbers for the name, all Arabic or all Latin letters. Spaces and . - _ ' may stand between them.",
     "name_taken": "This name, or one that looks like it, is taken. Choose another one.",
@@ -23,8 +23,8 @@ MESSAGES = {
     "bad_note": "Use at most 40 characters for the note.",
     "no_account": "This account does not exist.",
     "no_link": "This link is no longer open.",
-    "files_left": "The account is closed, but some of its files could not be deleted. Khatt tries again when it starts.",
-    "storage_failed": "Khatt could not use its list of accounts. Try again later.",
+    "files_left": "The account is closed, but some of its files could not be deleted. Murmurink tries again when it starts.",
+    "storage_failed": "Murmurink could not use its list of accounts. Try again later.",
 }
 
 

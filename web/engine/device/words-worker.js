@@ -1,56 +1,47 @@
-// Corrections and harakat, in a thread of its own, so that no recognised word ever waits for them.
+// Corrections, and when to add harakat, in a thread of its own, so that no recognised word ever waits for them.
 import { answerCalls } from "../calls.js";
 import { readData } from "../data.js";
 import { expected } from "../fixes/expected.js";
 import { Lists } from "../fixes/lists.js";
 import { PhraseFinder } from "../fixes/phrases.js";
 import { findSlips } from "../fixes/slips.js";
-import { Vowels } from "../vowels.js";
 import { Improver } from "./improving.js";
 
-const LONGEST_WORD = 60; // one endless "word" would keep the model busy for minutes
-
 let finder = null; // a promise: the lists are read when they are first needed
-let vowels = null;
 let improver = null;
 
 const readFinder = () => (finder ??= readData("fixes").then((content) => new PhraseFinder(new Lists(content))));
 
 answerCalls({
-  // The parts of the harakat, as Blobs.
-  async loadHarakat({ program, model, characters }) {
-    const [code, weights, numbers] = await Promise.all([program.arrayBuffer(), model.arrayBuffer(), characters.text()]);
-    vowels = await Vowels.load(await WebAssembly.compile(code), new Uint8Array(weights), JSON.parse(numbers));
+  // What to tell the recogniser before a recording, for each language: { ar: [phrase, …], … }.
+  async expected({ languages, ownWords }) {
+    const { lists } = await readFinder();
+    const mine = ownWords.map(({ text }) => text);
+    return Object.fromEntries(languages.map((language) => [language, expected(lists, language, mine)]));
   },
 
-  // The same words with harakat.
-  addHarakat(words) {
-    const marked = vowels.add(words.filter(isShort));
-    let next = 0;
-    return words.map((word) => (isShort(word) ? marked[next++] : word));
-  },
-
-  // What to tell the recogniser before a recording.
-  async expected({ language, ownWords }) {
-    return expected((await readFinder()).lists, language, ownWords.map(({ text }) => text));
-  },
-
-  // A new recording begins. Forgets the one before.
-  async start({ language, wantsFixes, wantsHarakat, ownWords }) {
+  // A new recording begins. Forgets the one before. `harakat` is the port of the page that adds them, or null.
+  async start({ language, wantsFixes, harakat, ownWords }) {
     const phrases = wantsFixes ? await readFinder() : null;
     improver = new Improver({
-      findFixes: phrases && ((words) => findAll(phrases, words, language, ownWords)),
-      addHarakat: wantsHarakat ? (words) => vowels.add(words) : null,
+      language,
+      findFixes: phrases && ((words, spoken) => findAll(phrases, words, spoken, ownWords)),
+      addHarakat: harakat && ((words) => askPage(harakat, words)),
     });
   },
 
-  // The newest words of the recording; returns messages without ink.
-  update(state) {
-    return improver.update(state);
-  },
+  // The newest words of the recording; gives messages without ink.
+  update: (state) => improver.update(state),
 });
 
-const isShort = (word) => Array.from(word).length <= LONGEST_WORD;
+// Only the page can reach the program that adds harakat, because in the app it is outside the browser. The improver asks
+// one question at a time.
+function askPage(port, words) {
+  return new Promise((resolve, reject) => {
+    port.onmessage = ({ data: { marked, reason } }) => (marked ? resolve(marked) : reject(new Error(reason)));
+    port.postMessage(words);
+  });
+}
 
 // What the user asked to write in a certain way goes before slips. A finder that fails finds nothing.
 function findAll(phrases, words, language, ownWords) {

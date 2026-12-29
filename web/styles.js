@@ -4,7 +4,7 @@
 // language has its own ready-made styles and remembers its own choice. A style is a web font of our own server; the
 // browser loads it when a word needs it, and until then the words are shown in the normal font. style.css has the
 // fonts, and makes sure that a font which arrives late does not move a line.
-import { api } from "./api.js";
+import { api } from "./backend.js";
 import { find, make } from "./dialogs.js";
 import { isUrdu } from "./paper.js";
 import { read, write } from "./storage.js";
@@ -13,7 +13,9 @@ import { drawSample } from "./word.js";
 
 const REMEMBER = "khatt-styles";
 // For each language the usual style first.
-const STYLES = { ar: ["naskh", "ruqaa"], en: ["quick", "joined", "print"], ur: ["nastaliq", "naskh"] };
+// Chromium 133 hangs for ever on any text in the Nastaliq font. 125 to 132, 134, 151 and 158 draw it.
+const HANGS = navigator.userAgent.includes("Chrome/133.");
+const STYLES = { ar: ["naskh", "ruqaa"], en: ["quick", "joined", "print"], ur: HANGS ? ["naskh"] : ["nastaliq", "naskh"] };
 const SAMPLE = { ar: "رسالة إلى جدتي", en: "Dear grandmother", ur: "دادی کے نام خط" };
 const TALL = "nastaliq"; // its words climb, so its lines need more room
 

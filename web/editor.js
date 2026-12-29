@@ -107,6 +107,11 @@ export class Editor {
     this.field.focus({ preventScroll: true });
   }
 
+  // No cursor and no phone keyboard until the user goes into the text again.
+  leave() {
+    if (this.isActive) this.field.blur();
+  }
+
   // --- Changes
 
   onBeforeInput(event) {

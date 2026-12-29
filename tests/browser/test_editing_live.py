@@ -224,7 +224,7 @@ def test_server_stops_during_an_edit(page, server):
     word_at(page, 0).click()
     page.keyboard.type("نصف")
     server.stop()
-    expect(page.locator("#message")).to_contain_text("Khatt is not running")
+    expect(page.locator("#message")).to_contain_text("Murmurink is not running")
     page.keyboard.type("ها")
     assert shown_lines(page)[0].startswith("نصفها عليكم")
     assert page.locator(".word.newest").count() == 0

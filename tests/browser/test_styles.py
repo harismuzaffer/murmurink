@@ -288,3 +288,43 @@ def test_a_problem_during_the_change_is_shown(page):
     expect(page.locator("#speak")).to_have_attribute("data-state", "idle")
     expect(page.locator("#message")).to_have_class("problem-text")
     assert shown_lines(page) == ["ذهبت"]
+
+
+def test_the_reason_of_a_stop_appears_at_once_and_stays(page):
+    """Somebody who goes on speaking must see that nobody listens. It is written once, or a screen reader says it twice."""
+    speaker = TwoRecordings(page, languages=LANGUAGES)
+    speaker.start()
+    speaker.say("ذهبت")
+    page.evaluate("""() => {
+      window.told = [];
+      const place = document.getElementById('message');
+      new MutationObserver(() => told.push(place.textContent)).observe(place, { childList: true, characterData: true, subtree: true });
+    }""")
+    socket = speaker.recordings[0]["socket"]
+    socket.send(json.dumps({"type": "please_stop", "code": "too_slow", "message": "This computer is too slow."}))
+    expect(page.locator("#message")).to_have_text("This computer is too slow.")
+    expect(page.locator("#speak")).to_have_attribute("data-state", "finishing")  # the last words are not there yet
+    speaker.wait(lambda: speaker.recordings[0]["stopped"])
+    socket.send(json.dumps({"type": "working"}))
+    speaker.say("اليوم")
+    speaker.send(final=True)
+    expect(page.locator("#speak")).to_have_attribute("data-state", "idle")
+    page.wait_for_timeout(200)
+    assert page.evaluate("told") == ["This computer is too slow."]
+    assert shown_lines(page) == ["ذهبت اليوم"]
+
+
+@pytest.mark.parametrize("version, styles", [(133, ["Naskh"]), (134, ["Nastaliq", "Naskh"])])
+def test_no_nastaliq_where_the_browser_hangs_on_it(firefox, server, version, styles):
+    """Also not if it was chosen before, with another version."""
+    context = firefox.new_context(locale="en-US", user_agent=f"Mozilla/5.0 (Linux; Android 15) Chrome/{version}.0.0.0 Mobile")
+    page = context.new_page()
+    page.add_init_script("""localStorage.setItem('khatt-styles', '{"ur": "nastaliq"}')""")
+    page.goto(server.address)
+    Speaker(page, languages=LANGUAGES)
+    pick(page, "language", "ur")
+    open_handwritings(page)
+    assert page.locator("#ready-styles bdi").all_inner_texts() == styles
+    expect(page.locator("#hand-name")).to_have_text(styles[0])
+    assert page.locator("#sheet").get_attribute("data-ur") == styles[0].lower()
+    context.close()

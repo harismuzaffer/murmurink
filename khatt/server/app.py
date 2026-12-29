@@ -13,6 +13,7 @@ from yarl import URL
 from khatt.accounts import Accounts
 from khatt.accounts.web import ACCOUNTS, SESSION, connect
 from khatt.handwriting import HandwritingMethod
+from khatt.server.backup import pack
 from khatt.server.dictation import Dictation
 from khatt.server.fixer import Fixer
 from khatt.server.harakat import Harakat
@@ -358,6 +359,20 @@ async def delete_handwriting(request, place):
     place.handwritings.delete(request.match_info["id"])
     place.inker.forget(request.match_info["id"])
     return web.Response(status=204)
+
+
+@routes.get("/api/handwritings/{id}/backup")
+@personal
+async def download_handwriting(request, place):
+    """The person's own handwriting as a file, which the app can open."""
+    folder = place.handwritings.path(request.match_info["id"])  # only saved ones, no previews
+    await place.inker.open(folder.name)  # says so if it can no longer be read, instead of giving a useless file
+    try:
+        content = await asyncio.to_thread(pack, folder)
+    except FileNotFoundError as error:
+        raise Problem("not_found", 404) from error  # deleted meanwhile
+    headers = {"Content-Disposition": 'attachment; filename="handwriting.murmurink"'}  # the page gives it its real name
+    return web.Response(body=content, content_type="application/zip", headers=headers)
 
 
 @routes.post("/api/handwritings/{id}/words")

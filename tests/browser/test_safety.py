@@ -72,6 +72,7 @@ def test_unplugged_microphone_keeps_the_last_words(page):
     wait_for_words(page, 6)
     page.evaluate(UNPLUG)
     expect(page.locator("#message")).to_contain_text("The microphone was disconnected")
+    expect(page.locator("#speak")).to_have_accessible_name("Start speaking")  # the last sound is sent after the message
     assert sent[-1] == '{"type":"stop"}'
     assert page.locator(".word.newest").count() == 0
     speak(page, 9)  # and the user can go on

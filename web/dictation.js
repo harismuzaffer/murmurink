@@ -1,5 +1,5 @@
 // One recording: microphone audio to the server, words back.
-import { accountQuery } from "./account.js";
+import { connect } from "./backend.js";
 import { Microphone } from "./microphone.js";
 import { Problem } from "./problem.js";
 
@@ -7,7 +7,7 @@ const PATIENCE = 15000; // ms without any message after stop; the server sends o
 
 export class Dictation {
   // onText(message) for each update, onHarakat(message) for marks that come later,
-  // onFix(message) for corrections, onLevel(0..1) for each chunk, onStopping() when recording stops,
+  // onFix(message) for corrections, onLevel(0..1) for each chunk, onStopping(problem or null) when recording stops,
   // onWaiting() while the last words take long, onEnd(problem or null) exactly once.
   // `wishes` is what the start message says besides its type: handwriting, language, harakat, fixes.
   constructor({ wishes, onText, onHarakat, onFix, onLevel, onStopping, onWaiting, onEnd }) {
@@ -44,8 +44,7 @@ export class Dictation {
   }
 
   connect() {
-    const scheme = location.protocol === "https:" ? "wss" : "ws";
-    this.socket = new WebSocket(`${scheme}://${location.host}/ws/dictate${accountQuery}`);
+    this.socket = connect();
     this.socket.onopen = () => {
       this.socket.send(JSON.stringify({ type: "start", ...this.wishes }));
       this.waiting.forEach((message) => this.socket.send(message));
@@ -94,7 +93,7 @@ export class Dictation {
     if (this.stopping || this.ended) return;
     this.stopping = true;
     this.reason = reason;
-    this.onStopping();
+    this.onStopping(reason);
     await this.microphone?.stop(); // missing if it was unplugged while it was being opened
     if (this.ended) return;
     this.send(JSON.stringify({ type: "stop" }));

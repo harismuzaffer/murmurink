@@ -123,7 +123,7 @@ def test_harakat_that_fail_change_nothing(page):
     write(page, "نص قصير")
     page.route("**/api/harakat", lambda route: route.abort())
     pick(page, "harakat", "on")
-    expect(page.locator("#message")).to_contain_text("Khatt is not running")
+    expect(page.locator("#message")).to_contain_text("Murmurink is not running")
     assert shown_lines(page) == ["نص قصير"]
     open_settings(page)
     expect(page.locator("[name=harakat][value=off]")).to_be_checked()

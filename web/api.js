@@ -5,6 +5,12 @@ import { Problem } from "./problem.js";
 const LOGIN_ENDED = ["not_logged_in", "account_changed"]; // app.js then leaves the page
 
 async function call(method, path, body) {
+  const response = await request(method, path, body);
+  return response.status === 204 ? null : read(response);
+}
+
+// The answer, if it is a good one.
+async function request(method, path, body) {
   const options = { method, headers: { ...accountHeaders } };
   if (body instanceof FormData) {
     options.body = body;
@@ -18,18 +24,18 @@ async function call(method, path, body) {
   } catch (error) {
     throw new Problem("server_down", { cause: error });
   }
-  if (response.status === 204) return null;
-  let content;
+  if (response.ok) return response;
+  const content = await read(response);
+  if (LOGIN_ENDED.includes(content.code)) document.dispatchEvent(new Event("khatt-login-ended"));
+  throw new Problem(content.code, content);
+}
+
+async function read(response, form = "json") {
   try {
-    content = await response.json();
+    return await response[form]();
   } catch (error) {
     throw new Problem("bad_answer", { cause: error });
   }
-  if (!response.ok) {
-    if (LOGIN_ENDED.includes(content.code)) document.dispatchEvent(new Event("khatt-login-ended"));
-    throw new Problem(content.code, content);
-  }
-  return content;
 }
 
 const WORDS_PER_REQUEST = 100; // for ink
@@ -51,6 +57,8 @@ export const api = {
   handwritings: () => call("GET", "/api/handwritings"),
   rename: (id, name) => call("PATCH", `/api/handwritings/${id}`, { name }),
   remove: (id) => call("DELETE", `/api/handwritings/${id}`),
+  // One handwriting as a file, a Blob. The Android app can open it.
+  backup: async (id) => read(await request("GET", `/api/handwritings/${id}/backup`), "blob"),
 
   // Ink for a list of {text, seed}, in the same order.
   async draw(id, words) {

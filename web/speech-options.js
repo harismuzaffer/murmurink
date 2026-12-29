@@ -8,7 +8,7 @@ import { t } from "./strings.js";
 
 const REMEMBER = "khatt-speech";
 // Each language is written in itself, so that its speakers find it in either interface.
-const LANGUAGES = { ar: "العربية", en: "English", ur: "اردو" };
+export const LANGUAGES = { ar: "العربية", en: "English", ur: "اردو" };
 const USUAL = { language: "ar", harakat: "off", fixes: "on", notice: "on" };
 
 export class SpeechOptions {
