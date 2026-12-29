@@ -13,8 +13,9 @@ const ARABIC = "ar";
 
 export class BrowserEngine {
   // onProgress(done, total) counts downloaded bytes. Throws a FileProblem, or an Error if the engine does not start.
-  static async load({ folder, language, harakat = false, onProgress }) {
-    const program = chooseProgram();
+  // `threads` limits their number, for measurements.
+  static async load({ folder, language, harakat = false, onProgress, threads = Infinity }) {
+    const program = chooseProgram(threads);
     const order = { folder, language, harakat, onProgress };
     try {
       return await BrowserEngine.start(order, program);
@@ -49,6 +50,7 @@ export class BrowserEngine {
       }
       const [loaded] = await Promise.all(loading);
       engine.loadTime = loaded.ms;
+      engine.startSteps = loaded.steps;
       engine.memory = loaded.memory;
     } catch (error) {
       engine.close();
@@ -58,10 +60,12 @@ export class BrowserEngine {
   }
 
   // One recording. Only one at a time: a new one ends the one before.
-  // onWork({ seconds, ms, memory }) tells how long each reading took.
-  connect({ onWork } = {}) {
+  // Its start message may have `expected`: a list of phrases that are likely to be said.
+  // onWork({ seconds, ms, memory, behind, isReading }) tells how long each step took, and whether the last seconds were read again.
+  // onTranscript({ settled, newest, times }, isFinal) gets the words with the [start, end] of the settled ones.
+  connect({ onWork, onTranscript } = {}) {
     this.socket?.close();
-    this.socket = new EngineSocket(this, onWork);
+    this.socket = new EngineSocket(this, onWork, onTranscript);
     return this.socket;
   }
 
@@ -76,10 +80,11 @@ let recordings = 0;
 
 // Looks like the WebSocket /ws/dictate of the server: docs/ARCHITECTURE.md describes the messages.
 class EngineSocket {
-  constructor(engine, onWork = () => {}) {
+  constructor(engine, onWork = () => {}, onTranscript = () => {}) {
     this.engine = engine;
     this.id = ++recordings; // late answers about an earlier recording are ignored
     this.onWork = onWork;
+    this.onTranscript = onTranscript;
     this.readyState = WebSocket.CONNECTING;
     this.texts = new TextMessages();
     this.sent = 0; // samples given to the worker
@@ -109,14 +114,14 @@ class EngineSocket {
     if (order.type === "stop") this.stop();
   }
 
-  start({ language = ARABIC, harakat = false }) {
+  start({ language = ARABIC, harakat = false, expected = [] }) {
     if (language !== this.engine.language) { // the page loads the engine for its language first
       this.answer({ type: "error", code: "bad_request" });
       this.close();
       return;
     }
     this.wantsHarakat = Boolean(harakat && this.engine.harakat);
-    this.engine.speech.postMessage({ type: "start", id: this.id, language });
+    this.engine.speech.postMessage({ type: "start", id: this.id, language, expected });
     if (this.wantsHarakat) this.engine.harakat.postMessage({ type: "start", id: this.id });
   }
 
@@ -148,6 +153,7 @@ class EngineSocket {
   write(transcript, isFinal) {
     this.isFinal = isFinal;
     if (isFinal) clearInterval(this.life);
+    this.onTranscript(transcript, isFinal);
     const message = this.texts.next(transcript, isFinal);
     if (message) this.answer(message);
     if (this.wantsHarakat) {

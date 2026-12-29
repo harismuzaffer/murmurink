@@ -92,6 +92,16 @@ def test_settled_words_never_change():
             before = answer["settled"]
 
 
+def test_words_wait_for_a_second_reading():
+    """In the browser readings are rare, so a word that only the stream or one reading wrote must not settle by time."""
+    words = [{"text": text, "start": start, "end": start + 0.4} for start, text in enumerate("one two three four".split())]
+    steps = [(5, 0, 0), (7, 3, 1), (9, 3, 1), (9.1, 4, 2), (11, 4, 3), (11.1, 4, 3)]  # time, words that were read, readings
+    [answers] = node("replay.mjs", "readings", given=[[[now, words, 0, {"words": read, "count": count}] for now, read, count in steps]])
+    assert [len(answer["settled"]) for answer in answers] == [0, 0, 0, 3, 4, 4]
+    [answers] = node("replay.mjs", "readings", given=[[[5, words, 2, {"words": 2, "count": 1}]]])
+    assert answers[0]["settled"] == ["one", "two"]  # final for the recogniser itself
+
+
 class CountingHarakat:
     """Marks a word with the number of words after it, so that every new reading shows."""
 
@@ -128,3 +138,14 @@ def test_harakat(tmp_path):
     given.write_text(json.dumps(sentences))
     vowels = load()
     assert node("harakat.mjs", str(given)) == [vowels.add(sentence) for sentence in sentences]
+
+
+@pytest.mark.skipif(not BUILT.exists(), reason="not built: uv run python browser/build.py")
+def test_expected_phrases_are_preferred():
+    """As in tests/speech/test_tinyasr.py: a phrase that is nearly the same wins, others change nothing."""
+    entries = [json.loads(line) for line in (HERE.parents[1] / "testdata/speech/languages.jsonl").read_text().splitlines()]
+    path = next(entry["file"] for entry in entries if entry["id"] == "en_fleurs_3")
+    lists = [[], ["interpersonal communications"], ["Assalamu alaikum", "Hyderabad"] * 500]
+    plain, near, other = node("expected.mjs", "en", str(HERE.parents[1] / "testdata" / path), given=lists)
+    assert "interpersonal communication." in plain and "interpersonal communications" in near
+    assert "interpersonal communication." in other

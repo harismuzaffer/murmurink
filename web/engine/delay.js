@@ -26,7 +26,7 @@ export function matches(a, b) {
 }
 
 // `spoken`: [[word, end in seconds or null]]. `screens`: [{ time, words }], everything shown after each change.
-// Returns the delay of each word that was recognised, and how many of the spoken words that is.
+// Returns the delay of each word that was recognised, how many of the spoken words that is, and the others.
 export function measure(spoken, screens) {
   const final = (screens.at(-1)?.words ?? []).map(plain);
   const firstSeen = new Map(); // place in the final text -> time
@@ -37,7 +37,9 @@ export function measure(spoken, screens) {
   }
   const right = matches(final, spoken.map(([word]) => plain(word)));
   const delays = right.filter(([, j]) => spoken[j][1] !== null).map(([i, j]) => firstSeen.get(i) - spoken[j][1]);
-  return { delays, right: right.length, spoken: spoken.length };
+  const found = new Set(right.map(([, j]) => j));
+  const missed = spoken.filter((_, j) => !found.has(j)).map(([word]) => word);
+  return { delays, right: right.length, spoken: spoken.length, missed };
 }
 
 export function share(values, part) {

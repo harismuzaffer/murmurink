@@ -21,13 +21,17 @@ export class Settler {
     this.silentUntil = 0; // up to here a pause has settled everything
     this.keys = [];
     this.since = []; // when each open word took its present form
+    this.firstRead = []; // the reading that first wrote it in this form; null: only the stream has written it
     this.shown = []; // open words on screen
   }
 
   // Take all of the recogniser's words so far; the first `committed` are final.
-  update(now, words, committed = 0) {
+  // `read`, when readings are rare: { words: how many of the words the last reading wrote, count: readings so far }.
+  // Then a word settles only after two readings agreed on it. Without `read`, time alone decides, as in Python.
+  update(now, words, committed = 0, read = null) {
     const fresh = this.openWords(words);
-    this.noteChanges(now, fresh);
+    this.read = read;
+    this.noteChanges(now, fresh, words.length - fresh.length);
     const final = committed - (words.length - fresh.length);
     let count = 0;
     while (count < fresh.length && (count < final || this.isSteady(now, count, fresh.length))) count++;
@@ -67,19 +71,21 @@ export class Settler {
     return words.slice(first);
   }
 
-  noteChanges(now, fresh) {
+  noteChanges(now, fresh, before) {
     // The recogniser moves its full stop to the newest word each time, so marks do not count as changes.
     const keys = fresh.map((word) => bare(word.text));
-    const since = keys.map((key, index) => {
-      // A word may move by one place when a correction adds or removes another.
-      const place = [index, index - 1, index + 1].find((i) => this.keys[i] === key);
-      return place === undefined ? now : this.since[place];
+    // A word may move by one place when a correction adds or removes another.
+    const places = keys.map((key, index) => [index, index - 1, index + 1].find((i) => this.keys[i] === key));
+    this.since = places.map((place) => (place === undefined ? now : this.since[place]));
+    this.firstRead = places.map((place, index) => {
+      const isRead = this.read && before + index < this.read.words;
+      return this.firstRead[place] ?? (isRead ? this.read.count : null);
     });
     this.keys = keys;
-    this.since = since;
   }
 
   isSteady(now, index, total) {
+    if (this.read && (this.firstRead[index] === null || this.firstRead[index] === this.read.count)) return false;
     const isLast = index === total - 1;
     return now - this.since[index] >= (isLast ? PAUSE_AFTER : SETTLE_AFTER);
   }
@@ -93,6 +99,7 @@ export class Settler {
     this.settledUntil = words.at(-1).end;
     this.keys = this.keys.slice(words.length);
     this.since = this.since.slice(words.length);
+    this.firstRead = this.firstRead.slice(words.length);
     this.shown = this.shown.slice(words.length);
   }
 

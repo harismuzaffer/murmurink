@@ -27,29 +27,33 @@ function fail(error) {
 }
 
 async function load({ program, pack, voice, helpers }) {
-  const [code, voiceBytes] = await Promise.all([program.arrayBuffer(), voice.arrayBuffer()]);
   const began = performance.now();
-  engine = await loadWithThreads(await WebAssembly.compile(code), readerOf(pack), new Uint8Array(voiceBytes), helpers);
-  self.postMessage({ type: "loaded", ms: performance.now() - began, memory: engine.memorySize });
+  const [code, voiceBytes, packBytes] = await Promise.all([program, voice, pack].map((file) => file.arrayBuffer()));
+  const read = performance.now();
+  const compiled = await WebAssembly.compile(code);
+  const ready = performance.now();
+  engine = await loadWithThreads(compiled, readerOf(packBytes), new Uint8Array(voiceBytes), helpers);
+  const done = performance.now();
+  self.postMessage({
+    type: "loaded", ms: done - began, memory: engine.memorySize,
+    steps: { read: read - began, compile: ready - read, load: done - ready }, // for the device test
+  });
 }
 
 function loadWithThreads(program, pack, voice, helpers) {
   return TinyEngine.load(program, pack, voice, { threads: helpers ? new Threads(helpers) : null });
 }
 
-// The engine reads the pack in small steps and cannot wait, so this uses the reader that answers at once.
-function readerOf(blob) {
-  const reader = new FileReaderSync();
-  return {
-    size: blob.size,
-    read: (offset, size) => new Uint8Array(reader.readAsArrayBuffer(blob.slice(offset, offset + size))),
-  };
+// The engine reads the pack in 1,351 small steps. Each one from a Blob takes a phone milliseconds, so the pack is in memory
+// while it loads; the browser takes that memory back afterwards.
+function readerOf(bytes) {
+  return { size: bytes.byteLength, read: (offset, size) => new Uint8Array(bytes, offset, size) };
 }
 
 function start(order) {
   cancel();
   id = order.id;
-  recording = new Recording(engine, order.language);
+  recording = new Recording(engine, order.language, { expected: order.expected });
 }
 
 function audio({ pcm }) {
@@ -91,11 +95,12 @@ function work() {
   if (waiting.length) {
     const samples = joined(waiting);
     waiting = [];
+    const { readings } = recording;
     const began = performance.now();
     const transcript = recording.feed(samples);
     self.postMessage({
       type: "heard", id, transcript, seconds: recording.samples / SAMPLE_RATE, ms: performance.now() - began,
-      memory: engine.memorySize,
+      memory: engine.memorySize, isReading: recording.readings > readings,
     });
   }
   if (!isStopping) return;

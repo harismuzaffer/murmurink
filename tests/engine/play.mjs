@@ -1,12 +1,12 @@
 // Plays a recording to the engine as if it were spoken now, but without waiting: time is counted, not spent.
 // `slower` makes the computer look that many times slower, for the engine's own pacing too.
-// The result has the form of experiments/speech/app_trace.py, so that app_replay.py can measure it.
+// `options` are those of Recording. The result has the form of experiments/speech/app_trace.py, so that app_replay.py can measure it.
 import { Recording, SAMPLE_RATE } from "../../web/engine/recording.js";
 
 const CHUNK = 320; // 20 ms, as the microphone sends it
 
-export function play(engine, language, samples, slower = 1, clock = () => performance.now() / 1000) {
-  const recording = new Recording(engine, language);
+export function play(engine, language, samples, slower = 1, clock = () => performance.now() / 1000, options = {}) {
+  const recording = new Recording(engine, language, options);
   const rows = [];
   const walls = [];
   const screens = [];
@@ -31,11 +31,12 @@ export function play(engine, language, samples, slower = 1, clock = () => perfor
     if (state !== before) rows.push([now, done / SAMPLE_RATE, recording.committed.length, words]);
     before = state;
   }
+  const { readings } = recording.session;
   const began = clock();
   const final = recording.finish();
   const finish = slower * (clock() - began);
   return {
-    rows, walls, screens, seconds: samples.length / SAMPLE_RATE, finish_ms: 1000 * finish, busy, settled: final.settled,
+    rows, walls, screens, readings, seconds: samples.length / SAMPLE_RATE, finish_ms: 1000 * finish, busy, settled: final.settled,
     final_words: recording.committed.map((word) => [word.text, word.start, word.end]),
   };
 }

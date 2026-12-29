@@ -15,9 +15,9 @@ export function canRun() {
 
 // How many threads besides the first, and which program of the manifest fits this browser.
 // `simple` is the program for one thread, for a browser that promises shared memory but does not give it.
-export function chooseProgram() {
+export function chooseProgram(threads = Infinity) {
   const cores = navigator.hardwareConcurrency || 1;
-  const helpers = canShareMemory() ? Math.min(MOST_HELPERS, Math.floor(cores / 2) - 1) : 0;
+  const helpers = canShareMemory() ? Math.min(MOST_HELPERS, Math.floor(cores / 2) - 1, threads - 1) : 0;
   const name = isValid(RELAXED_SIMD) ? "engine-relaxed" : "engine";
   return helpers > 0 ? { name: `${name}-threads`, helpers, simple: name } : { name, helpers: 0 };
 }

@@ -5,13 +5,14 @@ import { language as shownLanguage, switchLanguage } from "../strings.js";
 import { canRun } from "./abilities.js";
 import { BrowserEngine } from "./browser-engine.js";
 import { judge, measure, share } from "./delay.js";
+import { testGpu } from "./gpu-test.js";
 import { text } from "./test-strings.js";
 
 const FOLDER = "/engine-files/";
+const THREADS = Number(new URLSearchParams(location.search).get("threads")) || undefined; // ?threads=2, to compare
 const CHUNK = 320; // samples: 20 ms, as the microphone sends them
 const RATE = 16000;
 const ROUNDS = 5; // of the longer test
-const READING = 30; // ms; shorter work is not a reading of the last seconds but a first guess
 const KNOWN_PROBLEMS = ["browser_too_old", "download_failed", "file_damaged", "not_installed", "not_secure",
   "mic_refused", "mic_missing", "mic_in_use", "too_slow", "hidden"];
 
@@ -77,7 +78,7 @@ async function loadEngine() {
   if (manifest?.status === 404) throw new TestProblem("not_installed");
   say("starting");
   engine = await BrowserEngine.load({
-    folder: FOLDER, language: spoken(), harakat: wantsHarakat(),
+    folder: FOLDER, language: spoken(), harakat: wantsHarakat(), threads: THREADS,
     onProgress: (done, total) => {
       find("#progress").hidden = !total || done >= total;
       find("#progress").value = total ? done / total : 0;
@@ -135,7 +136,7 @@ async function playRound(sample) {
     if (message.type === "text") screens.push({ time: now(), words: words.map((word) => word.text) });
     if (message.final) last = now();
     showWords(words);
-  }, (step) => work.push(step.ms));
+  }, (step) => work.push(step));
   await recording.opened;
   recording.start();
   began = performance.now();
@@ -153,15 +154,17 @@ async function playRound(sample) {
   });
   const stopped = now();
   say("finishing");
+  const readings = work.filter((step) => step.isReading).map((step) => step.ms);
   recording.stop();
   try {
     await recording.ended;
   } catch (error) {
     if (error.code !== "too_slow") throw error;
-    return { gaveUp: true, readings: work.filter((ms) => ms > READING) }; // this is a result too
+    return { gaveUp: true, readings }; // this is a result too
   }
-  const { delays, right, spoken: all } = measure(sample.words, screens);
-  return { delays, right, all, finish: last - stopped, readings: work.filter((ms) => ms > READING) };
+  const { delays, right, spoken: all, missed } = measure(sample.words, screens);
+  const busy = work.reduce((sum, { ms }) => sum + ms, 0) / 1000 / stopped; // share of the time in which the recogniser worked
+  return { delays, right, all, missed, busy, finish: last - stopped, readings };
 }
 
 async function check() {
@@ -190,7 +193,7 @@ async function check() {
 function summary(rounds) {
   const reading = share(rounds.flatMap((round) => round.readings), 0.5) / 1000;
   const device = {
-    language: spoken(), reading, start: engine.loadTime / 1000, memory: engine.memory, threads: engine.helpers + 1,
+    language: spoken(), reading, start: engine.loadTime / 1000, startSteps: engine.startSteps, memory: engine.memory, threads: engine.helpers + 1,
     program: engine.program, cores: navigator.hardwareConcurrency, isKept: engine.isKept,
   };
   if (rounds.at(-1).gaveUp) return { ...device, verdict: "slow", gaveUp: true };
@@ -203,7 +206,11 @@ function summary(rounds) {
     median: share(delays, 0.5), most: share(delays, 0.95), warm: rounds.length > 1 ? share(latest.delays, 0.95) : null,
     finish: Math.max(...rounds.map((round) => round.finish)),
     right: rounds.reduce((sum, round) => sum + round.right, 0), all: rounds.reduce((sum, round) => sum + round.all, 0),
-    harakat: engine.longestHarakat / 1000,
+    harakat: engine.longestHarakat / 1000, busy: latest.busy, missed: [...new Set(rounds.flatMap((round) => round.missed))],
+    rounds: rounds.map((round) => ({ // the course over time, for the copied numbers
+      reading: share(round.readings, 0.5) / 1000, median: share(round.delays, 0.5), most: share(round.delays, 0.95),
+      finish: round.finish, busy: round.busy, right: round.right,
+    })),
   };
 }
 
@@ -212,6 +219,7 @@ function rows() {
     ["median", seconds(report.median)], ["most", seconds(report.most)],
     ...(report.warm === null ? [] : [["warm", seconds(report.warm)]]),
     ["last", seconds(report.finish)], ["right", text("of", { n: report.right, all: report.all })],
+    ["busy", text("percent", { n: Math.round(100 * report.busy) })],
   ];
   return [
     ...delays, ["reading", seconds(report.reading)], ...(report.harakat ? [["harakatTime", seconds(report.harakat)]] : []),
@@ -220,12 +228,42 @@ function rows() {
   ];
 }
 
+// The graphics chip
+
+async function checkGpu() {
+  if (!window.isSecureContext) throw new TestProblem("not_secure");
+  say("gpuWorking");
+  report = { gpu: await testGpu() };
+  showReport();
+}
+
+function gpuRows() {
+  const { chip, start, steady, paused } = report.gpu;
+  return [["gpuPaused", seconds(paused)], ["gpuSteady", seconds(steady)], ["gpuStart", seconds(start)], ["gpuChip", chip]];
+}
+
+function showGpuReport() {
+  const { reason, isSoftware } = report.gpu;
+  delete find("#result").dataset.verdict; // the numbers must be compared first
+  find("#verdict").textContent = text(reason ? "gpuNone" : "gpuDone");
+  find("#meaning").textContent = reason ? "" : text(isSoftware ? "gpuSoftware" : "gpuMeaning");
+  showRows(reason ? [] : gpuRows());
+}
+
 function showReport() {
   find("#result").hidden = false;
+  if (report.gpu) {
+    showGpuReport();
+    return;
+  }
   find("#result").dataset.verdict = report.verdict;
   find("#verdict").textContent = text(report.verdict);
   find("#meaning").textContent = text(report.gaveUp ? "gave_up" : `${report.verdict}_meaning`) + (report.isKept ? "" : ` ${text("notKept")}`);
-  find("#numbers").replaceChildren(...rows().map(([key, value]) => {
+  showRows(rows());
+}
+
+function showRows(rows) {
+  find("#numbers").replaceChildren(...rows.map(([key, value]) => {
     const row = document.createElement("tr");
     const name = document.createElement("th");
     const number = document.createElement("td");
@@ -298,6 +336,7 @@ function showChoices() {
 find("#language").onclick = () => { switchLanguage(); showTexts(); };
 find("#check").onclick = () => run(check);
 find("#talk").onclick = () => (stopSpeaking ? stopSpeaking() : run(speak));
+find("#gpu").onclick = () => run(checkGpu);
 find("#copy").onclick = () => copyReport().catch(showProblem);
 document.querySelectorAll("input[name=spoken]").forEach((input) => { input.onchange = showChoices; });
 showTexts();

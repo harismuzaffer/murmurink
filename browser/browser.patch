@@ -1,8 +1,36 @@
-Khatt: what the browser needs, applied by browser/build.py after khatt/speech/tinyasr.patch, which holds the changes to
-the recognition itself. Same licence as TinyASR.
-- host_file.rs: the page hands over the language pack piece by piece.
-- kernels.rs: on x86 processors a faster way to multiply, with the same results.
-
+diff --git a/src/ffi.rs b/src/ffi.rs
+index bdeb01c..776dbda 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -497,6 +497,28 @@ pub unsafe extern "C" fn tinyasr_session_set_phrases(s: *mut CSession, phrases:
+     s.s.set_context_phrases(&lines, score);
+ }
+ 
++/// Khatt: how the session shares its time (see `Pace`), all in seconds but `rest`, a multiple of a re-decode's time.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_set_pace(s: *mut CSession, context: f64, cap: f64, refresh: f64, rest: f64, turn: f64, chunk: f64, peek: f64, peek_step: f64, may_skip_stream: i32) {
++    // SAFETY: s is null or came from tinyasr_session_new.
++    let Some(s) = (unsafe { s.as_mut() }) else {
++        return;
++    };
++    // whole frames, because the kept audio is cut at them
++    let samples = |seconds: f64| (seconds * 25.0).round() as i64 * crate::session::FR;
++    s.s.set_pace(crate::Pace {
++        context: samples(context), cap: samples(cap), refresh: samples(refresh), rest, turn: samples(turn),
++        chunk: samples(chunk), peek: samples(peek), peek_step: samples(peek_step), may_skip_stream: may_skip_stream != 0,
++    });
++}
++
++/// Khatt: how many re-decodes there were.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_readings(s: *const CSession) -> u32 {
++    // SAFETY: s is null or came from tinyasr_session_new.
++    unsafe { s.as_ref() }.map_or(0, |s| s.s.readings)
++}
++
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
+     if !s.is_null() {
 diff --git a/src/host_file.rs b/src/host_file.rs
 new file mode 100644
 index 0000000..bf2f5d7
@@ -188,7 +216,7 @@ index 3d3684f..3617563 100644
      pub(super) fn fmadd(a: v128, b: v128, c: v128) -> v128 {
          #[cfg(target_feature = "relaxed-simd")]
 diff --git a/src/lib.rs b/src/lib.rs
-index 1928d30..5bd5e8c 100644
+index 1928d30..ad3cdc3 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -51,6 +51,8 @@ mod model;
@@ -200,6 +228,15 @@ index 1928d30..5bd5e8c 100644
  // a static library without std carries its allocator (the host's malloc) and panic handler
  #[cfg(all(not(feature = "std"), not(target_arch = "wasm32"), not(test)))]
  mod no_std_runtime;
+@@ -69,7 +71,7 @@ use alloc::vec::Vec;
+ 
+ pub use context::DEFAULT_CONTEXT_SCORE;
+ pub use file::Transcription;
+-pub use session::Session;
++pub use session::{Pace, Session};
+ pub use vad::{Vad, VadState};
+ 
+ /// Sample rate of all audio in and out (mono f32 in [-1, 1]).
 @@ -177,6 +179,12 @@ impl Models {
          })
      }
@@ -214,7 +251,7 @@ index 1928d30..5bd5e8c 100644
      pub fn set_para(&mut self, para: Option<&[u8]>) -> Result<(), &'static str> {
          self.para = match para {
 diff --git a/src/model.rs b/src/model.rs
-index d9b2588..a68d831 100644
+index d9b2588..65df470 100644
 --- a/src/model.rs
 +++ b/src/model.rs
 @@ -16,6 +16,10 @@ use alloc::vec::Vec;
@@ -264,3 +301,385 @@ index d9b2588..a68d831 100644
          Self::from_tensors(Tensors::parse_file(file)?)
      }
  
+@@ -2530,6 +2534,8 @@ impl Decoding {
+ /// 2 * chunk.
+ pub struct Stream<'m> {
+     m: &'m Model,
++    /// Khatt: 20 ms frames per step, the model's own unless `set_chunk` changed it.
++    chunk: usize,
+     lang: usize,
+     fb: Fbank,
+     audio: Vec<f32>, // samples from `audio0` on (what the next feature frames read)
+@@ -2537,7 +2543,7 @@ pub struct Stream<'m> {
+     feats: Vec<f32>, // feature frames from `feat0` on (what the next chunks read)
+     feat0: usize,
+     nfeat: usize, // feature frames computed so far
+-    chunks: usize,
++    at: usize, // feature frames that the steps so far have read (Khatt: was a number of steps, all of one length)
+     embed_cache: Vec<f32>, // 3 x 19 x 128
+     states: Vec<Vec<LayerState>>,
+     processed: usize, // 50 Hz frames through the encoder
+@@ -2571,6 +2577,7 @@ impl<'m> Stream<'m> {
+             .collect();
+         Stream {
+             m,
++            chunk: m.chunk,
+             lang,
+             fb: Fbank::new(),
+             audio: Vec::new(),
+@@ -2578,7 +2585,7 @@ impl<'m> Stream<'m> {
+             feats: Vec::new(),
+             feat0: 0,
+             nfeat: 0,
+-            chunks: 0,
++            at: 0,
+             embed_cache: vec![0.0; 3 * FW * C3],
+             states,
+             processed: 0,
+@@ -2590,8 +2597,16 @@ impl<'m> Stream<'m> {
+         }
+     }
+ 
++    /// Khatt: how much audio each step reads, in 20 ms frames: a shorter step writes words sooner. Only before the first
++    /// audio, and in eights, because the encoder's slowest stack takes every eighth frame.
++    pub fn set_chunk(&mut self, frames: usize) {
++        if self.nfeat == 0 && frames >= 8 && frames % 8 == 0 {
++            self.chunk = frames;
++        }
++    }
++
+     pub fn window(&self) -> usize {
+-        2 * self.m.chunk + 13
++        2 * self.chunk + 13
+     }
+ 
+     /// Feed 16 kHz audio; returns the tokens decoded from the chunks it completed.
+@@ -2605,15 +2620,15 @@ impl<'m> Stream<'m> {
+             self.nfeat = ready;
+         }
+         let mut out = Vec::new();
+-        let (win, step) = (self.window(), 2 * self.m.chunk);
+-        while self.chunks * step + win <= self.nfeat {
+-            let s = self.chunks * step - self.feat0;
++        let (win, step) = (self.window(), 2 * self.chunk);
++        while self.at + win <= self.nfeat {
++            let s = self.at - self.feat0;
+             let t = self.chunk(&self.feats[s * BINS..(s + win) * BINS].to_vec());
+             out.extend(t);
+-            self.chunks += 1;
++            self.at += step;
+         }
+         // keep only what the next frames and chunks read: memory stays flat however long the stream runs
+-        let f0 = self.chunks * step;
++        let f0 = self.at;
+         if f0 > self.feat0 {
+             self.feats.drain(..(f0 - self.feat0) * BINS);
+             self.feat0 = f0;
+@@ -2626,6 +2641,23 @@ impl<'m> Stream<'m> {
+         out
+     }
+ 
++    /// Khatt: what the stream would write if silence followed now. The model writes a word only some time after its end, and
++    /// reads whole steps; this shows the word at once, with a single step of `frames` (20 ms, in eights) over all that it
++    /// has not read and the silence. The stream itself goes on as if nothing had happened.
++    pub fn peek(&mut self, frames: usize) -> Vec<Token> {
++        let (audio, feats, cache, states) = (self.audio.clone(), self.feats.clone(), self.embed_cache.clone(), self.states.clone());
++        let (dec, zap_feats) = (self.dec.clone(), self.zap_feats.clone());
++        let places = (self.audio0, self.feat0, self.nfeat, self.at, self.processed, self.chunk);
++        self.chunk = frames;
++        let have = self.audio0 + self.audio.len();
++        let need = (self.at + self.window()) * 160 + 400; // with the last frame's own length
++        let guess = self.accept(&vec![0.0; need.saturating_sub(have)]);
++        (self.audio, self.feats, self.embed_cache, self.states) = (audio, feats, cache, states);
++        (self.dec, self.zap_feats) = (dec, zap_feats);
++        (self.audio0, self.feat0, self.nfeat, self.at, self.processed, self.chunk) = places;
++        guess
++    }
++
+     /// End of input: pad with silence so the last audio goes through (like sherpa-onnx's tail padding).
+     pub fn finish(&mut self) -> Vec<Token> {
+         let pad = vec![0.0; (self.window() * 160).max(16000)];
+@@ -2640,8 +2672,8 @@ impl<'m> Stream<'m> {
+         let win = self.window();
+         if let Some(z) = &m.zap {
+             // Sliding causal chunked window for Zapformer live streaming (memory-bounded to ~left_context + chunk)
+-            let step = 2 * m.chunk;
+-            let max_f = 2 * (m.left + m.chunk) + 16;
++            let step = 2 * self.chunk;
++            let max_f = 2 * (m.left + self.chunk) + 16;
+             if self.zap_feats.is_empty() {
+                 self.zap_feats.extend_from_slice(&feats[..win * BINS]);
+             } else {
+@@ -2653,8 +2685,8 @@ impl<'m> Stream<'m> {
+                 }
+             }
+             let nf = self.zap_feats.len() / BINS;
+-            let (enc, te) = z.encode(&self.zap_feats, nf, &m.lang_vec[self.lang], m.chunk, m.left);
+-            let out_step = (m.chunk / 2).max(1);
++            let (enc, te) = z.encode(&self.zap_feats, nf, &m.lang_vec[self.lang], self.chunk, m.left);
++            let out_step = (self.chunk / 2).max(1);
+             let take = out_step.min(te);
+             if take == 0 {
+                 return Vec::new();
+@@ -2664,7 +2696,7 @@ impl<'m> Stream<'m> {
+             if self.keep_enc {
+                 self.enc.extend_from_slice(slice);
+             }
+-            let frame0 = (self.chunks * out_step) as u32;
++            let frame0 = (self.at / 4) as u32;
+             return m.greedy(slice, take, self.lang, &mut self.dec, frame0);
+         }
+         let Some(emb) = &m.embed else {
+@@ -2688,7 +2720,7 @@ impl<'m> Stream<'m> {
+         if self.keep_enc {
+             self.enc.extend_from_slice(&enc);
+         }
+-        let frame0 = (self.chunks * t / 2) as u32;
++        let frame0 = (self.at / 4) as u32;
+         m.greedy(&enc, te, self.lang, &mut self.dec, frame0)
+     }
+ }
+diff --git a/src/session.rs b/src/session.rs
+index e077c1c..ef03bdc 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -23,8 +23,6 @@ use crate::{Event, Models, Options, Word};
+ pub(crate) const SR: i64 = 16000;
+ /// 40 ms frames: the unit of all cuts and of the VAD flags.
+ pub(crate) const FR: i64 = 640;
+-/// Left context of every re-decode. (Khatt: 2 s, was 4 s.)
+-const CTX: i64 = 2 * SR;
+ /// Frames of quiet that count as a pause (0.32 s).
+ const PAUSE: i64 = 8;
+ /// Silence the end-of-turn head is asked after (0.24 s).
+@@ -32,7 +30,6 @@ pub(crate) const PAD: i64 = 6;
+ /// Re-decode at least this often (0.32 s) while there is new audio: the stream's words are often corrected by the
+ /// re-decode, so this is how soon the right word shows. A slow device re-decodes less often: the gap after each one is
+ /// twice its time (at most ~1/3 of real time).
+-const REFRESH: i64 = 1920; // Khatt: 0.12 s, was 0.32 s
+ /// Frames of speech (0.2 s) a re-decode waits for when a sound begins.
+ const ONSET: usize = 5;
+ /// Frames of speech (0.4 s) behind words that stay when the next re-decode writes nothing.
+@@ -41,8 +38,38 @@ const HEARD: usize = 10;
+ const SURE: f64 = 1.5;
+ /// Re-decoded length that forces a cut at the longest pause.
+ pub(crate) const CAP: i64 = 20 * SR;
+-/// Khatt: the same limit for live sessions, so that a re-decode always stays short.
+-const LIVE_CAP: i64 = 5 * SR;
++/// Khatt: frames of quiet (0.6 s) after which the stream has written everything by itself.
++const PEEK_QUIET: i64 = 15;
++
++/// Khatt: how a live session shares its time, in samples. A slower device takes a shorter window and longer rests.
++#[derive(Clone, Copy)]
++pub struct Pace {
++    /// Left context of every re-decode (4 s in TinyASR).
++    pub context: i64,
++    /// Like CAP, so that a re-decode always stays short.
++    pub cap: i64,
++    /// Like REFRESH in TinyASR (0.32 s): re-decode at least this often while there is new audio.
++    pub refresh: i64,
++    /// The rest after a re-decode, as a multiple of its time (2 in TinyASR).
++    pub rest: f64,
++    /// Audio before a pause that is read to tell whether the speaker has finished (30 s in TinyASR).
++    pub turn: i64,
++    /// Audio that each step of the stream reads (0.32 or 0.64 s, by language, in TinyASR); 0: as the model says.
++    pub chunk: i64,
++    /// How often the stream guesses the words that it would only write later (see `Stream::peek`); 0: never.
++    pub peek: i64,
++    /// Audio that such a guess reads in one step: what the stream has not read yet (at most its own step), then silence.
++    pub peek_step: i64,
++    /// Streaming stops for good when it or a re-decode is too slow, as in TinyASR.
++    pub may_skip_stream: bool,
++}
++
++impl Default for Pace {
++    fn default() -> Pace {
++        Pace { context: 2 * SR, cap: 5 * SR, refresh: 1920, rest: 0.5, turn: 30 * SR, chunk: 0, peek: 0, peek_step: 0, may_skip_stream: true }
++    }
++}
++
+ /// Silence after the audio of a full pass (the model writes the last word only once it has heard some).
+ pub(crate) const TAIL: usize = 12800;
+ 
+@@ -67,6 +94,12 @@ pub struct Session<'m> {
+     full_at: i64,
+     /// Khatt: the frame being read is the newest audio there is.
+     caught_up: bool,
++    pace: Pace,
++    /// Khatt: how many re-decodes there were.
++    pub readings: u32,
++    guess: Vec<Token>, // Khatt: of the last peek, after the tokens of `stoks`
++    peeked_at: i64,
++    peek_gap: i64, // the rest after a peek, like `gap`
+     full_dirty: bool,
+     quiet: i64,
+     vbuf: Vec<f32>,
+@@ -120,6 +153,11 @@ impl<'m> Session<'m> {
+             heard: 0,
+             full_at: 0,
+             caught_up: false,
++            pace: Pace::default(),
++            readings: 0,
++            guess: Vec::new(),
++            peeked_at: 0,
++            peek_gap: 0,
+             full_dirty: false,
+             quiet: 0,
+             vbuf: Vec::new(),
+@@ -167,6 +205,12 @@ impl<'m> Session<'m> {
+         self.ctx_graph = self.m.asr.build_context_phrases(self.lang, phrases, score);
+     }
+ 
++    /// Khatt: see `Pace`. Before the first audio.
++    pub fn set_pace(&mut self, pace: Pace) {
++        self.stream.set_chunk((pace.chunk / (SR / 50)) as usize);
++        self.pace = pace;
++    }
++
+     /// The session's language: the model's own code for the one given.
+     pub fn lang(&self) -> &str {
+         self.m.code(self.lang)
+@@ -212,9 +256,7 @@ impl<'m> Session<'m> {
+             self.frame(&rest);
+         }
+         self.finished = true;
+-        if !self.skip_stream {
+-            self.stream.finish();
+-        }
++        // Khatt: the stream is not finished here; its last words were thrown away anyway
+         self.redecode(true);
+         self.close_last();
+         self.commit(true);
+@@ -253,7 +295,8 @@ impl<'m> Session<'m> {
+     }
+ 
+     fn stream_words(&self) -> Vec<W> {
+-        words(&self.m.asr.pieces, &self.stoks, 0.0)
++        let all: Vec<Token> = self.stoks.iter().chain(&self.guess).copied().collect();
++        words(&self.m.asr.pieces, &all, 0.0)
+     }
+ 
+     /// Frames [a, b) of the kept buffer, with their voiced flags. Clamped: at a sentence end the current frame's
+@@ -274,7 +317,7 @@ impl<'m> Session<'m> {
+ 
+     /// Keep only the audio a re-decode can still need (open region + left context).
+     fn trim(&mut self) {
+-        let keep = (self.open0 - CTX).max(0);
++        let keep = (self.open0 - self.pace.context).max(0);
+         let k = ((keep - self.aud0) / FR).max(0) as usize;
+         let k = k.min(self.aud.len() / FR as usize);
+         self.aud.drain(..k * FR as usize);
+@@ -353,6 +396,21 @@ impl<'m> Session<'m> {
+         }
+     }
+ 
++    /// Khatt: guess the newest words, if there may be any. Not on old audio: what comes next is here already.
++    fn peek(&mut self) {
++        let Pace { peek, peek_step, .. } = self.pace;
++        let is_due = self.pos - self.peeked_at >= peek.max(self.peek_gap) && self.quiet <= PEEK_QUIET;
++        if peek == 0 || self.skip_stream || !self.caught_up || !self.spoke || !is_due {
++            return;
++        }
++        let before = self.now();
++        self.guess = crate::par::serial(|| self.stream.peek((peek_step / (SR / 50)) as usize / 8 * 8));
++        self.peeked_at = self.pos;
++        if let (Some(a), Some(b)) = (before, self.now()) {
++            self.peek_gap = (4.0 * (b - a) * SR as f64) as i64; // at most a fifth of the time, however slow the device
++        }
++    }
++
+     fn redecode(&mut self, final_pass: bool) {
+         // left context, by how the last sentence was cut: none after an end of utterance, 1 s after a dot inside a
+         // re-decode, 4 s after a forced cut mid-sentence
+@@ -374,18 +432,19 @@ impl<'m> Session<'m> {
+         // in low_cpu mode, mid-sentence live refreshes use greedy (beam 1), while sentence-end / finish use opt.beam
+         let beam = if !final_pass { 1 } else { self.opt.beam }; // Khatt: greedy live refreshes, was only in low_cpu mode
+         let tk = self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref());
++        self.readings += 1;
+         let secs = match (t0, self.now()) {
+             (Some(a), Some(b)) => b - a,
+             _ => x.len() as f64 / SR as f64 * self.opt.decode_rtf as f64,
+         };
+-        if !self.skip_stream && x.len() >= SR as usize {
++        if self.pace.may_skip_stream && !self.skip_stream && x.len() >= SR as usize {
+             let rtf = secs / (x.len() as f64 / SR as f64);
+             if rtf > 0.45 {
+                 self.skip_stream = true;
+                 self.stoks.clear();
+             }
+         }
+-        let mult = if self.skip_stream { 1.5 } else if self.opt.low_cpu { 3.0 } else { 0.5 }; // Khatt: 0.5, was 2.0
++        let mult = if self.skip_stream { 1.5 } else if self.opt.low_cpu { 3.0 } else { self.pace.rest }; // Khatt: was 2.0
+         self.gap = mult * secs * SR as f64;
+         // output frames are 40 ms = one input frame: back to the original timeline
+         let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
+@@ -468,10 +527,10 @@ impl<'m> Session<'m> {
+             return;
+         }
+         // no dot: when the re-decoded audio passes CAP, cut at the longest pause between words
+-        if self.dec_len > LIVE_CAP && ws.len() > 1 {
++        if self.dec_len > self.pace.cap && ws.len() > 1 {
+             if let Some(j) = longest_pause(ws) {
+                 let cut = at(j);
+-                self.freeze(j + 1, cut, CTX);
++                self.freeze(j + 1, cut, self.pace.context);
+             }
+         }
+     }
+@@ -514,7 +573,7 @@ impl<'m> Session<'m> {
+         if self.open.last().is_none_or(|w| !open_end(&w.w, lang)) {
+             return;
+         }
+-        let eou_win = if self.opt.low_cpu { 10 * SR } else { 30 * SR };
++        let eou_win = if self.opt.low_cpu { 10 * SR } else { self.pace.turn };
+         let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
+         let mut turn = self.audio(from, self.pos).to_vec();
+         turn.resize(turn.len() + (PAD - self.quiet.min(PAD)) as usize * FR as usize, 0.0);
+@@ -533,14 +592,19 @@ impl<'m> Session<'m> {
+         self.pos += FR;
+         if !self.skip_stream {
+             let t0 = self.now();
+-            let new = self.stream.accept(fr);
++            // Khatt: on this thread, here and in `peek`: more were not faster for such short work, and keep a phone warm
++            let new = crate::par::serial(|| self.stream.accept(fr));
++            if !new.is_empty() {
++                self.guess.clear(); // Khatt: the stream has read on, so a new guess is due
++                self.peeked_at = 0;
++            }
+             self.stoks.extend(new);
+             if let (Some(a), Some(b)) = (t0, self.now()) {
+                 self.stream_secs += b - a;
+                 self.stream_aud += FR;
+                 // if streaming alone takes >55% of real time over >= 1 s of audio, we can't keep up running both
+                 // passes: drop streaming and rely on the full-context second pass directly
+-                if self.stream_aud >= SR && self.stream_secs / (self.stream_aud as f64 / SR as f64) > 0.55 {
++                if self.pace.may_skip_stream && self.stream_aud >= SR && self.stream_secs / (self.stream_aud as f64 / SR as f64) > 0.55 {
+                     self.skip_stream = true;
+                     self.stoks.clear();
+                 }
+@@ -567,7 +631,7 @@ impl<'m> Session<'m> {
+             let q = self.quiet + 1;
+             self.quiet = q; // end_sentence reads where the pause began
+             let head = self.m.asr.has_head();
+-            let eou_win = if self.opt.low_cpu { 10 * SR } else { 30 * SR };
++            let eou_win = if self.opt.low_cpu { 10 * SR } else { self.pace.turn };
+             if head && !self.opt.low_cpu && q == 6 {
+                 let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
+                 if let Some(p) = self.m.eou(self.audio(from, self.pos), self.lang) {
+@@ -617,7 +681,7 @@ impl<'m> Session<'m> {
+             self.full_dirty = true; // the stream heard something even if the VAD did not say so
+         }
+         // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
+-        let refresh = if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
++        let refresh = if self.opt.low_cpu { self.pace.refresh * 2 } else { self.pace.refresh };
+         // not on the first moments of a sound: the model guesses whole words from 40 ms of it
+         let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
+         if self.full_dirty
+@@ -628,6 +692,7 @@ impl<'m> Session<'m> {
+         {
+             self.redecode(false);
+         }
++        self.peek();
+         self.display();
+     }
+ }

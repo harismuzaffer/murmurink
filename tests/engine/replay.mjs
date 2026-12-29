@@ -1,4 +1,4 @@
-// Runs the pure parts of web/engine/ on cases from test_same_as_python.py: `node replay.mjs settling|harakat < cases.json`
+// Runs the pure parts of web/engine/ on cases from test_same_as_python.py: `node replay.mjs settling|harakat|readings < cases.json`
 import { readFileSync } from "node:fs";
 import { SentenceHarakat } from "../../web/engine/sentence-harakat.js";
 import { Settler } from "../../web/engine/settling.js";
@@ -21,4 +21,11 @@ function harakat(transcripts) {
   return transcripts.map(({ settled, newest }) => sentences.add(settled, newest));
 }
 
-console.log(JSON.stringify(cases.map(process.argv[2] === "settling" ? settling : harakat)));
+// As settling, with the readings: updates are [now, words, committed, { words, count }].
+function readings(updates) {
+  const settler = new Settler();
+  return updates.map((update) => settler.update(...update));
+}
+
+const modes = { settling, harakat, readings };
+console.log(JSON.stringify(cases.map(modes[process.argv[2]])));

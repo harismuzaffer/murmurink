@@ -115,6 +115,36 @@ async def test_damaged_and_missing_files(page, server):
     assert not [path for _, path in server.requests[before:] if "/voice." in path]  # was kept from the first try
 
 
+async def test_word_times(page):
+    """What web/engine/device/ needs: when each word was spoken. With and without expected phrases."""
+    heard = await page.evaluate("""async () => {
+        const { BrowserEngine } = await import("/static/engine/browser-engine.js");
+        const engine = await BrowserEngine.load({ folder: "/engine-files/", language: "ar" });
+        const sound = (await (await fetch("/static/engine/samples/ar.wav")).arrayBuffer()).slice(44, 44 + 9 * 32000);
+        const listen = (expected) => new Promise((resolve) => {
+            const socket = engine.connect({ onTranscript: (transcript, isFinal) => isFinal && resolve(transcript) });
+            socket.onopen = () => {
+                socket.send(JSON.stringify({ type: "start", language: "ar", expected }));
+                for (let at = 0; at < sound.byteLength; at += 6400) socket.send(sound.slice(at, at + 6400));
+                socket.send(JSON.stringify({ type: "stop" }));
+            };
+        });
+        const heard = [await listen([]), await listen(["كاسا برانكا"])];
+        engine.close();
+        return heard;
+    }""")
+    for transcript in heard:
+        assert len(transcript["times"]) == len(transcript["settled"]) > 10
+        assert all(0 <= start <= end <= 10 for start, end in transcript["times"])
+
+
+async def test_graphics_chip_button(page):
+    """Firefox has no graphics chip for pages here; the page must say so and not fail."""
+    await page.click("#gpu")
+    await expect(page.locator("#verdict")).to_have_text("This browser offers no graphics chip", timeout=MINUTE)
+    assert await page.text_content("#problem") == ""
+
+
 async def test_full_storage(page):
     await page.evaluate("() => { Cache.prototype.put = () => Promise.reject(new DOMException('full', 'QuotaExceededError')); }")
     await run_check(page)

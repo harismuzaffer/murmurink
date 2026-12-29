@@ -3,6 +3,7 @@
 
 const ERROR_LENGTH = 512;
 const DEFAULT_BEAM = 0;
+const EXPECTED_BONUS = 1.25; // as in khatt/speech/tinyasr.py; the measurements are in docs/tickets/S3.md
 
 export class EngineError extends Error {}
 
@@ -45,9 +46,12 @@ export class TinyEngine {
     return engine;
   }
 
-  // Start a recording. Its `free` must be called at the end: WebAssembly memory is not tidied up by itself.
-  open(language) {
-    return new Session(this, language);
+  // Start a recording. `expected` is a list of phrases that are likely to be said, `pace` as in pace.js. Its `free` must be called at the end: WebAssembly memory is not tidied up by itself.
+  open(language, { expected = [], pace = null } = {}) {
+    const session = new Session(this, language);
+    if (pace) session.setPace(pace);
+    if (expected.length) session.expect(expected);
+    return session;
   }
 
   get memorySize() {
@@ -85,6 +89,24 @@ class Session {
     exports.khatt_free(name, code.length);
     exports.khatt_free(error, ERROR_LENGTH);
     if (!this.handle) throw new EngineError(reason);
+  }
+
+  setPace({ context, cap, refresh, rest, turn, chunk, peek, peekStep }) {
+    const maySkipStream = 0; // the first guesses are what a slow device needs most
+    this.engine.exports.tinyasr_session_set_pace(
+      this.handle, context, cap, refresh, rest, turn, chunk, peek, peekStep, maySkipStream);
+  }
+
+  expect(phrases) {
+    const lines = new TextEncoder().encode(`${phrases.join("\n")}\0`);
+    const address = this.engine.put(lines);
+    this.engine.exports.tinyasr_session_set_phrases(this.handle, address, EXPECTED_BONUS);
+    this.engine.exports.khatt_free(address, lines.length);
+  }
+
+  // How often the open words have been read again so far.
+  get readings() {
+    return this.engine.exports.tinyasr_session_readings(this.handle);
   }
 
   // Float32Array of 16 kHz audio in, TinyASR's events out.

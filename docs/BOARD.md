@@ -207,3 +207,13 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - Open: a word is edited while speaking and a scroll event arrives late (very busy computer): the view follows the voice although it should stay.
   Seen once in `test_view_stays_with_the_edit_and_follows_the_voice_afterwards`; older than V1. Next: a new line when the writing direction changes.
 - **D1's rebuilt `models/browser` belongs to its new, unreleased `web/engine`**: always ship the two together.
+- 29 Dec, 09:32. **Released 5340847** (V1 + S3), live and checked. Old and new version in turns on the server, three runs each: median 538 to 586 and 505 to 564 ms,
+  95% 1032 to 1178 and 965 to 1063 ms: not slower. A round trip to the server took 0.16 to 0.27 s at that time.
+- **M3** (running, M2's agent): the chosen language as the starting guess, and a new line when the writing direction changes.
+- **V2** (running, V1's agent), from the user's first look: wider paper; undo, line, paragraph, title at the top, also on phones; the speak button's menu holds only the
+  spoken languages, the rest goes to "Settings" with the page language named; one sentence on the empty page; a light neutral desk instead of dark green; "Manage" instead of "Rename or delete".
+- 29 Dec, 09:55. **P2-reuse done**, accepted, not applied: 15 to 21% less work, same text in 134 comparisons (docs/tickets/P2-reuse.md). Goes in after D1's phone test; the merged
+  `browser.patch` was never compiled and tests/engine never run with it. The stream alone makes clearly more errors than a full reading (14.8 against 11.2%, 449 clips):
+  keep at least one full reading for each phrase.
+- **O2: learning in the browser is feasible** (laptop: 1 photo 73 s, 5 photos 129 s); memory with 5 photos was 538 MB, new way of opening photos not measured yet.
+- The orchestrator stopped further comparisons in D1, O2 and P2: the phone test comes first.
