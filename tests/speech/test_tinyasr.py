@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
+from khatt.speech.setup import LIBRARY
 from khatt.speech.tinyasr import SpeechError, TinyEngine
 from speech_clips import chunks, read_clip
 
@@ -97,6 +98,27 @@ def test_finish_twice_and_feed_after_finish(engine):
     assert session.finish() == session.finish()
     with pytest.raises(SpeechError):
         session.feed(np.zeros(320, np.float32))
+
+
+def test_expected_phrases_are_preferred(engine):
+    """The speaker says "interpersonal communication"; a phrase that is nearly the same wins, others change nothing."""
+    audio, _ = read_clip("en_fleurs_3", "languages.jsonl")
+    texts = []
+    for expected in ([], ["interpersonal communications"], ["Assalamu alaikum", "Hyderabad"] * 500):
+        session = engine.open("en", expected)
+        for chunk in chunks(audio):
+            session.feed(chunk)
+        texts.append(" ".join(session.finish().settled).lower())
+    plain, near, other = texts
+    assert "interpersonal communication." in plain and "interpersonal communications" in near
+    assert other == plain
+
+
+def test_an_old_installation_is_explained(tmp_path):
+    (tmp_path / LIBRARY).touch()
+    (tmp_path / "version.txt").write_text("older")
+    with pytest.raises(SpeechError, match="too old.*khatt.speech.setup"):
+        TinyEngine(tmp_path)
 
 
 def test_a_missing_installation_is_explained(tmp_path):

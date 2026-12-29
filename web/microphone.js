@@ -12,6 +12,7 @@ const PROBLEMS = {
 
 export class Microphone {
   // onChunk(ArrayBuffer) for each chunk; onLost() if the microphone is unplugged or its permission removed.
+  // Both can be replaced while it runs, which hands the sound over from one chunk to the next.
   static async open(onChunk, onLost) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Problem("mic_missing");
     let stream;
@@ -23,9 +24,9 @@ export class Microphone {
     } catch (error) {
       throw new Problem(PROBLEMS[error.name] ?? "mic_failed", { cause: error });
     }
-    const microphone = new Microphone(stream);
+    const microphone = new Microphone(stream, onChunk, onLost);
     try { // from here on a failure must also switch the microphone off
-      await microphone.start(onChunk, onLost);
+      await microphone.start();
     } catch (error) {
       await microphone.close();
       throw error instanceof Problem ? error : new Problem("mic_failed", { cause: error });
@@ -33,11 +34,11 @@ export class Microphone {
     return microphone;
   }
 
-  constructor(stream) {
-    this.stream = stream;
+  constructor(stream, onChunk, onLost) {
+    Object.assign(this, { stream, onChunk, onLost });
   }
 
-  async start(onChunk, onLost) {
+  async start() {
     this.context = new AudioContext({ latencyHint: "interactive" });
     try {
       await this.context.audioWorklet.addModule("/static/recorder-worklet.js");
@@ -46,10 +47,10 @@ export class Microphone {
     }
     this.recorder = new AudioWorkletNode(this.context, "recorder", { numberOfOutputs: 0 });
     this.finished = new Promise((resolve) => {
-      this.recorder.port.onmessage = ({ data }) => (data === "done" ? resolve() : onChunk(data));
+      this.recorder.port.onmessage = ({ data }) => (data === "done" ? resolve() : this.onChunk(data));
     });
     this.context.createMediaStreamSource(this.stream).connect(this.recorder);
-    this.stream.getAudioTracks()[0].onended = onLost;
+    this.stream.getAudioTracks()[0].onended = () => this.onLost();
     await this.context.resume();
   }
 

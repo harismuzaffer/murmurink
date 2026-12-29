@@ -195,7 +195,7 @@ def test_messages_while_a_phone_keyboard_puts_a_word_together(page, speaker):
 def test_view_stays_with_the_edit_and_follows_the_voice_afterwards(page, speaker):
     page.set_viewport_size({"width": 700, "height": 500})
     speaker.start()
-    speaker.say(" ".join(["كلمة"] * 60))
+    speaker.say(" ".join(["كلمة"] * 120))
     assert page.evaluate("sheet.scrollTop") > 100
     page.evaluate("sheet.scrollTop = 0")
     word_at(page, 2).click()

@@ -1,4 +1,4 @@
-// How Khatt listens: the "Speech" menu, and remembering what was chosen in it.
+// How Khatt listens: the language beside the speak button, the menu that opens there, and remembering the choices.
 // Only what the server can do is offered; it says so in /api/abilities.
 import { choiceGroup } from "./choices.js";
 import { read, write } from "./storage.js";
@@ -7,6 +7,7 @@ import { t } from "./strings.js";
 const REMEMBER = "khatt-speech";
 // Each language is written in itself, so that its speakers find it in either interface.
 const LANGUAGES = { ar: "العربية", en: "English", ur: "اردو" };
+const SHORT = { ar: "ع", en: "EN", ur: "اردو" }; // where there is little room
 const USUAL = { language: "ar", harakat: "off", fixes: "on" };
 
 export class SpeechOptions {
@@ -15,8 +16,20 @@ export class SpeechOptions {
     this.menu = menu;
     this.abilities = { languages: ["ar"], harakat: false, fixes: false };
     this.chosen = remembered();
+    this.isLive = false;
     this.translate();
-    menu.addEventListener("click", ({ target }) => target.id === "own-words" && onOwnWords());
+    // The language in use comes first, but the choices do not change places under the user's finger.
+    menu.addEventListener("beforetoggle", ({ newState }) => {
+      if (newState !== "open") return;
+      this.order = null;
+      this.translate();
+    });
+    menu.addEventListener("click", ({ target }) => {
+      if (target.id === "own-words") onOwnWords();
+      // A language that was tapped is chosen, and the page free again. With the arrow keys the menu stays open.
+      const isTapped = target.localName !== "input" && target.closest("label")?.querySelector("[name=language]");
+      if (isTapped) setTimeout(() => menu.hidePopover());
+    });
     menu.addEventListener("change", ({ target }) => {
       this.set(target.name, target.value);
       onChange(target.name, write(REMEMBER, JSON.stringify(this.chosen)));
@@ -25,6 +38,7 @@ export class SpeechOptions {
 
   allow({ languages, harakat, fixes = false }) {
     this.abilities = { languages: languages.filter((one) => one in LANGUAGES), harakat, fixes };
+    this.order = null;
     this.translate();
   }
 
@@ -38,6 +52,13 @@ export class SpeechOptions {
 
   get language() {
     return this.abilities.languages.includes(this.chosen.language) ? this.chosen.language : "ar";
+  }
+
+  // While somebody speaks only the language can be changed.
+  setLive(isLive) {
+    if (isLive === this.isLive) return;
+    this.isLive = isLive;
+    this.translate();
   }
 
   // What the start message of a dictation says.
@@ -56,16 +77,20 @@ export class SpeechOptions {
   translate() {
     const { languages, harakat, fixes } = this.abilities;
     const parts = [];
+    document.getElementById("spoken").textContent = LANGUAGES[this.language];
+    document.getElementById("spoken-short").textContent = SHORT[this.language];
+    document.getElementById("speech-settings").setAttribute("aria-label", `${t("speech_language")}: ${LANGUAGES[this.language]}`);
     if (languages.length > 1) {
-      const choices = languages.map((one) => [one, LANGUAGES[one]]);
+      this.order ??= [this.language, ...languages.filter((one) => one !== this.language)];
+      const choices = this.order.filter((one) => languages.includes(one)).map((one) => [one, LANGUAGES[one]]);
       parts.push(choiceGroup("language", t("speech_language"), choices, this.language));
     }
-    if (harakat) {
+    if (harakat && this.language === "ar" && !this.isLive) {
       parts.push(...this.switchFor("harakat"));
     }
-    if (fixes) {
+    if (fixes && !this.isLive) {
       const list = document.createElement("button");
-      Object.assign(list, { id: "own-words", textContent: t("ownWords") });
+      Object.assign(list, { id: "own-words", textContent: t("ownWords"), className: "row" });
       parts.push(...this.switchFor("fixes"), list);
     }
     this.menu.replaceChildren(...parts);
@@ -74,12 +99,14 @@ export class SpeechOptions {
   switchFor(name) {
     const help = document.createElement("p");
     help.textContent = t(`${name}Help`);
-    return [choiceGroup(name, t(`speech_${name}`), [["on", t("on")], ["off", t("off")]], this.chosen[name]), help];
+    const group = choiceGroup(name, t(`speech_${name}`), [["on", t("on")], ["off", t("off")]], this.chosen[name]);
+    group.className = "switch";
+    return [group, help];
   }
 
   // Without a choice there is no menu.
   get isEmpty() {
-    return !this.menu.firstChild;
+    return !this.isLive && !this.menu.firstChild;
   }
 }
 

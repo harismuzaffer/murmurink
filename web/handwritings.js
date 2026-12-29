@@ -4,7 +4,7 @@ import { attempt, find, make, setUpDialog, showProblem } from "./dialogs.js";
 import { drawSample } from "./word.js";
 import { PASSAGE } from "./passages.js";
 import { Problem } from "./problem.js";
-import { localNumber, t } from "./strings.js";
+import { localNumber, localPercent, t } from "./strings.js";
 
 const MAX_PAGES = 5; // the same limits as in khatt/server/uploads.py
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -163,6 +163,7 @@ export class AddDialog {
   showProgress(progress, message) {
     find("#learning-message").textContent = t(message);
     find("#learning-step progress").value = progress;
+    find("#learning-percent").textContent = localPercent(progress);
   }
 
   async preview(id) {

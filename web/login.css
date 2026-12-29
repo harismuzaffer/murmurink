@@ -1,25 +1,16 @@
 /* The page before the login: one small sheet on the same desk. Colours and controls come from style.css. */
-body { height: auto; min-height: 100dvh; }
-header { justify-content: space-between; }
-header .name { font-size: 1.4rem; font-weight: 700; }
+body { height: auto; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); padding: 0 12px 24px; }
+header { width: 100%; max-width: 1100px; }
 
-main { flex: 1; display: grid; place-items: start center; padding-top: min(9vh, 90px); }
+main { width: 100%; display: grid; place-items: start center; padding-top: min(9vh, 90px); }
 
 #entry {
   position: relative;
   width: min(440px, 100%);
   padding: 28px 32px 24px;
   background: var(--paper);
-  border: 1px solid var(--edge);
   border-radius: 4px;
-}
-/* The margin line of the school paper, on the side where Arabic begins. */
-#entry::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  right: 14px;
-  border-right: 1px solid var(--margin-line);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 14px 34px rgb(0 0 0 / 0.22);
 }
 #entry h1 { font-size: 1.35rem; margin-bottom: 6px; }
 #entry h1:focus { outline: none; } /* it takes the focus only so that a screen reader reads it */
@@ -33,7 +24,7 @@ main { flex: 1; display: grid; place-items: start center; padding-top: min(9vh, 
 .with-button input { flex: 1; min-width: 0; }
 .help { margin: 6px 0 0; font-size: 0.9rem; color: var(--ink-soft); }
 
-#problem { margin: 14px 0 0; padding: 10px 14px; border-inline-start: 3px solid var(--red); background: #fbeeed; color: #8a1c16; }
+#problem { margin: 14px 0 0; padding: 10px 14px; border-inline-start: 3px solid var(--red); background: #fbeeed; color: var(--red); }
 #send { width: 100%; min-height: 48px; margin-top: 24px; font-weight: 600; }
 #send[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 #working { min-height: 1.5em; margin: 8px 0 0; text-align: center; color: var(--ink-soft); }

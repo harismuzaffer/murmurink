@@ -2,7 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import wait_for_words
+from browser_tools import choose_handwriting, chosen_handwriting, wait_for_words
 from test_page import STOPPED, add_handwriting, speak
 
 KEEP_STREAM = """() => {
@@ -21,9 +21,9 @@ def texts(page):
 def test_the_last_chosen_handwriting_wins(page):
     speak(page)
     add_handwriting(page, "Slow")
-    slow = page.locator("#handwriting").input_value()
+    slow = chosen_handwriting(page)
     add_handwriting(page, "Quick")
-    quick = page.locator("#handwriting").input_value()
+    quick = chosen_handwriting(page)
     page.evaluate("""(slow) => {
       const real = window.fetch;
       window.fetch = async (path, options) => {
@@ -31,14 +31,13 @@ def test_the_last_chosen_handwriting_wins(page):
         return real(path, options);
       };
     }""", slow)
-    choice = page.get_by_label("Handwriting", exact=True)
-    choice.select_option(slow)
-    choice.select_option(quick)
+    choose_handwriting(page, "Slow")
+    choose_handwriting(page, "Quick")
     page.wait_for_timeout(1500)
     sources = page.evaluate("[...document.querySelectorAll('#writing img')].map((picture) => picture.src)")
     assert sources and all(quick in source for source in sources)
-    choice.select_option(slow)
-    choice.select_option("")
+    choose_handwriting(page, "Slow")
+    choose_handwriting(page)
     page.wait_for_timeout(1500)
     expect(page.locator("#writing img")).to_have_count(0)
 
@@ -110,7 +109,7 @@ def test_undo_after_a_new_choice_uses_the_new_handwriting(page):
     add_handwriting(page, "First")
     expect(page.locator("#writing .word img").first).to_be_visible()
     page.get_by_role("button", name="Clear").click()
-    page.get_by_label("Handwriting", exact=True).select_option("")
+    choose_handwriting(page)
     # Choosing leaves the message, and with it Undo, in place.
     page.get_by_role("button", name="Undo", exact=True).click()
     expect(page.locator("#writing .word").first).to_be_visible()
@@ -225,10 +224,9 @@ def test_full_storage_does_not_block_the_choice(page):
     page.evaluate("""() => {
       Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
     }""")
-    choice = page.get_by_label("Handwriting", exact=True)
-    choice.select_option("")
+    choose_handwriting(page)
     expect(page.locator("#writing img")).to_have_count(0)
-    choice.select_option(index=1)
+    choose_handwriting(page, "My pen")
     expect(page.locator("#writing img")).to_have_count(page.locator("#writing .word").count())
     expect(page.locator("#message")).to_contain_text("could not remember the choice")
 
@@ -242,5 +240,5 @@ def test_page_works_without_storage(page):
     page.reload()
     speak(page, 6)
     expect(page.locator("#message")).to_contain_text("could not store your text")
-    page.get_by_role("button", name="العربية").click()
+    page.get_by_role("button", name="العربية", exact=True).click()
     expect(page.locator("#speak-label")).to_have_text("ابدأ الكلام")

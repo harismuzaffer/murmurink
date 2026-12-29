@@ -5,6 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from types import ModuleType
 
 from khatt.fixes import Fix, Heard
+from khatt.fixes.expected import expected
 from khatt.server.harakat import step_back
 
 log = logging.getLogger(__name__)
@@ -49,6 +50,16 @@ class Fixer:
 
     def find_slips(self, words, language, _):
         return [] if self.slips is None else self.slips.find(words, language)
+
+    def expected(self, language: str, own_words: list[dict]) -> list[str]:
+        """What to tell the recogniser before a recording. Without it a dictation works too, only less well."""
+        if self.phrases is None:
+            return []
+        try:
+            return expected(language, [word["text"] for word in own_words])
+        except Exception:
+            log.exception("The expected phrases could not be listed")
+            return []
 
     def forget(self) -> None:
         """Forget all words that were asked about, because somebody deletes everything. The finders keep recent ones."""

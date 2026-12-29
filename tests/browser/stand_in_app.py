@@ -32,7 +32,7 @@ class SlowProfile(stand_in.FontProfile):
 class Engine(ScriptedEngine):
     """Opens slow sessions."""
 
-    def open(self):
+    def open(self, *_):
         return SlowSession()
 
 

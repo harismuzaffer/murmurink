@@ -3,13 +3,13 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_tools import wait_until_still
-from scripted_server import Speaker, press, shown_lines, word_at
+from scripted_server import Speaker, press, shown_lines, word_at, write
 from test_page import shoot
 
 UPRIGHT = [(375, 720, 75), (360, 640, 75), (375, 550, 70), (320, 568, 70)]
 SIZES = UPRIGHT + [(720, 360, 70), (640, 360, 70)]
 LONG = "ذهبنا إلى البحر في الصباح ثم عدنا إلى البيت وقرأنا كتابا جديدا عن الخط " * 8
-BAR = ["#new-line", "#new-paragraph", "#speak", "#make-title", "#open-more"]
+BAR = ["#new-line", "#new-paragraph", "#speak", "#speech-settings", "#make-title", "#open-more"]
 
 BOXES = """(all) => all.map((one) => {
   const { left, top, right, bottom } = document.querySelector(one).getBoundingClientRect();
@@ -89,7 +89,7 @@ def test_messages_do_not_cover_the_newest_line(page, phone, width, height):
     phone.say(LONG)
     phone.fix(0, 1, "وصلنا")
     message, last, sheet = boxes(page, "#offer", "#writing .word:last-of-type", "#sheet")
-    assert last[3] - 10 <= message[1] and message[3] <= sheet[3]  # a word's box is higher than its letters
+    assert sheet[3] <= message[1]  # outside the sheet, so over no line at all
     middle = (message[0] + message[2]) / 2
     assert abs(middle - (sheet[0] + sheet[2]) / 2) < 2
     phone.socket.send('{"type": "error", "code": "speech_stuck", "message": "' + "Words may be missing. " * 7 + '"}')
@@ -113,13 +113,13 @@ def test_the_menu(page, phone):
     phone.stop()
     page.locator("#open-more").click()
     wait_until_still(page)
-    for one in ("#handwriting", "#add", "#save-picture", "#clear", "#speech-settings", "#page-settings", "#language"):
+    for one in ("#hand-settings", "#save-picture", "#clear", "#page-settings", "#language"):
         box = page.locator(one).bounding_box()
         assert box["height"] >= 44 and box["y"] >= 0 and box["y"] + box["height"] <= 720
-    page.locator("#speech-settings").click()
-    expect(page.locator("#speech-menu")).to_be_visible()
+    page.locator("#page-settings").click()
+    expect(page.locator("#page-menu")).to_be_visible()
     page.keyboard.press("Escape")
-    expect(page.locator("#speech-menu")).to_be_hidden()
+    expect(page.locator("#page-menu")).to_be_hidden()
     page.locator("#clear").click()
     expect(page.locator("#more")).to_be_hidden()
     page.locator("#undo").click()
@@ -127,7 +127,7 @@ def test_the_menu(page, phone):
     page.locator("#open-more").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("Tab")
-    expect(page.locator("#handwriting")).to_be_focused()
+    expect(page.locator("#hand-settings")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator("#more")).to_be_hidden()
     expect(page.locator("#open-more")).to_be_focused()
@@ -166,17 +166,18 @@ def test_a_keyboard_that_covers_the_page(page, phone):
     page.wait_for_timeout(200)
     word, sheet, undo, bar = boxes(page, "#writing .word:last-of-type", "#sheet", "#undo-edit", "footer")
     assert bar[3] <= 420 and undo[1] >= 0
-    assert word[1] >= sheet[1] and word[3] <= sheet[3]
+    assert word[1] >= sheet[1] and word[3] <= sheet[3] + 1  # a word's box is higher than its letters
     page.evaluate(cover, 720)
     assert boxes(page, "footer")[0][3] == 720
 
 
 def test_from_phone_to_desktop_and_back(page, phone):
     """For example a tablet that is turned."""
+    write(page, "نص")
     page.locator("#open-more").click()
     resize(page, 1000, 800)
-    expect(page.locator("#more #save-picture")).to_be_visible()
-    expect(page.locator("header #speech-settings")).to_be_visible()
+    expect(page.locator("footer > #page-tools #save-picture")).to_be_visible()
+    expect(page.locator("header #hand-settings")).to_be_visible()
     expect(page.locator("#page-tools #copy")).to_be_visible()
     expect(page.locator("#open-more")).to_be_hidden()
     resize(page, 375, 720)

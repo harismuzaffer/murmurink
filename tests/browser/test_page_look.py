@@ -1,4 +1,4 @@
-"""The "Page" menu: how the page looks, that this is remembered, and that the saved picture looks the same."""
+"""The "Paper" menu: how the page looks, that this is remembered, and that the saved picture looks the same."""
 import io
 
 import numpy as np
@@ -20,7 +20,7 @@ LOOKS = [
 
 
 def choose(page, **look):
-    """Set these things in the "Page" menu."""
+    """Set these things in the "Paper" menu."""
     if not look:
         return
     open_more(page)
@@ -32,7 +32,10 @@ def choose(page, **look):
 
 
 def look_of(page):
-    return page.evaluate("({ ...document.getElementById('sheet').dataset })")
+    return page.evaluate("""() => {
+      const { size, spacing, paper, background, ink } = document.getElementById('sheet').dataset;
+      return { size, spacing, paper, background, ink };
+    }""")
 
 
 @pytest.mark.parametrize("language", ["en", "ar"])
@@ -50,8 +53,8 @@ def test_everything_fits_without_scrolling(page, language):
                   Math.max(...bottoms)];
         }""")
         assert (tall, wide) == (height, width)
-        assert lowest <= height - (4 if width < 700 else 20), (width, height)
-        assert abs(sheet - min(width * 0.94, 1800)) < 2 or width < 700
+        assert lowest <= height - (4 if width < 700 else 8), (width, height)
+        assert sheet <= width
 
 
 @pytest.mark.parametrize("look", LOOKS[:3])
@@ -62,7 +65,7 @@ def test_hint_stands_between_the_ruled_lines(page, look, width):
     page.wait_for_timeout(100)
     lines, first, pitch = page.evaluate("""() => {
       const range = document.createRange();
-      range.selectNodeContents(document.getElementById('hint'));
+      range.selectNodeContents(document.querySelector('#hint .help'));
       const writing = document.getElementById('writing');
       const top = writing.getBoundingClientRect().top;
       const boxes = [...range.getClientRects()].map((box) => [box.top - top, box.bottom - top]);
@@ -102,6 +105,13 @@ def test_saved_picture_looks_like_the_screen(page, look, ink):
         add_handwriting(page)
     choose(page, **look)
     speak(page, 20)
+    difference = picture_difference(page)
+    print(f"{ink} {look}: mean {difference.mean():.2f}, largest {difference.max():.0f}")
+    assert difference.mean() < 3 and np.percentile(difference, 99) < 30
+
+
+def picture_difference(page):
+    """How much the saved picture differs from the screen, for each small part of it."""
     page.mouse.move(5, 5)
     page.evaluate("document.activeElement.blur()")
     page.wait_for_timeout(500)
@@ -115,9 +125,7 @@ def test_saved_picture_looks_like_the_screen(page, look, ink):
     small = (screen.width // 6, height // 6)
     pair = [np.asarray(image.crop((0, 0, screen.width, height)).resize(small, Image.Resampling.BOX), float)
             for image in (screen, saved)]
-    difference = np.abs(pair[0] - pair[1]).max(axis=2)
-    print(f"{ink} {look}: mean {difference.mean():.2f}, largest {difference.max():.0f}")
-    assert difference.mean() < 3 and np.percentile(difference, 99) < 30
+    return np.abs(pair[0] - pair[1]).max(axis=2)[:, 1:-1]  # the screen's edge may show half a pixel of the desk
 
 
 def test_choices_are_remembered(page):

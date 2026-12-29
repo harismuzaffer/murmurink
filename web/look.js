@@ -1,4 +1,4 @@
-// How the writing page looks: the "Page" menu, and remembering what was chosen in it.
+// How the writing page looks: the "Paper" menu, and remembering what was chosen in it.
 // style.css turns each choice into sizes and colours; here it only becomes a data attribute on the sheet.
 import { read, write } from "./storage.js";
 import { choiceGroup } from "./choices.js";
@@ -44,14 +44,17 @@ export class Look {
   group(name) {
     const values = ORDER[name] ?? SETTINGS[name];
     const group = choiceGroup(name, t(`page_${name}`), values.map((value) => [value, t(`${name}_${value}`)]), this.chosen[name]);
+    group.querySelectorAll("span").forEach((label) => label.prepend(document.createElement("i"))); // a small picture, see style.css
     if (name === "ink") {
       // Black ink is shown, and called, white on a dark page.
       const black = group.querySelector("[value=black]").parentElement;
-      black.lastChild.className = "on-light";
+      const name = document.createElement("span");
+      name.className = "on-light";
+      name.textContent = t("ink_black");
       const onDark = document.createElement("span");
       onDark.className = "on-dark";
       onDark.textContent = t("ink_white");
-      black.append(onDark);
+      black.lastChild.replaceChildren(black.querySelector("i"), name, onDark);
     }
     return group;
   }

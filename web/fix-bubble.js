@@ -6,7 +6,7 @@ import { make } from "./dialogs.js";
 import { t } from "./strings.js";
 import { placesOf, tokenAt } from "./tokens.js";
 
-const SPACE = 6; // px between a word and its box
+const SPACE = 2; // px that it may lie over a word's box, which is higher than its letters
 
 export class FixBubble {
   constructor(fixes, sheet) {
@@ -80,9 +80,8 @@ export class FixBubble {
   place(word) {
     const sheet = this.sheet.getBoundingClientRect();
     const { width, height } = this.element.getBoundingClientRect();
-    const space = parseFloat(getComputedStyle(this.sheet).getPropertyValue("--medium")) * 0.1 + SPACE;
-    const fits = word.bottom - space + height < sheet.bottom - 4;
-    const top = fits ? word.bottom - space : Math.max(sheet.top + 4, word.top - height + space);
+    const fits = word.bottom - SPACE + height < sheet.bottom - 4;
+    const top = fits ? word.bottom - SPACE : Math.max(sheet.top + 4, word.top - height + SPACE);
     const middle = (word.left + word.right - width) / 2;
     const left = Math.min(Math.max(middle, sheet.left + 6), sheet.right - width - 18);
     Object.assign(this.element.style, {

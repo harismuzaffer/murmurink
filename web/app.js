@@ -18,6 +18,7 @@ import { Phone } from "./phone.js";
 import { Problem } from "./problem.js";
 import { SpeechOptions } from "./speech-options.js";
 import { forgetAll, read, write } from "./storage.js";
+import { Styles } from "./styles.js";
 import { explain, localNumber, switchLanguage, t, translatePage } from "./strings.js";
 
 const REMEMBER = "khatt-handwriting";
@@ -28,24 +29,26 @@ const LOUD_LEVEL = 0.15; // fills the ring around the button
 
 const LASTING = ["cleared", "addingHarakat", "stillWorking"]; // messages that are true for as long as they stand
 
+// On an empty page: how the writing will look, in each language.
+const INVITATION = { ar: "تكلّم، وستُكتب كلماتك هنا.", en: "Speak, and your words are written here.", ur: "بولیے، آپ کے الفاظ یہاں لکھے جائیں گے۔" };
+
 // After these the login may be over. A connection that is refused for that reason gives no reason at all.
 const LOGIN_PROBLEMS = ["logged_out", "server_down"];
 
 const find = (id) => document.getElementById(id);
 const speak = find("speak");
-const choice = find("handwriting");
 
 let state = "idle"; // then "starting", "listening", "finishing"
 let dictation = null;
 let saved = []; // handwritings on this computer
-let current = null; // id of the chosen one, or null for the standard font
+let current = null; // id of the chosen one, or null for a ready-made style
 let message = null; // {key or problem, values}, kept so that it can be translated
 let undoClear = null;
 const keptText = new KeptText();
 let keeping = null; // timer of the next save of the text
 let isLeaving = false; // the text in this browser is removed, and must not be stored again
 
-const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: onMoved, buttons: find("layout-tools") });
+const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: onMoved, buttons: find("writing-tools") });
 const phone = new Phone(paper);
 const layout = new Layout(paper.editor);
 const options = new SpeechOptions(find("speech-menu"), { onChange: showSpeechChoice, onOwnWords: openOwnWords });
@@ -54,6 +57,7 @@ const fixBubble = new FixBubble(fixes, find("sheet"));
 const offer = new Offer(find("offer"), { onLeft: () => speak.focus() });
 const corrections = new Corrections(paper.editor, offerOwnWord);
 const ownWordsDialog = new OwnWordsDialog();
+const styles = new Styles(paper, { onHandwriting: choose, onStyle: showStyle });
 const look = new Look(find("sheet"), find("page-menu"), { onChange: showLook });
 const addDialog = new AddDialog({ onSaved: useNew });
 const manageDialog = new ManageDialog({
@@ -112,6 +116,7 @@ function onMoved() {
 
 function onTextChanged() {
   showTools();
+  if (state === "idle") styles.fitLines();
   if (!isLeaving) keeping ??= setTimeout(keepText, KEEP_EVERY);
 }
 
@@ -157,8 +162,13 @@ function setState(next) {
   state = next;
   speak.dataset.state = state;
   speak.setAttribute("aria-disabled", state === "starting" || state === "finishing");
-  if (state !== "listening") speak.style.setProperty("--level", 0);
+  if (state !== "listening") showLevel(0);
   showTools();
+}
+
+// The ring around the button.
+function showLevel(level) {
+  find("speaking").style.setProperty("--level", level);
 }
 
 function showTools() {
@@ -167,15 +177,26 @@ function showTools() {
   find("speak-short").textContent = t({ idle: "start_short", listening: "stop_short" }[state] ?? "wait_short");
   speak.setAttribute("aria-label", label);
   const idle = state === "idle";
-  for (const id of ["handwriting", "add", "manage", "page-settings", "speech-settings", "open-account"]) find(id).disabled = !idle;
+  for (const id of ["hand-settings", "add", "manage", "page-settings", "open-account"]) find(id).disabled = !idle;
+  options.setLive(!idle);
+  find("speech-settings").disabled = !idle && state !== "listening";
   for (const id of ["copy", "save-picture", "clear"]) find(id).disabled = !idle || paper.isEmpty;
-  find("manage").hidden = !saved.length;
   find("speech-settings").hidden = options.isEmpty;
   document.body.classList.toggle("speaking", !idle);
   find("hint").hidden = !idle || !paper.isEmpty;
-  find("hint").textContent = t(`hint_${options.language}`);
-  paper.setBlankDirection(options.language === "en" ? "ltr" : "rtl");
+  showHint();
   showEditTools();
+}
+
+function showHint() {
+  const direction = options.language === "en" ? "ltr" : "rtl";
+  const written = find("hint").querySelector(".written");
+  Object.assign(written, { lang: options.language, textContent: INVITATION[options.language] });
+  find("hint").dir = direction;
+  const help = find("hint").querySelector(".help");
+  help.dir = document.documentElement.dir;
+  help.textContent = t(`hint_${options.language}`);
+  paper.setBlankDirection(direction);
 }
 
 function showEditTools() {
@@ -187,13 +208,14 @@ function showEditTools() {
 
 async function startSpeaking() {
   find("more").hidePopover();
-  find("page-menu").hidePopover(); // settled words must not move while somebody speaks
+  for (const id of ["page-menu", "hand-menu"]) find(id).hidePopover(); // settled words must not move while somebody speaks
   find("speech-menu").hidePopover();
   find("account-menu").hidePopover();
   setState("starting");
   say(null);
   await loaded; // the button may be pressed before the page knows the chosen handwriting
-  dictation = newDictation(paper.startRecording());
+  dictation = newDictation();
+  dictation.recording = paper.startRecording();
   try {
     await dictation.start();
   } catch (problem) {
@@ -206,44 +228,71 @@ async function startSpeaking() {
   silence.start();
 }
 
-function newDictation(recording) {
+// The speaker goes on in another language. The recording in the old one gets its last words from the server, and only
+// then the new one starts there. The microphone never stops, so no word is lost.
+function changeLanguage() {
+  if (!dictation.recording) { // chosen again before the new recording has started
+    dictation.wishes = { ...dictation.wishes, ...options.wishes };
+    return;
+  }
+  const next = newDictation();
+  dictation.next = next;
+  next.takeOver(dictation);
+  dictation = next;
+}
+
+function startNext(next, before) {
+  next.hasEarlierWords = before.hasEarlierWords || before.recording.length > 0;
+  paper.endRecording();
+  next.recording = paper.startRecording();
+  onTextChanged();
+  next.connect();
+}
+
+function newDictation() {
   const handwriting = current;
   const dictation = new Dictation({
     wishes: { handwriting, ...options.wishes },
     onText({ settled_from: from, words }) {
       // Late ink, after the user has chosen another handwriting. Before the end nothing may be dropped.
       if (dictation.ended && handwriting !== current) return;
-      paper.update(recording, from, words);
+      paper.update(dictation.recording, from, words);
       onTextChanged();
       if (message?.key === "tooQuiet") say("listening");
     },
     onHarakat({ words }) {
-      paper.addHarakat(fixes.wordsFor(recording, words), handwriting === current);
+      paper.addHarakat(fixes.wordsFor(dictation.recording, words), handwriting === current);
       onTextChanged();
     },
-    onFix: (fix) => fixes.take(recording, fix, handwriting === current),
+    onFix: (fix) => fixes.take(dictation.recording, fix, handwriting === current),
     onLevel(level) {
-      speak.style.setProperty("--level", Math.min(1, level / LOUD_LEVEL).toFixed(2));
+      showLevel(Math.min(1, level / LOUD_LEVEL).toFixed(2));
       if (level > QUIET_LEVEL) silence.heard();
     },
     onStopping() {
+      if (dictation.next) return;
       silence.stop();
       setState("finishing");
     },
     onWaiting: () => say("stillWorking"),
-    onEnd: (problem) => finishSpeaking(recording, problem),
+    onEnd(problem) {
+      const { next } = dictation;
+      if (!next) finishSpeaking(dictation, problem);
+      else if (problem) next.end(problem);
+      else startNext(next, dictation);
+    },
   });
   return dictation;
 }
 
-function finishSpeaking(recording, problem) {
+function finishSpeaking({ recording, hasEarlierWords }, problem) {
   silence.stop();
   // Without a final text from the server, what is on the page is all there will be.
   paper.endRecording();
   onTextChanged();
   setState("idle");
   if (problem) complain(problem);
-  else say(recording.length ? "stopped" : "noSpeech");
+  else say(recording?.length || hasEarlierWords ? "stopped" : "noSpeech");
 }
 
 // Tells the user when nothing is heard. A timer, because a muted microphone may send no audio at all.
@@ -295,8 +344,7 @@ async function drawInk(words) {
 
 function showChoices() {
   if (!saved.some((one) => one.id === current)) current = null;
-  choice.replaceChildren(new Option(t("standardFont"), ""), ...saved.map((one) => new Option(one.name, one.id)));
-  choice.value = current ?? "";
+  styles.show(saved, current, options.language);
 }
 
 function choose(id) {
@@ -305,6 +353,11 @@ function choose(id) {
   showChoices();
   showTools();
   return paper.redraw();
+}
+
+function showStyle(isStored) {
+  showChoices();
+  if (!isStored) say("styleNotKept");
 }
 
 function useNew(handwriting) {
@@ -335,13 +388,20 @@ function dropRemoved(handwriting) {
   say("removed", { name: handwriting.name });
 }
 
-choice.addEventListener("change", () => choose(choice.value));
-find("add").addEventListener("click", () => addDialog.open());
-find("manage").addEventListener("click", () => manageDialog.open());
+for (const [id, dialog] of [["add", addDialog], ["manage", manageDialog]]) {
+  find(id).addEventListener("click", () => {
+    find("hand-menu").hidePopover();
+    dialog.open();
+  });
+}
 
 // --- How Khatt listens
 
 async function showSpeechChoice(name, isStored) {
+  if (name === "language") {
+    showChoices();
+    if (state === "listening") changeLanguage();
+  }
   showTools();
   if (name === "harakat") await switchHarakat();
   if (!isStored) say("speechNotKept");
@@ -491,6 +551,7 @@ async function load() {
 async function loadAbilities() {
   try {
     options.allow(await api.abilities());
+    showChoices();
   } catch (problem) {
     console.warn("The page does not know what the server can do, so it offers only the usual", problem);
   }

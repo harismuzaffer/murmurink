@@ -1,6 +1,6 @@
 # Dependencies
 
-Python packages are pinned in `uv.lock`. The web page uses no libraries, fonts or scripts from outside.
+Python packages are pinned in `uv.lock`. The web page uses no libraries or scripts from outside. Its fonts come from Khatt's own server.
 
 ## App
 
@@ -38,7 +38,21 @@ In the group `setup` of `pyproject.toml`, which the group `dev` includes. The se
 The program for the browser in `models/browser/` (not in git) is TinyASR (GPL-3.0-or-later) and Khatt's own code. Its source is offered
 beside it on the test page. Only building it needs Rust nightly 2026-12-15, kept apart from the user's own Rust: see `browser/README.md`.
 
-The page asks for the installed font Noto Naskh Arabic and falls back to any Arabic font.
+The ready-made styles, in `web/fonts/`. They are smaller copies in WOFF2, made by `tools/make_web_fonts.py`, with the licence beside
+each. Every licence was also checked in the font's own source project.
+
+| Style | Font | Size | Source | Licence |
+|---|---|---|---|---|
+| Naskh | Amiri 1.002 | 82 KB | github.com/aliftype/amiri | SIL OFL 1.1 |
+| Ruqaa | Aref Ruqaa 1.003 | 42 KB | github.com/aliftype/aref-ruqaa | SIL OFL 1.1 |
+| Nastaliq | Noto Nastaliq Urdu 3.009 | 126 KB | github.com/notofonts/nastaliq | SIL OFL 1.1 |
+| Quick | Caveat 2.000 | 52 KB | github.com/googlefonts/caveat | SIL OFL 1.1 |
+| Joined | Homemade Apple | 48 KB | github.com/googlefonts/homemadeapple | Apache 2.0 |
+| Print | Mynerve 1.000 | 53 KB | github.com/googlefonts/MyNerve | SIL OFL 1.1 |
+
+`khatt-line.woff2` is Khatt's own and has only a space. fontTools (MIT) makes the files and is needed only when a font changes.
+
+While a style is loading, the page asks for the installed font Noto Naskh Arabic and falls back to any Arabic font.
 The stand-in handwriting uses Fedora's PakType Naskh, Droid Kufi, Vazirmatn and Noto Naskh; only the tests use it.
 
 ## Tests only

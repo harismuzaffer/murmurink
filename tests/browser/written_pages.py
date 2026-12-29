@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from browser_tools import add_button
+
 KHATT = Path(__file__).resolve().parents[2] / "experiments" / "handwriting" / "data" / "khatt"
 PAGE = "AHTD3A0315_Para4"
 LEARNING_LIMIT = 240  # seconds; about a minute on a calm machine
@@ -57,7 +59,7 @@ def save_learned(page, name):
 
 def learn_real_hand(page):
     """Add a real person's handwriting and choose it."""
-    page.get_by_role("button", name="Add my handwriting").click()
+    add_button(page).click()
     upload(page, *written_page())
     watch_progress(page)
     save_learned(page, "Real hand")

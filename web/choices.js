@@ -1,7 +1,8 @@
-// A titled row of choices of which one is chosen, as in the "Page" and "Speech" menus.
+// A titled row of choices of which one is chosen, as in the menus.
 // `choices` is a list of [value, text].
 export function choiceGroup(name, title, choices, chosen) {
   const group = document.createElement("fieldset");
+  group.dataset.group = name;
   const legend = document.createElement("legend");
   legend.textContent = title;
   group.append(legend, ...choices.map(([value, text]) => {

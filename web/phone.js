@@ -1,8 +1,8 @@
 // The page on a phone, upright or on its side: the text gets nearly all the room.
 //
-// style.css does the arranging. Here are the things it cannot do: a few buttons stand in another place, the message
-// lies over the end of the sheet and needs room there, and the keyboard of some phones covers the page.
-export const PHONE = "(max-width: 560px), (max-height: 480px)"; // the same as in style.css
+// style.css does the arranging. Here are the things it cannot do: a few buttons stand in another place, a long message
+// reaches over the end of the sheet and needs room there, and the keyboard of some phones covers the page.
+export const PHONE = "(max-width: 820px), (max-height: 480px)"; // the same as in style.css
 const READ_WITHIN = 6000; // ms; after that a message leaves the sheet, unless it asks for something
 const GAP = 8; // px around the message
 
@@ -12,9 +12,12 @@ export class Phone {
   constructor(paper) {
     this.paper = paper;
     this.query = matchMedia(PHONE);
-    this.query.addEventListener("change", () => this.arrange());
+    this.query.addEventListener("change", () => {
+      find("more").hidePopover();
+      this.arrange();
+    });
     this.arrange();
-    new ResizeObserver(() => this.makeRoom()).observe(find("status"));
+    new ResizeObserver(() => this.makeRoom()).observe(find("notice"));
     visualViewport.addEventListener("resize", () => this.fitView());
     find("more").addEventListener("click", ({ target }) => {
       const button = target.closest("button");
@@ -24,22 +27,23 @@ export class Phone {
 
   arrange() {
     const isPhone = this.query.matches;
-    find("more").hidePopover();
     if (isPhone) {
-      find("edit-tools").after(find("copy"));
-      find("more").append(find("settings"));
+      document.querySelector("h1").after(find("edit-tools"), find("copy"));
+      find("more").append(find("settings"), find("page-tools"));
     } else {
+      document.querySelector("h1").after(find("settings"));
+      find("writing-tools").prepend(find("edit-tools"));
       find("page-tools").prepend(find("copy"));
-      find("edit-tools").after(find("settings"));
+      find("speech-menu").after(find("page-tools"));
     }
   }
 
-  // The newest line must stand above the message.
+  // The newest line must stand above a message that reaches over the sheet.
   makeRoom() {
     const { sheet, editor } = this.paper;
     const wasAtEnd = this.paper.isAtEnd();
-    sheet.style.setProperty("--covered", `${find("status").offsetHeight + GAP}px`);
-    if (!this.query.matches) return;
+    const covered = sheet.getBoundingClientRect().bottom - find("notice").getBoundingClientRect().top;
+    sheet.style.setProperty("--covered", `${covered > 0 && find("message").textContent ? Math.ceil(covered) + GAP : 0}px`);
     if (editor.isEditing) editor.showCursor();
     else if (wasAtEnd) this.paper.scrollToEnd();
   }

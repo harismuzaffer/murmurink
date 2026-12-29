@@ -4,6 +4,8 @@ node_modules/
 __pycache__/
 models/
 data/
+# The lists and letters the browser needs, made by browser/build_page_data.py.
+!web/engine/data/
 
 # Downloads, recordings and other people's handwriting: large, and some may not be passed on
 testdata/*

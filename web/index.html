@@ -7,27 +7,39 @@
   <meta name="khatt-account" content="">
   <title>Khatt</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/khatt-line.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script type="module" src="/static/app.js"></script>
 </head>
 <body>
   <header>
-    <h1 data-t="title">Khatt</h1>
-    <div id="edit-tools" role="group" data-t-label="editTools">
-      <button id="undo-edit" class="quiet" data-t-label="undoEdit">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
-      </button>
-      <button id="redo-edit" class="quiet" data-t-label="redoEdit">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
-      </button>
-    </div>
+    <h1><span class="unseen" data-t="title">Khatt</span></h1>
     <div id="settings">
-      <button id="speech-settings" class="quiet" data-t="speechSettings" popovertarget="speech-menu"></button>
-      <button id="page-settings" class="quiet" data-t="pageSettings" popovertarget="page-menu"></button>
-      <button id="language" class="quiet" data-t="otherLanguage"></button>
-      <button id="open-account" class="quiet" data-t="account" popovertarget="account-menu" hidden></button>
+      <button id="hand-settings" popovertarget="hand-menu"><span class="soft" data-t="handwriting"></span> <bdi id="hand-name"></bdi></button>
+      <button id="page-settings" data-t="pageSettings" popovertarget="page-menu"></button>
+      <button id="language" data-t="otherLanguage"></button>
+      <button id="open-account" data-t="account" popovertarget="account-menu" hidden></button>
     </div>
-    <div id="speech-menu" class="menu" popover role="group" data-t-label="speechSettings"></div>
+    <!-- styles.js fills in the choices, and puts the part first that fits the spoken language. -->
+    <div id="hand-menu" class="menu" popover role="group" data-t-label="handwriting">
+      <div id="own-hands">
+        <h3 data-t="ownHands"></h3>
+        <div class="choices"></div>
+        <p id="arabic-only" data-t="arabicOnly"></p>
+        <button id="add" class="row">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span data-t="addHandwriting"></span>
+        </button>
+        <button id="manage" class="row" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg>
+          <span data-t="manage"></span>
+        </button>
+      </div>
+      <div id="ready-styles">
+        <h3 data-t="readyStyles"></h3>
+        <div class="choices"></div>
+      </div>
+    </div>
     <div id="page-menu" class="menu" popover role="group" data-t-label="pageSettings"></div>
     <div id="account-menu" class="menu" popover role="group" data-t-label="accountMenu">
       <p><span data-t="loggedInAs"></span><strong><bdi id="account-name"></bdi></strong></p>
@@ -58,27 +70,10 @@
 
   <main id="sheet">
     <div id="writing" dir="rtl" lang="ar"></div>
-    <p id="hint"></p>
+    <p id="hint"><span class="written"></span><span class="help"></span></p>
   </main>
 
   <footer>
-    <div id="layout-tools" role="group" data-t-label="layoutTools">
-      <button id="new-line" data-t-label="newLine">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H5M9 9.5 4.5 14 9 18.5"/></svg>
-        <span class="full" data-t="newLine"></span>
-        <span class="short" data-t="newLine_short"></span>
-      </button>
-      <button id="new-paragraph" data-t-label="newParagraph">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 8h16M4 16h16M4 20h16"/></svg>
-        <span class="full" data-t="newParagraph"></span>
-        <span class="short" data-t="newParagraph_short"></span>
-      </button>
-      <button id="make-title" data-t-label="lineTitle" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M12 5v11M4 21h16"/></svg>
-        <span class="full" data-t="lineTitle"></span>
-        <span class="short" data-t="lineTitle_short"></span>
-      </button>
-    </div>
     <div id="status">
       <div id="notice">
         <p id="message" role="status"></p>
@@ -87,43 +82,83 @@
       <div id="offer" role="status"></div>
     </div>
 
-    <button id="speak" autofocus>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <g class="microphone">
-          <rect x="9" y="3" width="6" height="11" rx="3"/>
-          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/>
-        </g>
-        <rect class="square" x="6.5" y="6.5" width="11" height="11" rx="1.5"/>
-      </svg>
-      <span id="speak-label" class="full"></span>
-      <span id="speak-short" class="short"></span>
-    </button>
+    <div id="writing-tools">
+      <div id="edit-tools" role="group" data-t-label="editTools">
+        <button id="undo-edit" data-t-label="undoEdit">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
+        </button>
+        <button id="redo-edit" data-t-label="redoEdit">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
+        </button>
+      </div>
+      <div id="layout-tools" role="group" data-t-label="layoutTools">
+        <button id="new-line" data-t-label="newLine">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H5M9 9.5 4.5 14 9 18.5"/></svg>
+          <span data-t="newLine_short"></span>
+        </button>
+        <button id="new-paragraph" data-t-label="newParagraph">
+          <svg class="turns" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 8h9M4 16h16M4 20h9"/></svg>
+          <span data-t="newParagraph_short"></span>
+        </button>
+        <button id="make-title" data-t-label="lineTitle" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M12 5v11M4 21h16"/></svg>
+          <span data-t="lineTitle_short"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- One button in two halves: speak, and the language that is spoken. -->
+    <div id="speaking">
+      <button id="speak" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="microphone">
+            <rect x="9" y="3" width="6" height="11" rx="3"/>
+            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/>
+          </g>
+          <rect class="square" x="6" y="6" width="12" height="12" rx="1.5"/>
+        </svg>
+        <span id="speak-label" class="full"></span>
+        <span id="speak-short" class="short"></span>
+      </button>
+      <button id="speech-settings" popovertarget="speech-menu">
+        <span id="spoken" class="full"></span>
+        <span id="spoken-short" class="short"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+      </button>
+    </div>
+    <div id="speech-menu" class="menu" popover role="group" data-t-label="speechSettings"></div>
+
+    <div id="page-tools">
+      <button id="copy" data-t-label="copy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg>
+        <span class="full" data-t="copy"></span>
+        <span class="short" data-t="copy_short"></span>
+      </button>
+      <button id="save-picture" data-t-label="savePicture">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="8.5" r="1.4"/></svg>
+        <span class="full" data-t="savePicture"></span>
+        <span class="short" data-t="savePicture_short"></span>
+      </button>
+      <button id="clear" data-t-label="clear">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></svg>
+        <span class="full" data-t="clear"></span>
+      </button>
+    </div>
 
     <button id="open-more" popovertarget="more" data-t-label="more">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
       <span data-t="more"></span>
     </button>
-    <!-- On a phone a menu that opens from below; otherwise its parts stand on the page. -->
-    <div id="more" popover role="group" data-t-label="more">
-      <div class="tools" id="style-tools">
-        <span class="short" data-t="handwriting" aria-hidden="true"></span>
-        <select id="handwriting" data-t-label="handwriting"></select>
-        <button id="add" data-t="addHandwriting"></button>
-        <button id="manage" class="quiet" data-t="manage" hidden></button>
-      </div>
-
-      <div class="tools" id="page-tools">
-        <button id="copy" data-t="copy"></button>
-        <button id="save-picture" data-t="savePicture"></button>
-        <button id="clear" class="quiet" data-t="clear"></button>
-      </div>
-    </div>
+    <!-- On a phone phone.js puts the settings and page tools in here. -->
+    <div id="more" class="menu" popover role="group" data-t-label="more"></div>
   </footer>
 
   <dialog id="add-dialog" aria-labelledby="add-title">
     <div class="dialog-head">
       <h2 id="add-title" data-t="addTitle"></h2>
-      <button class="quiet close" data-t="close"></button>
+      <button class="quiet close" data-t-label="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <p class="problem" role="alert"></p>
 
@@ -143,6 +178,7 @@
     <div id="learning-step" hidden>
       <p id="learning-message" role="status"></p>
       <progress max="1" value="0" aria-labelledby="learning-message"></progress>
+      <p id="learning-percent" aria-hidden="true"></p>
       <div class="actions"><button type="button" id="cancel-learning" data-t="cancel"></button></div>
     </div>
 
@@ -163,7 +199,9 @@
   <dialog id="manage-dialog" aria-labelledby="manage-title">
     <div class="dialog-head">
       <h2 id="manage-title" data-t="manageTitle"></h2>
-      <button class="quiet close" data-t="close"></button>
+      <button class="quiet close" data-t-label="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <p class="problem" role="alert"></p>
     <ul id="saved"></ul>
@@ -172,7 +210,9 @@
   <dialog id="words-dialog" aria-labelledby="words-title">
     <div class="dialog-head">
       <h2 id="words-title" data-t="ownWords"></h2>
-      <button class="quiet close" data-t="close"></button>
+      <button class="quiet close" data-t-label="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <p data-t="wordsHelp"></p>
     <form id="add-word" novalidate>
@@ -188,7 +228,9 @@
   <dialog id="password-dialog" aria-labelledby="password-title">
     <div class="dialog-head">
       <h2 id="password-title" data-t="changePassword"></h2>
-      <button class="quiet close" data-t="close"></button>
+      <button class="quiet close" data-t-label="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <p class="problem" role="alert"></p>
     <form method="post" novalidate>
@@ -205,7 +247,9 @@
   <dialog id="leave-dialog" aria-labelledby="leave-title">
     <div class="dialog-head">
       <h2 id="leave-title"></h2>
-      <button class="quiet close" data-t="close"></button>
+      <button class="quiet close" data-t-label="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <p class="problem" role="alert"></p>
     <form method="post" novalidate>
@@ -225,7 +269,9 @@
   <dialog id="people-dialog" aria-labelledby="people-title">
     <div class="dialog-head">
       <h2 id="people-title" data-t="people"></h2>
-      <button class="quiet close" data-t="close"></button>
+      <button class="quiet close" data-t-label="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <p class="problem" role="alert"></p>
     <p data-t="inviteHelp"></p>

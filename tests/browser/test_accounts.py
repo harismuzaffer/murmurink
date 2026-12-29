@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import open_more, wait_for_words, wait_until_still
+from browser_tools import OWN, open_more, wait_for_words, wait_until_still
 from khatt.accounts import Accounts
 from test_page import add_handwriting, shoot, speak
 
@@ -40,6 +40,7 @@ def log_in(page, name="Sara", password=PASSWORD):
     page.locator("#password").fill(password)
     page.keyboard.press("Enter")
     expect(page.locator("#speak")).to_be_visible()
+    expect(page.locator("#open-account:not([hidden])")).to_have_count(1)  # the page's own script has run
 
 
 @pytest.fixture
@@ -122,7 +123,7 @@ def test_text_and_choices_belong_to_the_account_and_go_with_the_logout(sara, acc
     assert set(stored(sara)) <= {"khatt-language"}
     log_in(sara, "عمر")
     assert written(sara) == ""
-    expect(sara.locator("#handwriting option")).to_have_count(1)
+    expect(sara.locator(OWN)).to_have_count(0)
 
 
 def test_a_login_that_ends_by_itself_costs_no_text(sara, accounts):

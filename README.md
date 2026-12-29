@@ -17,7 +17,7 @@ Lighter words may still change. Press Ctrl+C in the terminal to stop Khatt.
 
 1. Take a photo of any Arabic page you have written: dark pen, plain paper, flat, in even light, filling the picture.
    JPG, PNG or WebP; iPhone HEIC is not supported. Two pages give a closer result than one; five is the most.
-2. Click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about half a minute for three photos, once.
+2. Open **Handwriting** at the top (on a phone in **More**), click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about half a minute for three photos, once.
 3. Check the preview, name it and save it. It is then in use.
 
 Khatt reads the page itself. If the preview has wrong letters, choose **Something else** under *This page says* and type
@@ -26,17 +26,20 @@ what the page says. No written page yet? The same window has a text to copy that
 ## Good to know
 
 - Your text stays in Firefox on this computer, unencrypted, until you press **Clear**.
-- Handwritings are stored in `data/handwritings/`. **Manage** renames or deletes them. Your photos are not kept: once learning has
+- Handwritings are stored in `data/handwritings/`. **Rename or delete** in the menu **Handwriting** changes them. Your photos are not kept: once learning has
   ended only the learned ink is left. Handwritings from older versions still have their photos in their folder, `page_1.png` and so on.
-- **Page** at the top changes the writing size, line spacing, paper, background and ink colour. The browser remembers it, and
+- **Handwriting** at the top also has ready-made styles for each language. Khatt learns Arabic letters only, so English and Urdu
+  are always written in one of these. Each language remembers its own style.
+- **Paper** at the top changes the writing size, line spacing, lines, paper colour and ink. The browser remembers it, and
   **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
 - A saved handwriting does not change. For a better one, add a new handwriting from more or better photos, then delete the old one.
 - Click a word to correct it, or click anywhere and type. This also works while you speak; only the lighter words are locked.
   Ctrl+Z takes back any change.
-- **New line**, **New paragraph** and **Title** under the page work while you speak and afterwards. The small bar shows where the
+- **Line**, **Paragraph** and **Title** under the page work while you speak and afterwards. The small bar shows where the
   next word will go.
-- **Speech** at the top chooses the language you speak (Arabic, English or Urdu) and adds harakat to Arabic. About 1 word in 6 gets
-  a wrong mark, mostly on its ending, so read them through. English and most Urdu words appear in a normal font.
+- The language beside **Start speaking** is the one you speak (Arabic, English or Urdu). You can change it while you speak; nothing
+  you say is lost. The same menu adds harakat to Arabic. About 1 word in 6 gets
+  a wrong mark, mostly on its ending, so read them through.
 - Speak close to the microphone in a quiet room: other voices nearby can add false words.
 - Standard Arabic works best. Dialects are clearly weaker.
 

@@ -1,4 +1,5 @@
 """Live speech recognition: the types every speech engine follows."""
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -32,5 +33,5 @@ class SpeechEngine(Protocol):
     def languages(self) -> list[str]:
         """Codes of the languages it can recognise, such as "ar"."""
 
-    def open(self, language: str = "ar") -> Session:
-        """Start a new recording."""
+    def open(self, language: str = "ar", expected: Sequence[str] = ()) -> Session:
+        """Start a new recording. `expected` are names and phrases that are likely, spelled as they should be written."""

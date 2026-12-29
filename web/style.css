@@ -1,51 +1,67 @@
-/* A sheet of ruled school paper on a quiet desk. Ink blue is the only strong colour;
-   red is kept for the margin line, for recording and for deleting. */
+/* A sheet of ruled paper on a dark green desk. Yellow is only for speaking, red for recording and deleting. */
+
+/* The ready-made handwriting styles; styles.js offers them. A font is loaded when a word is first shown in it, and
+   until then the word stands there in the normal font. size-adjust makes them look equally big. "Khatt Line" has only
+   a space and comes first everywhere: it decides the height of a line, so that no font can move one. */
+@font-face { font-family: "Khatt Line"; src: url("fonts/khatt-line.woff2"); }
+@font-face { font-family: "Khatt Naskh"; src: url("fonts/amiri.woff2"); font-display: swap; size-adjust: 104%; }
+@font-face { font-family: "Khatt Ruqaa"; src: url("fonts/aref-ruqaa.woff2"); font-display: swap; size-adjust: 104%; }
+@font-face { font-family: "Khatt Nastaliq"; src: url("fonts/noto-nastaliq-urdu.woff2"); font-display: swap; size-adjust: 97%; }
+@font-face { font-family: "Khatt Quick"; src: url("fonts/caveat.woff2"); font-display: swap; size-adjust: 121%; }
+@font-face { font-family: "Khatt Joined"; src: url("fonts/homemade-apple.woff2"); font-display: swap; size-adjust: 80%; }
+@font-face { font-family: "Khatt Print"; src: url("fonts/mynerve.woff2"); font-display: swap; size-adjust: 92%; }
+
 :root {
   color-scheme: light;
-  --desk: #e8ecf1;
-  --paper: #ffffff;
-  --rule: #d5e0ec;
-  --margin-line: #eab9b9;
-  --ink: #1c2c5c;
-  --ink-soft: #51607f;
-  --edge: #bcc7d6;
-  --red: #b3261e;
+  --desk: #1d4b40;
+  --desk-deep: #153a31;
+  --desk-text: #f2f6f1;
+  --desk-soft: #bcd0c6;
+  --paper: #fefefc;
+  --rule: #d3dfd8;
+  --text: #1c2622;
+  --ink: #1d2c66; /* of the writing */
+  --ink-soft: #55655d;
+  --edge: #7d8c84;
+  --wash: #edf2ee;
+  --chosen: #14664f;
+  --go: #f5bd3d;
+  --red: #9f2412;
+  --stop: #c4321c;
+  --top: 60px;
+  --message: 54px;
+  --dock: 78px;
+  --below: 14px;
+  /* The sheet has the shape of paper on its side, but is never too narrow to write on. */
+  --wide: max(min(100vw - 48px, (100dvh - var(--top) - var(--message) - var(--dock) - var(--below)) * 1.414), min(100vw - 48px, 860px));
+  --row: max(var(--wide), min(100vw - 48px, 1100px)); /* the controls above and below it */
   font-family: "Noto Sans", "Noto Sans Arabic", system-ui, sans-serif;
-  color: var(--ink);
+  color: var(--text);
   background: var(--desk);
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-.short, #open-more { display: none; } /* only on a phone */
-#more { display: contents; color: inherit; } /* a menu on a phone, otherwise its parts stand on the page */
+.short, #more { display: none; } /* only where there is little room */
 
 body {
-  margin: 0 auto;
-  width: min(94vw, 1800px);
+  margin: 0;
   height: 100dvh;
-  padding: 0 0 24px;
-  display: flex;
-  flex-direction: column;
+  padding-bottom: var(--below);
+  display: grid;
+  grid-template: "top" var(--top) "sheet" minmax(0, 1fr) "footer" auto / minmax(0, 1fr);
+  justify-items: center;
 }
 
-header { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
-header > div:not(.menu) { display: flex; }
-#edit-tools { margin-inline: 20px auto; }
-#edit-tools button { display: flex; align-items: center; padding: 8px 10px; }
-#edit-tools svg, #layout-tools svg, #open-more svg {
-  width: 21px;
-  height: 21px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-h1 { margin: 0; font-size: 1.4rem; font-weight: 700; }
-h2 { margin: 0; font-size: 1.25rem; }
+header { grid-area: top; display: flex; align-items: center; gap: 4px; width: var(--row); color: var(--desk-text); }
+/* The name in ink. A picture gives the letters their shape, so that it needs no font. */
+header :is(h1, .name) { display: block; margin: 0; margin-inline-end: auto; width: 84px; height: 28px; overflow: hidden; background: currentcolor; mask: url("name-en.svg") left / contain no-repeat; }
+[dir="rtl"] header :is(h1, .name) { width: 60px; height: 38px; mask: url("name-ar.svg") right / contain no-repeat; }
+h2 { margin: 0; font-size: 1.35rem; }
 h3 { margin: 24px 0 4px; font-size: 1rem; }
 p { margin: 4px 0 12px; line-height: 1.55; }
+svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+[dir="rtl"] svg.turns { transform: scaleX(-1); }
 
 /* Controls */
 
@@ -54,50 +70,88 @@ button, .button, select, input, textarea {
   color: inherit;
   border: 1px solid var(--edge);
   border-radius: 8px;
-  background: var(--paper);
+  background: white;
   padding: 9px 14px;
-  min-height: 42px;
+  min-height: 44px;
 }
 button, .button, select { cursor: pointer; }
-button:hover, .button:hover { border-color: var(--ink); }
-.quiet { background: none; border-color: transparent; color: var(--ink-soft); }
-.primary { background: var(--ink); border-color: var(--ink); color: white; }
-.danger { background: var(--red); border-color: var(--red); color: white; }
+button:hover, .button:hover { background: var(--wash); }
+.quiet { background: none; border-color: transparent; }
+.primary { background: var(--desk); border-color: var(--desk); color: white; }
+.primary:hover { background: var(--desk-deep); }
+.danger { background: var(--stop); border-color: var(--stop); color: white; }
+.danger:hover { background: #a92a17; }
 .button { display: inline-block; }
 :disabled { opacity: 0.45; cursor: default; }
-:focus-visible, .unseen:focus-visible + .button { outline: 3px solid #5b8def; outline-offset: 2px; }
+:focus-visible, .unseen:focus-visible + .button { outline: 3px solid var(--chosen); outline-offset: 2px; }
 .unseen { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; }
+
+/* Buttons that lie on the desk itself */
+#settings, #edit-tools, #layout-tools, #page-tools, #writing-tools { display: flex; align-items: center; gap: 4px; }
+:is(#settings, #edit-tools, #layout-tools, #page-tools, header, footer) > button, #notice button, #offer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--desk-text);
+  font-size: 0.94rem;
+  white-space: nowrap;
+}
+:is(#settings, #edit-tools, #layout-tools, #page-tools, header, footer) > button:not(:disabled):hover, :is(#notice, #offer) button:hover { background: var(--desk-deep); }
+:is(header, footer) > :focus-visible, :is(#settings, #edit-tools, #layout-tools, #page-tools, #speaking, #notice, #offer) :focus-visible { outline-color: white; }
+footer > #open-more { display: none; }
+#settings .soft { color: var(--desk-soft); }
+#settings [popovertarget]::after { content: ""; width: 7px; height: 7px; margin: -4px 3px 0; border: solid; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+#hand-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
 
 /* The sheet */
 
-/* What the "Page" menu changes; look.js sets the data attributes. */
+/* What the "Paper" and "Handwriting" menus change; look.js and styles.js set the data attributes. */
 #sheet {
   --medium: 72px;
   --size: var(--medium); /* of the writing: a line's height in the writer's own page */
-  --spacing: 1;
+  --spacing: 0.82; /* the least at which drawn harakat stay clear of the line above */
   --pitch: round(var(--size) * var(--spacing), 1px); /* distance between two lines of writing */
   --first-baseline: 60px; /* paper.js measures it */
-  --margin-at: 62px;
+  --gutter: 64px; /* the same on both sides */
   --page: var(--paper);
   --page-ink: var(--ink);
   --page-soft: var(--ink-soft);
-  --page-hover: #edf2fa;
-  --page-selected: #cfdffb;
+  --page-hover: #e6eee9;
+  --page-selected: #c9dfd5;
+  --page-changed: #fbe3a1;
   --one-ink: ; /* a colour for all ink, or nothing to leave it as it was written */
+  --normal: "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Serif", serif;
+  --ar: "Noto Naskh Arabic"; /* while a word waits for its ink */
+  --en: "Khatt Quick";
+  --ur: "Khatt Nastaliq";
 }
+#sheet[data-ar="naskh"] { --ar: "Khatt Naskh"; }
+#sheet[data-ar="ruqaa"] { --ar: "Khatt Ruqaa"; }
+#sheet[data-en="joined"] { --en: "Khatt Joined"; }
+#sheet[data-en="print"] { --en: "Khatt Print"; }
+#sheet[data-ur="naskh"] { --ur: "Khatt Naskh"; }
 #sheet[data-size="small"] { --size: round(var(--medium) * 0.78, 1px); }
 #sheet[data-size="large"] { --size: round(var(--medium) * 1.28, 1px); }
-#sheet[data-spacing="tight"] { --spacing: 0.82; }
-#sheet[data-spacing="wide"] { --spacing: 1.3; }
+#sheet[data-spacing="tight"] { --spacing: 0.72; }
+#sheet[data-spacing="wide"] { --spacing: 1; }
+/* Nastaliq words climb from one end to the other. */
+#sheet[data-tall] { --spacing: 1.12; }
+#sheet[data-tall][data-spacing="tight"] { --spacing: 1; }
+#sheet[data-tall][data-spacing="wide"] { --spacing: 1.3; }
 #sheet[data-background="cream"] { --page: #fbf6e9; --rule: #e6dcc3; --page-hover: #f3ead2; --page-selected: #e9d9a8; }
-#sheet[data-background="grey"] { --page: #f3f3f3; --rule: #d9dbde; --page-hover: #e6e8eb; }
+#sheet[data-background="grey"] { --page: #efefef; --rule: #d3d6d9; --page-hover: #e2e5e8; }
 #sheet[data-background="dark"] {
   --page: #222a3a;
   --rule: #39445a;
-  --margin-line: #7d4b52;
   --page-soft: #a9b4c9;
   --page-hover: #303b50;
   --page-selected: #44597f;
+  --page-changed: #5c4d1c;
 }
 #sheet[data-ink="blue"] { --one-ink: #1f43a8; --ink-filter: url("#ink-blue"); }
 #sheet[data-ink="black"] { --one-ink: #1a1a1a; --ink-filter: url("#ink-black"); }
@@ -107,45 +161,55 @@ button:hover, .button:hover { border-color: var(--ink); }
 #sheet:not([data-ink="written"]), #sheet[data-background="dark"] { --page-ink: var(--one-ink); }
 
 #sheet {
+  grid-area: sheet;
   position: relative;
-  flex: 1;
-  min-height: 0;
+  width: var(--wide);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-padding-bottom: var(--covered, 0px);
   background: var(--page);
   color: var(--page-ink);
-  border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 14px 34px rgb(0 0 0 / 0.22);
 }
 #sheet:not([data-ink="written"]) .word img, #sheet[data-background="dark"] .word img { filter: var(--ink-filter); }
 
+
 #writing, .ink-sample {
-  font-family: "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Serif", serif;
+  font-family: "Khatt Line", var(--normal);
   font-size: calc(var(--size) * 0.42);
   line-height: var(--pitch);
-  word-spacing: 0.14em;
+  word-spacing: 0.1em;
 }
+/* A word of another script within a line gets the style that was chosen for that script. */
+.line:lang(ar), .written:lang(ar) { font-family: "Khatt Line", var(--ar), var(--en), var(--normal); }
+.line:lang(en), .written:lang(en) { font-family: "Khatt Line", var(--en), var(--ar), var(--normal); }
+.line:lang(ur), .written:lang(ur) { font-family: "Khatt Line", var(--ur), var(--en), var(--normal); }
 
 #writing {
   position: relative;
   isolation: isolate; /* keeps the marks above the ruled lines and below the words */
   min-height: 100%;
-  padding: 12px 84px 24px 32px;
+  padding: 36px var(--gutter) max(72px, var(--covered, 0px));
   cursor: text;
   user-select: none; /* the editor paints its own selection */
   -webkit-touch-callout: none;
 }
-#sheet[data-paper="lined"] #writing {
-  background:
-    linear-gradient(var(--margin-line), var(--margin-line)) right var(--margin-at) top 0 / 1px 100% no-repeat,
-    linear-gradient(var(--rule), var(--rule) 1px, transparent 1px) 0 calc(var(--first-baseline) + 1px) / 100% var(--pitch);
+#sheet[data-paper="lined"] #writing::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: calc(var(--first-baseline) + 1px) var(--gutter) 24px;
+  background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% var(--pitch);
 }
 
 .baseline-mark { display: inline-block; width: 0; height: 0; }
 .first-line { position: absolute; visibility: hidden; } /* where the first ruled line belongs */
 
 .word { display: inline-block; opacity: 1; transition: opacity 0.25s; border-radius: 4px; overflow-wrap: anywhere; }
-.word.flowing { display: inline; } /* English in the standard font: in boxes its words would stand from right to left */
-.word.newest { opacity: 0.62; cursor: default; }
+.word:not(.flowing) { direction: rtl; } /* also in an English line; paper.js gives such words their order there */
+.word.flowing { display: inline; } /* English and numbers: the browser puts them in order, as in any text */
+.word.newest { opacity: 0.68; cursor: default; }
 #writing:not(:focus-within) .word:not(.newest):hover { background: var(--page-hover); }
 /* Corrections: a thin line under words that Khatt has changed, dots under those it is not sure about, and a small
    gap mark where it has removed some. --under is the way from the bottom of a word's box up to its baseline. */
@@ -163,7 +227,7 @@ button:hover, .button:hover { border-color: var(--ink); }
 }
 .suggested::after { border-bottom: 2.5px dotted; opacity: 0.8; }
 .corrected { animation: corrected 4s ease-out; }
-@keyframes corrected { 0%, 40% { background: var(--page-selected); } }
+@keyframes corrected { 0%, 40% { background: var(--page-changed); } }
 .cut-behind::before, .cut-before::before {
   content: "";
   position: absolute;
@@ -182,7 +246,7 @@ button:hover, .button:hover { border-color: var(--ink); }
 /* A title takes two ruled lines and stands on the lower one, like every line of it if it is long. The moved
    half line is needed because a line of text is in the middle of its height. */
 .title { --larger: 1.5; line-height: calc(2 * var(--pitch)); padding-top: calc(var(--pitch) / 2); margin-bottom: calc(var(--pitch) / -2); }
-.title .word, .title .gap { font-size: calc(1em * var(--larger)); line-height: 1; font-weight: 600; }
+.title .word, .title .gap { font-size: calc(1em * var(--larger)); line-height: 1; }
 
 /* The line that a spoken command has started, before its first word. */
 .pending {
@@ -218,18 +282,11 @@ button:hover, .button:hover { border-color: var(--ink); }
 .measuring { position: fixed; top: 0; left: 0; visibility: hidden; white-space: nowrap; font: 30px "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Serif", serif; }
 .typing.under-pointer { width: 20px; pointer-events: auto; }
 
-#hint {
-  position: absolute;
-  /* Each line of it stands between two ruled lines, which must not cross the words. */
-  inset: calc(var(--first-baseline) + 1px + 2 * var(--pitch)) 0 auto;
-  margin: 0 auto;
-  padding: 0 84px 0 32px;
-  line-height: var(--pitch);
-  text-align: center;
-  color: var(--page-soft);
-  font-size: 1.1rem;
-  pointer-events: none;
-}
+/* On an empty page. Each line of it stands on a ruled line, or between two of them. */
+#hint { position: absolute; inset: 0 0 auto; margin: 0; padding: 36px var(--gutter) 0; pointer-events: none; }
+#hint span { display: block; }
+#hint .written { font-size: calc(var(--size) * 0.42); line-height: var(--pitch); color: color-mix(in srgb, var(--page-ink) 72%, var(--page)); }
+#hint .help { position: relative; margin: 0; top: calc(var(--pitch) / 2 + var(--size) * 0.1); display: flex; align-items: center; height: var(--pitch); font-size: 1rem; line-height: 1.35; color: var(--page-soft); }
 
 /* What Khatt suggests or has changed at a word. */
 #fix-bubble {
@@ -239,143 +296,189 @@ button:hover, .button:hover { border-color: var(--ink); }
   max-width: min(420px, calc(100% - 24px));
   padding: 6px;
   border: 1px solid var(--page-soft);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--page);
   color: var(--page-ink);
-  box-shadow: 0 4px 16px rgb(28 44 92 / 0.2);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.2), 0 10px 30px rgb(0 0 0 / 0.25);
 }
 #fix-bubble div { display: flex; align-items: center; gap: 6px; }
 #fix-bubble span { flex: 1; padding: 0 8px; overflow-wrap: anywhere; line-height: 1.5; }
-#fix-bubble button { flex: none; min-height: 38px; padding: 5px 14px; background: none; border-color: var(--page-soft); }
+#fix-bubble button { flex: none; min-width: 48px; min-height: 44px; padding: 5px 14px; background: none; border-color: var(--page-soft); }
 #fix-bubble .primary { background: var(--page-ink); border-color: var(--page-ink); color: var(--page); }
 #fix-bubble button:not(.primary):hover { background: var(--page-hover); }
 
-/* Under the sheet */
+/* Under the sheet: a row for messages, and the dock */
 
 footer {
+  grid-area: footer;
+  position: relative;
   display: grid;
-  grid-template: "status status status" auto "style speak page" auto / 1fr auto 1fr;
-  gap: 4px 20px;
+  grid-template: "status status status" var(--message) "write speak page" var(--dock) / minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: 12px;
   align-items: center;
+  width: var(--row);
+  color: var(--desk-text);
 }
-#layout-tools { grid-area: status; justify-self: start; display: flex; gap: 8px; }
-#layout-tools button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; min-height: 42px; white-space: nowrap; }
-#layout-tools button:active { background: var(--page-hover, #edf2fa); }
-#make-title[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: white; }
+#writing-tools { grid-area: write; }
+#layout-tools { gap: 0; }
+#layout-tools > button { gap: 6px; padding: 0 8px; }
+#writing-tools #edit-tools { padding-inline-end: 8px; margin-inline-end: 4px; border-inline-end: 1px solid rgb(255 255 255 / 0.25); }
+#make-title[aria-pressed="true"] { background: var(--desk-text); color: var(--text); }
 
-/* In the middle, between the layout buttons and as much room on the other side. Two lines of text fit. */
-#status {
-  grid-area: status;
-  justify-self: center;
-  max-width: calc(100% - 850px);
-  min-height: 58px;
-  display: grid;
-  grid-template-columns: minmax(0, auto);
-  place-content: center;
-}
+/* A message covers no text. Only a long problem grows, up over the end of the sheet. */
+#status { grid-area: status; z-index: 1; height: var(--message); display: grid; grid-template-columns: minmax(0, auto); justify-content: center; align-items: center; font-size: 0.94rem; }
 #notice, #offer { grid-area: 1 / 1; display: flex; justify-content: center; align-items: center; gap: 8px; }
+#status:has(.problem-text) { align-content: end; }
+#notice:has(.problem-text) { margin-bottom: 5px; }
 /* An offer covers the message and is never higher than its place, so that nothing moves. */
 .offering #notice { visibility: hidden; }
 #status:not(.offering) #offer { pointer-events: none; } /* empty, but above the message and its Undo button */
 .offer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#offer button { flex: none; min-height: 36px; padding: 5px 12px; font-size: 0.92rem; }
-#message { margin: 0; text-align: center; line-height: 1.4; color: var(--ink-soft); }
-#message.problem-text, .problem { color: var(--red); }
+#notice button, #offer button { flex: none; color: var(--go); font-weight: 600; }
+#message { margin: 0; text-align: center; line-height: 1.4; }
+#message.problem-text { padding: 8px 14px; border-radius: 8px; background: white; color: var(--red); box-shadow: 0 2px 10px rgb(0 0 0 / 0.35); }
+.problem { color: var(--red); }
 .problem:empty { display: none; }
 
-#style-tools { grid-area: style; }
-#page-tools { grid-area: page; justify-content: flex-end; }
-.tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.tools button, .tools select { padding: 8px 10px; font-size: 0.92rem; }
-#handwriting { max-width: 135px; text-overflow: ellipsis; }
-
-#speak {
-  grid-area: speak;
-  --level: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-width: 220px;
-  min-height: 68px;
-  padding: 0 28px;
-  border: none;
-  border-radius: 34px;
-  background: var(--ink);
-  color: white;
-  font-size: 1.15rem;
-  font-weight: 600;
-  box-shadow: 0 0 0 calc(var(--level) * 14px) rgb(179 38 30 / 0.22);
-  transition: box-shadow 0.1s linear;
-}
-#speak[data-state="listening"] { background: var(--red); }
+/* One button in two halves. It has one size in all languages and states, so it never moves. */
+#speaking { grid-area: speak; display: flex; width: 336px; height: 66px; border-radius: 33px; background: var(--go); color: #221a05; }
+#speaking button { height: 100%; border: none; border-radius: 33px; background: none; color: inherit; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+#speak { flex: 1; min-width: 0; gap: 10px; padding: 0 16px 0 24px; font-size: 1.12rem; font-weight: 600; }
+[dir="rtl"] #speak { padding: 0 24px 0 16px; }
+#speech-settings { position: relative; width: 122px; gap: 4px; padding: 0 12px; font-size: 0.94rem; }
+#speech-settings::before { content: ""; position: absolute; inset-block: 16px; inset-inline-start: 0; border-inline-start: 1px solid; opacity: 0.35; }
+#speaking button:not([aria-disabled="true"]):hover { background: rgb(0 0 0 / 0.08); }
+#speaking:has([data-state="listening"]) { background: var(--stop); color: white; }
+#speaking { box-shadow: 0 0 0 calc(var(--level, 0) * 14px) rgb(255 255 255 / 0.25); transition: box-shadow 0.1s linear; }
 #speak[aria-disabled="true"] { opacity: 0.7; cursor: progress; }
-#speak svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-#speak .square { display: none; fill: currentColor; }
+#speak svg { width: 27px; height: 27px; }
+#speak .square { display: none; fill: currentcolor; }
 #speak[data-state="listening"] .square { display: inline; }
 #speak[data-state="listening"] .microphone { display: none; }
 
-/* The "Speech" and "Page" menus */
+#page-tools { grid-area: page; justify-self: end; gap: 8px; }
+#page-tools :is(#copy, #save-picture) { padding: 0 16px; background: var(--paper); color: var(--text); }
+#page-tools :is(#copy, #save-picture):not(:disabled):hover { background: #dfeae4; }
+#clear .full { display: none; }
+/* What has to wait until the speaker is done makes room for the page. */
+.speaking :is(#page-tools, #settings), #page-tools:not(:has(:enabled)) { visibility: hidden; }
+
+/* Menus */
 
 .menu {
   position: fixed;
-  --side: max(3vw, (100vw - 1800px) / 2); /* in line with the page below it */
-  inset: 64px var(--side) auto auto;
-  width: min(400px, calc(100vw - 20px));
-  max-height: calc(100dvh - 74px);
+  inset: calc(var(--top) - 4px) calc((100vw - var(--row)) / 2) auto auto;
+  width: var(--menu, 408px);
+  max-height: calc(100dvh - var(--top) - 6px);
   margin: 0;
-  padding: 14px 18px 18px;
-  border: 1px solid var(--edge);
+  padding: 10px 14px 16px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border: none;
   border-radius: 12px;
-  color: inherit;
-  box-shadow: 0 6px 24px rgb(28 44 92 / 0.16);
+  background: white;
+  color: var(--text);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.2), 0 16px 48px rgb(0 0 0 / 0.32);
 }
-[dir="rtl"] .menu { inset: 64px auto auto var(--side); }
-.menu fieldset { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: none; }
-.menu legend { padding: 0; margin: 8px 0 4px; font-size: 0.92rem; color: var(--ink-soft); }
+[dir="rtl"] .menu { inset-inline: auto calc((100vw - var(--row)) / 2); }
+#speech-menu, [dir="rtl"] #speech-menu { inset: auto 0 calc(var(--below) + var(--dock) + 8px); --menu: 384px; margin-inline: auto; }
+.menu fieldset { display: flex; gap: 6px; margin: 0; padding: 0; border: none; }
+.menu legend, .menu h3 { padding: 0; margin: 12px 0 6px; font-size: 0.88rem; font-weight: 600; color: var(--ink-soft); }
 .menu label { position: relative; margin: 0; }
-.menu label span {
-  display: block;
-  padding: 6px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  font-size: 0.92rem;
-  line-height: 24px; /* the same for Arabic and English */
-  cursor: pointer;
-}
-#account-menu { width: min(300px, calc(100vw - 20px)); }
-#account-menu p { margin: 0; }
-#account-menu p strong { display: block; font-size: 1.05rem; color: var(--ink); overflow-wrap: anywhere; }
-#account-menu #is-owner { margin-top: 4px; }
-#account-menu button { display: block; width: 100%; margin-top: 8px; text-align: start; font-size: 0.95rem; }
-#account-menu p + button { margin-top: 14px; }
+.menu label > span { cursor: pointer; }
+.menu :focus-visible ~ span { outline: 3px solid var(--chosen); outline-offset: 2px; }
+.menu p { margin: 4px 0 8px; font-size: 0.88rem; line-height: 1.45; color: var(--ink-soft); }
+.menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 8px; border: none; background: none; text-align: start; font-size: 0.94rem; }
+.menu button:hover { background: var(--wash); }
 .danger-text { color: var(--red); }
-#own-words { margin-top: 12px; font-size: 0.92rem; }
-.menu p { margin: 8px 0 0; font-size: 0.88rem; color: var(--ink-soft); }
-.menu label:hover span { border-color: var(--ink); }
-.menu :checked ~ span { background: var(--ink); border-color: var(--ink); color: white; }
-.menu :focus-visible ~ span { outline: 3px solid #5b8def; outline-offset: 2px; }
+
+/* A list in which one row has a tick: languages and handwritings */
+#speech-menu [data-group="language"], #hand-menu .choices { display: block; }
+#speech-menu [data-group="language"] label > span, #hand-menu .choices .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+#speech-menu [data-group="language"] label > span::before, #hand-menu .choices .row::before { content: ""; flex: none; width: 8px; height: 14px; margin: -5px 7px 0; border: solid transparent; border-width: 0 2.6px 2.6px 0; transform: rotate(45deg); }
+#speech-menu [data-group="language"] :checked ~ span::before, #hand-menu :checked ~ .row::before { border-color: var(--chosen); }
+#speech-menu [data-group="language"] label:hover > span, #hand-menu label:hover .row { background: var(--wash); }
+#speech-menu [data-group="language"] ~ .switch { border-top: 1px solid #dde5e0; margin-top: 8px; padding-top: 8px; }
+
+/* On or off, with the name in front */
+.menu .switch { position: relative; align-items: center; justify-content: flex-end; gap: 0; min-height: 46px; padding-inline-start: 8px; }
+.menu .switch legend { float: inline-start; margin: 0; margin-inline-end: auto; font-size: 0.94rem; font-weight: 400; color: var(--text); }
+.switch label > span { display: flex; align-items: center; justify-content: center; min-width: 52px; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); font-size: 0.88rem; }
+.switch label:first-of-type > span { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.switch label:last-of-type > span { border-start-end-radius: 8px; border-end-end-radius: 8px; }
+.switch :checked ~ span { background: var(--chosen); border-color: var(--chosen); color: white; }
+.switch + p { padding: 0 8px; }
+
+#hand-menu { --menu: 440px; }
+#hand-menu > * + * { margin-top: 8px; padding-top: 2px; border-top: 1px solid #dde5e0; }
+#hand-menu :is(h3, p) { margin-inline: 8px; }
+#hand-menu .row bdi { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hand-menu .sample { flex: none; font-size: 23px; line-height: 50px; white-space: nowrap; color: var(--ink); }
+#hand-menu .ink-sample { --size: 52px; --pitch: 50px; padding: 0; border: none; }
+.sample[data-style="naskh"] { font-family: "Khatt Naskh", serif; }
+.sample[data-style="ruqaa"] { font-family: "Khatt Ruqaa", serif; }
+.sample[data-style="nastaliq"] { font-family: "Khatt Nastaliq", serif; }
+.sample[data-style="quick"] { font-family: "Khatt Quick", serif; }
+.sample[data-style="joined"] { font-family: "Khatt Joined", serif; }
+.sample[data-style="print"] { font-family: "Khatt Print", serif; }
+
+/* Choices with a small picture */
+#page-menu label { flex: 1; }
+#page-menu label > span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 64px; border: 1px solid var(--edge); border-radius: 8px; font-size: 0.86rem; line-height: 1.35; text-align: center; }
+#page-menu label:hover > span { background: var(--wash); }
+#page-menu :checked ~ span { border: 2px solid var(--chosen); background: #e8f2ed; font-weight: 600; }
+#page-menu i { display: grid; place-items: center; width: 26px; height: 26px; font: normal 21px/26px "Khatt Naskh", serif; color: var(--ink); }
+#page-menu [name="size"] ~ span i::before { content: "Ab"; font-family: "Khatt Quick", serif; }
+[dir="rtl"] #page-menu [name="size"] ~ span i::before { content: "أب"; font-family: "Khatt Naskh", serif; }
+#page-menu [value="small"] ~ span i { font-size: 15px; }
+#page-menu [value="large"] ~ span i { font-size: 27px; }
+#page-menu :is([name="spacing"], [value="lined"]) ~ span i { --gap: 8px; height: calc(2 * var(--gap) + 2px); margin-block: 4px; background: repeating-linear-gradient(var(--ink-soft) 0 2px, transparent 2px var(--gap)); }
+#page-menu [value="tight"] ~ span i { --gap: 5px; }
+#page-menu [value="wide"] ~ span i { --gap: 11px; }
+#page-menu [value="plain"] ~ span i { height: 22px; border: 1px solid var(--edge); }
+#page-menu :is([name="background"], [name="ink"]) ~ span i { width: 24px; height: 24px; border: 1px solid var(--edge); border-radius: 50%; }
+#page-menu [value="white"] ~ span i { background: #fefefc; }
+#page-menu [value="cream"] ~ span i { background: #fbf6e9; }
+#page-menu [value="grey"] ~ span i { background: #efefef; }
+#page-menu [value="dark"] ~ span i { background: #222a3a; }
+#page-menu [value="written"] ~ span i { background: linear-gradient(135deg, #1d2c66 50%, #3a3a3a 50%); }
+#page-menu [value="blue"] ~ span i { background: #1f43a8; }
+#page-menu [value="black"] ~ span i { background: #1a1a1a; }
+#page-menu[data-background="dark"] [value="black"] ~ span i { background: #eceff5; }
 #page-menu:not([data-background="dark"]) .on-dark, #page-menu[data-background="dark"] .on-light { display: none; }
+
+#account-menu { --menu: 300px; }
+#account-menu p { margin: 4px 8px; }
+#account-menu p strong { display: block; font-size: 1.05rem; color: var(--text); overflow-wrap: anywhere; }
 
 /* Dialogs */
 
 dialog {
   width: min(680px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
-  padding: 20px 24px 24px;
-  border: 1px solid var(--edge);
-  border-radius: 12px;
+  padding: 22px 28px 28px;
+  border: none;
+  border-radius: 14px;
+  background: white;
   color: inherit;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.4);
   overflow-y: auto;
 }
-dialog::backdrop { background: rgb(28 44 92 / 0.35); }
+dialog::backdrop { background: rgb(8 28 22 / 0.62); }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.dialog-head .close { margin-inline-end: -14px; }
+.dialog-head .close { display: flex; align-items: center; margin-inline-end: -14px; padding: 0 11px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 label { display: block; margin: 12px 0 4px; }
 textarea, #new-name { width: 100%; }
 textarea { min-height: 130px; line-height: 1.8; font-family: "Noto Naskh Arabic", serif; font-size: 1.1rem; }
-progress { width: 100%; height: 12px; accent-color: var(--ink); }
+progress { width: 100%; height: 8px; accent-color: var(--chosen); }
 
 #passage {
   padding: 8px 16px;
@@ -391,7 +494,7 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
 .help { margin: 6px 0 0; font-size: 0.9rem; color: var(--ink-soft); }
 #password-dialog, #leave-dialog { width: min(460px, calc(100vw - 24px)); }
 :is(#password-dialog, #leave-dialog) form input { width: 100%; }
-#new-link:not(:empty) { margin-top: 14px; padding: 12px 16px; border: 1px solid var(--edge); border-radius: 8px; background: #f4f7fc; }
+#new-link:not(:empty) { margin-top: 14px; padding: 12px 16px; border: 1px solid var(--edge); border-radius: 8px; background: var(--wash); }
 #new-link .in-row { margin-top: 8px; }
 #open-links ul { list-style: none; margin: 0; padding: 0; }
 #people form { flex: 1; }
@@ -400,176 +503,151 @@ progress { width: 100%; height: 12px; accent-color: var(--ink); }
 #new-word { flex: 1; min-width: 0; }
 #pages, #saved, #own-list, #people { list-style: none; margin: 12px 0 0; padding: 0; }
 #pages > li { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--rule); }
-#pages .photo { width: 120px; height: 120px; object-fit: contain; background: var(--desk); border-radius: 6px; font-size: 0.8rem; }
+#pages .photo { width: 120px; height: 120px; object-fit: contain; background: var(--wash); border-radius: 6px; font-size: 0.8rem; }
 #pages .page-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
 #pages label { margin-top: 0; }
 #pages select { width: 100%; }
 
-.ink-sample { --size: 58px; --pitch: 58px; padding: 6px 16px; border: 1px solid var(--rule); border-radius: 8px; }
+#learning-percent { margin: 4px 0 0; font-weight: 600; }
+.ink-sample { --size: 58px; --pitch: 58px; --normal: "Noto Naskh Arabic", "Noto Sans Arabic", serif; color: var(--ink); padding: 6px 16px; border: 1px solid var(--rule); border-radius: 8px; }
 
 #saved > li, #own-list > li, #open-links li, #people > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
 #saved .name, #own-list .name, #open-links .name, #people .name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 #saved small, #own-list small, #open-links small, #people small { display: block; color: var(--ink-soft); }
 
-@media (max-width: 1290px) {
-  footer { grid-template: "layout layout layout" auto "status status status" auto "style speak page" auto / 1fr auto 1fr; }
-  #layout-tools { grid-area: layout; justify-self: center; margin-top: 8px; }
-  #status { max-width: 100%; min-height: 46px; }
+/* Less height */
+@media (max-height: 719px) {
+  :root { --top: 52px; --message: 46px; --dock: 64px; --below: 6px; }
+  #speaking { height: 56px; }
+  #page-menu label > span { height: 52px; gap: 1px; }
 }
-
-@media (max-width: 860px) {
-  footer { grid-template: "layout" auto "status" auto "speak" auto "style" auto "page" auto / 1fr; gap: 8px; }
-  .tools, #page-tools { justify-content: center; }
+/* Less width: small names below the pictures */
+@media (max-width: 1180px) {
+  .full { display: none; }
+  .short { display: inline; }
+  #spoken { display: inline; }
+  #spoken-short { display: none; }
+  #speaking { width: 250px; }
+  #speech-settings { width: 112px; }
+  footer { column-gap: 6px; }
+  :is(#layout-tools, #page-tools) > button, #page-tools :is(#copy, #save-picture) { flex-direction: column; gap: 0; min-height: 52px; padding: 0 9px; font-size: 0.75rem; }
+  #writing-tools #edit-tools { padding: 0; margin: 0; border: none; }
+  #writing-tools, #edit-tools, #layout-tools { gap: 0; }
 }
 
 /* A phone, upright or on its side: a slim row at the top, the sheet, and one bar in reach of the thumb. What is
    used seldom is in the menu "More". The condition is the same as in phone.js. */
-@media (max-width: 560px), (max-height: 480px) {
-  .full { display: none; }
-  .short, #open-more { display: revert; }
-  #sheet {
-    --medium: 56px;
-    --margin-at: 32px;
-    scroll-padding-bottom: var(--covered);
-    border-width: 1px 0;
-    border-radius: 0;
-  }
-  body { position: relative; width: 100%; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+@media (max-width: 820px), (max-height: 480px) {
+  :root { --top: calc(48px + env(safe-area-inset-top)); --message: 44px; --dock: 66px; --below: env(safe-area-inset-bottom); --wide: calc(100% - 12px); --row: 100%; }
+  #sheet { --medium: 56px; --gutter: 22px; }
+  #writing { padding-block: 16px max(40px, var(--covered, 0px)); }
+  #sheet[data-paper="lined"] #writing::before { bottom: 12px; }
+  #hint { padding-top: 16px; }
+  #hint .help { font-size: 0.94rem; }
 
-  header { gap: 0; padding: env(safe-area-inset-top) 6px 0 12px; min-height: 48px; }
-  [dir="rtl"] header { padding: env(safe-area-inset-top) 12px 0 6px; }
-  header button { min-width: 44px; min-height: 44px; }
-  h1 { font-size: 1.2rem; }
-  #edit-tools { margin-inline: 10px auto; }
-  #edit-tools button { justify-content: center; }
-  #copy { padding: 8px 12px; border-color: transparent; background: none; font-size: 0.95rem; }
+  header { gap: 0; padding: env(safe-area-inset-top) 6px 0 14px; }
+  [dir="rtl"] header { padding: env(safe-area-inset-top) 14px 0 6px; }
+  header :is(h1, .name) { width: 66px; height: 22px; }
+  header h1:not(.name) { margin: 0; } /* the buttons for undo follow it */
+  [dir="rtl"] header :is(h1, .name) { width: 48px; height: 30px; }
+  header #edit-tools { margin-inline: 10px auto; }
   #copy:disabled { visibility: hidden; }
 
-  #writing { padding: 8px 44px var(--covered) 14px; }
-  #hint { padding: 0 40px 0 8px; font-size: 0.95rem; text-wrap: balance; }
-
-  /* Messages lie over the end of the sheet, where paper.js leaves room behind the last line. */
-  #status {
-    grid-area: auto;
-    position: absolute;
-    inset: auto 0 calc(100% + 5px);
-    justify-self: center;
-    max-width: calc(100% - 16px);
-    min-height: 48px;
-    align-content: end;
-    pointer-events: none;
-  }
-  #notice, #offer { place-self: end center; max-width: 100%; min-height: 48px; padding: 4px 14px; border-radius: 12px; font-size: 0.9rem; }
-  #notice:has(#message:not(:empty)), .offering #offer {
-    border: 1px solid var(--edge);
-    background: var(--paper);
-    box-shadow: 0 2px 10px rgb(28 44 92 / 0.16);
-  }
+  #status { max-width: calc(100% - 16px); justify-self: center; font-size: 0.82rem; }
   #notice { transition: opacity 0.4s; }
   #notice.read { opacity: 0; }
-  #offer { padding-inline: 14px 4px; }
-  #status:not(.offering) #offer { min-height: 0; padding: 0; }
-  #notice button, .offering #offer { pointer-events: auto; }
-  #offer button, #notice button { min-width: 44px; min-height: 44px; }
-  #fix-bubble button { min-width: 48px; min-height: 44px; }
 
   footer {
-    position: relative;
-    grid-template: "line paragraph speak title more" auto / 1fr 1fr auto 1fr 1fr;
-    gap: 2px;
-    padding: 5px 4px max(5px, env(safe-area-inset-bottom));
+    grid-template: "status status status status status" var(--message) "line paragraph speak title more" var(--dock) / 1fr 1fr auto 1fr 1fr;
+    column-gap: 0;
+    padding: 0 4px;
   }
-  #layout-tools { display: contents; }
+  #writing-tools, #layout-tools { display: contents; }
   #new-line { grid-area: line; }
   #new-paragraph { grid-area: paragraph; }
   #make-title { grid-area: title; }
   #open-more { grid-area: more; }
-  #layout-tools button, #open-more {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    min-height: 56px;
-    padding: 4px 0;
-    border-color: transparent;
-    background: none;
-    font-size: 0.75rem;
-    line-height: 1.4;
-    white-space: nowrap;
-  }
-  #speak { flex-direction: column; gap: 0; min-width: 88px; min-height: 58px; padding: 4px 8px; border-radius: 29px; font-size: 0.8rem; line-height: 1.4; }
-  #speak svg { width: 26px; height: 26px; }
+  #layout-tools > button, footer > #open-more { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: clip; min-height: 58px; padding: 0; font-size: 0.7rem; line-height: 1.4; }
+  #speaking { width: 138px; height: 58px; margin-inline: 4px; }
+  #speak { flex-direction: column; gap: 0; padding: 0 4px 0 12px; font-size: 0.8rem; line-height: 1.4; }
+  [dir="rtl"] #speak { padding: 0 12px 0 4px; }
+  #speak svg { width: 25px; height: 25px; }
+  #speech-settings { width: 52px; padding: 0 3px; gap: 0; font-size: 0.82rem; }
+  #speech-settings svg { width: 16px; }
+  #spoken { display: none; }
+  #spoken-short { display: inline; }
   .speaking #open-more { visibility: hidden; } /* everything in it has to wait until the end */
 
-  #more, .menu, [dir="rtl"] .menu {
-    position: fixed;
+  .menu, [dir="rtl"] .menu, #speech-menu, [dir="rtl"] #speech-menu {
     inset: auto 0 0;
     width: 100%;
     max-width: 560px;
     max-height: 85dvh;
     margin: 0 auto;
-    padding: 12px 16px max(16px, env(safe-area-inset-bottom));
-    overflow-y: auto;
-    border: none;
+    padding: 14px 14px max(20px, env(safe-area-inset-bottom));
     border-radius: 16px 16px 0 0;
-    color: inherit;
-    box-shadow: 0 -4px 24px rgb(28 44 92 / 0.2);
   }
-  #more:not(:popover-open) { display: none; }
-  :popover-open::backdrop { background: rgb(28 44 92 / 0.25); }
+  #more:popover-open { display: block; }
+  :popover-open::backdrop { background: rgb(8 28 22 / 0.5); }
   :popover-open { animation: rise 0.16s ease-out; }
-  .menu label span { padding-block: 10px; }
-  #more > * { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
-  #more > * + * { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
-  #more .short { padding: 4px; font-size: 0.9rem; color: var(--ink-soft); }
-  #more button { min-height: 48px; padding: 8px 4px; border: none; background: none; color: inherit; font-size: 1rem; text-align: start; }
+  #more > * { display: block; visibility: visible; }
+  #more > * + * { margin-top: 8px; padding-top: 8px; border-top: 1px solid #dde5e0; }
+  #more button, #more #page-tools > button { display: flex; flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 0 8px; background: none; color: var(--text); font-size: 1rem; }
+  #more button:hover { background: var(--wash) !important; }
   #more button:disabled { display: none; }
-  #handwriting { max-width: none; width: 100%; min-height: 48px; font-size: 1rem; }
+  #more .full { display: inline; }
+  #more .short { display: none; }
+  #more .soft { color: inherit; }
+  #more :focus-visible { outline-color: var(--chosen); }
+  #more bdi { margin-inline-start: auto; color: var(--ink-soft); white-space: nowrap; }
+  #more [popovertarget]::after { transform: rotate(-45deg); margin-top: 0; }
+  [dir="rtl"] #more [popovertarget]::after { transform: rotate(135deg); }
+  #more [popovertarget]:not(:has(bdi))::after { margin-inline-start: auto; }
 
-  dialog { padding: 14px 16px 18px; }
-  .dialog-head .close { margin-inline-end: -10px; }
-  dialog button, dialog .button, dialog input { min-height: 44px; }
+  dialog { padding: 14px 18px 18px; }
   #pages > li { grid-template-columns: 72px 1fr; gap: 12px; }
   #pages .photo { width: 72px; height: 96px; }
 }
 @media (max-width: 340px) {
-  #layout-tools button, #open-more { font-size: 0.69rem; }
-  #speak { min-width: 76px; }
+  #speaking { width: 106px; margin-inline: 0; }
+  #speech-settings { width: 46px; }
+  #speak { padding-inline: 6px 2px !important; }
+  #layout-tools > button, footer > #open-more { font-size: 0.64rem; }
 }
 @keyframes rise { from { transform: translateY(24px); opacity: 0.4; } }
 
-/* On its side a phone has no height to give away, so the bar stands beside the sheet. */
+/* On its side a phone has no height to give away, so the dock stands beside the sheet. */
 @media (max-height: 480px) and (min-width: 561px) {
-  body { display: grid; grid-template: "header bar" auto "sheet bar" minmax(0, 1fr) / minmax(0, 1fr) auto; }
-  header { grid-area: header; min-height: 44px; }
-  #sheet { grid-area: sheet; border-inline-end-width: 1px; }
-  footer {
-    grid-area: bar;
-    position: static;
-    grid-template: "line" 1fr "paragraph" 1fr "speak" auto "title" 1fr "more" 1fr / 96px;
-    padding: 4px;
+  body {
+    grid-template: "top line paragraph" 44px "sheet speak speak" minmax(0, 1fr) "status title more" var(--message) / minmax(0, 1fr) 60px 60px;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
-  #layout-tools button, #open-more { min-height: 44px; }
-  #status { inset: auto 104px 5px 0; margin-inline: auto; width: fit-content; }
-  [dir="rtl"] #status { inset: auto 0 5px 104px; }
+  header { padding-top: 0 !important; }
+  footer { display: contents; }
+  #status { color: var(--desk-text); }
+  #layout-tools > button, footer > #open-more { width: 100%; min-height: 44px; padding: 0; }
+  #speaking { flex-direction: column; justify-self: center; width: 114px; height: calc(100% - 8px); margin: 4px 0; border-radius: 16px; }
+  #speaking button { width: 100%; min-height: 44px; border-radius: 16px; }
+  #speak { flex: 1.4; padding: 0 !important; }
+  #speech-settings { flex: 1; }
+  #speech-settings::before { inset: 0 12px auto; border: none; border-top: 1px solid; }
+  #spoken { display: inline; }
+  #spoken-short { display: none; }
 }
 
 /* With the keyboard open: only what is needed for writing. */
 @media (max-width: 560px) and (max-height: 400px) {
-  footer { padding-block: 1px; }
-  #layout-tools button, #open-more, #speak { min-height: 44px; }
-  #layout-tools svg, #open-more svg { display: none; }
-  #speak { flex-direction: row; gap: 6px; }
+  :root { --dock: 50px; --message: 30px; }
+  #layout-tools > button, footer > #open-more, #speaking { min-height: 46px; height: 46px; }
+  #layout-tools svg, #open-more svg, #speak svg { display: none; }
 }
 @media (max-height: 260px) and (min-width: 561px) {
-  footer { grid-template: "speak" 1fr / 96px; }
-  #layout-tools, #open-more { display: none; }
+  body { grid-template: "sheet speak speak" minmax(0, 1fr) "status speak speak" 34px / minmax(0, 1fr) 60px 60px; }
+  header, #layout-tools, footer > #open-more { display: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
-  .cursor { animation: none; }
-  #speak { box-shadow: none; }
+  .cursor, :popover-open { animation: none; }
+  #speaking { box-shadow: none; }
 }

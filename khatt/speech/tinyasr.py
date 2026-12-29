@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import weakref
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,7 @@ from khatt.speech.setup import FOLDER, LIBRARY, PACKS, installed, languages
 ARABIC = "ar"  # its pack also has dialect codes such as ar-EG
 THREADS = min(4, os.cpu_count() or 1)  # more were not faster on 8 cores
 DEFAULT_BEAM = 0
+EXPECTED_BONUS = 1.25  # how much an expected phrase is preferred; the measurements are in docs/tickets/S3.md
 ERROR_LENGTH = 512
 
 Pointer, String, Size = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
@@ -23,6 +25,7 @@ SIGNATURES = {
     "tinyasr_free": (None, [Pointer]),
     "tinyasr_set_threads": (None, [Pointer, ctypes.c_uint32]),
     "tinyasr_session_new": (Pointer, [Pointer, String, Pointer, ctypes.c_uint32, ctypes.c_int, String, Size]),
+    "tinyasr_session_set_phrases": (None, [Pointer, String, ctypes.c_float]),
     "tinyasr_session_push": (String, [Pointer, Pointer, Size]),
     "tinyasr_session_finish": (String, [Pointer]),
     "tinyasr_session_free": (None, [Pointer]),
@@ -62,7 +65,8 @@ class TinyEngine:
 
     def __init__(self, folder: Path = FOLDER):
         if not installed(folder):
-            raise SpeechError("The speech recogniser is not installed. Run: uv run python -m khatt.speech.setup")
+            state = "too old for this version of Khatt" if (folder / LIBRARY).exists() else "not installed"
+            raise SpeechError(f"The speech recogniser is {state}. Run: uv run python -m khatt.speech.setup")
         self.folder = folder
         self.library = load_library(folder)
         self.arabic = Model(self.library, folder, ARABIC)
@@ -73,9 +77,9 @@ class TinyEngine:
         """Codes of the installed languages."""
         return languages(self.folder)
 
-    def open(self, language: str = ARABIC) -> "TinySession":
-        """Start a new recording."""
-        return TinySession(self.model(language))
+    def open(self, language: str = ARABIC, expected: Sequence[str] = ()) -> "TinySession":
+        """Start a new recording. `expected` are names and phrases that are likely, spelled as they should be written."""
+        return TinySession(self.model(language), expected)
 
     def model(self, language: str) -> Model:
         """The pack of a language, loaded if necessary."""
@@ -93,7 +97,7 @@ class TinyEngine:
 class TinySession:
     """One recording. TinyASR sends events; this keeps the words they describe."""
 
-    def __init__(self, model: Model):
+    def __init__(self, model: Model, expected: Sequence[str] = ()):
         self.model = model  # keeps the shared model alive
         self.library = model.library
         error = ctypes.create_string_buffer(ERROR_LENGTH)
@@ -102,6 +106,9 @@ class TinySession:
         if not self.handle:
             raise SpeechError(f"A recording could not be started: {error.value.decode()}")
         weakref.finalize(self, self.library.tinyasr_session_free, self.handle)
+        if expected:
+            lines = "\n".join(expected).encode()
+            self.library.tinyasr_session_set_phrases(self.handle, lines, EXPECTED_BONUS)
         self.settler = Settler()
         self.committed: list[Word] = []  # TinyASR never changes these again
         self.live: list[Word] = []

@@ -177,3 +177,33 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - The built-in phrase list (W2) stays as it is and does not grow.
 - 28 Dec, 23:58. **V1 design done**, direction A "Sheet" accepted by the orchestrator (docs/design/README.md): one sheet on a dark green desk, one main
   button with the language in it, no red margin. Being built in a copy until L1 stage B is done with web/. To check first: real ink with harakat on 58 px lines.
+- 29 Dec, 00:40. **L1 stage B, H3, D1 accepted and released** (995a7d7) with W2's scrap fix. All tests passed (263 browser, 635 server, 35 speech, 216 handwriting
+  and harakat, 12 engine, 6 real; one speech test and one accounts test only when repeated, the accounts one after a fix: two programs could open a new accounts file at once).
+  Accounts are in the code, switched off. The handwriting `f63302256ec8` drew the same pixels without its photos (15 words); its five photos are deleted on the server.
+  Test page: https://murmurink.xyz/static/browser-test.html. The image before is kept on the server as `khatt-khatt:e577a54`.
+- **S3 done** and accepted, bonus 1.25; applied, engine rebuilt, 444 server and fixes tests and 16 engine tests passed. Released together with V1. Open: its
+  speed on a quiet laptop.
+- 29 Dec, 07:10. **M2 done** (docs/research/mixed-languages.md; its last measurements were made before the laptop's restart). Recommended: the set language as
+  the starting guess, between phrases; not inside a sentence. To build after V1. Found on the way: Arabic words in an English line read backwards
+  on the page (each word is a box of its own); given to V1.
+- The laptop was restarted in the morning: /tmp was emptied, the release scripts there are gone. **V1** goes on building.
+- 29 Dec, 07:20. **Offline release started**, in parallel with V1, new files only: **D1** goes on (speech for slower devices), **O1** (drawing, corrections, storage and
+  backup file in the browser), **O2** (learning in the browser; first whether it is possible within a phone's memory). Connecting it to the page comes after V1.
+- 29 Dec. **First real phone** (the user's, Android, Chrome 160): median 0.26 s, 95% 0.65 s (target 0.3 / 0.5), final text 0.57 s after the end, 43 of 48 words right,
+  91 MB, start 7.7 s, harakat 0.12 s. Verdict "borderline": speech on the phone is realistic. Not tested warm, nor with the user's own voice.
+- 29 Dec. The same phone, **longer test** (five rounds together): median 0.51 s, 95% 1.09 s (1.23 s in the last round), slowest final text 1.7 s, one reading 0.27 s (0.16 before),
+  harakat 0.26 s, 219 of 240 right, verdict "too slow". So sustained speed is the problem; the engine needs clearly less work per second of speech.
+- 29 Dec. **Speed without loss of quality** (the user's wish, any device): **D1** fewer and shorter readings, silence, kernels, settings per device; **P2-reuse** (new) keeps
+  computed results between readings in the engine; **P1** (new, research) WebGPU, an installed app, streaming models. A smaller model is the last resort.
+- 29 Dec. **D1, early finding** (12 to 14 clips per language): the engine's own streaming pass in 0.32 s steps is nearly as accurate without re-reading (word errors ar 4.7%,
+  ur 14.5%, en 11.2%) for about 0.08 s of processor time per second of speech. To be confirmed on many more clips; would also help the server.
+- 29 Dec. **P1 done** (docs/research/speed.md, laptop measurements only): first fewer readings (D1); then an installed app with the same engine (about 1.7 to 2 times as fast,
+  published figures, not measured on the user's phone); graphics chip uncertain (0.8 to 1.3 times on the laptop); WebNN nothing. No other streaming model is worth it.
+  Its graphics chip test goes into D1's next test page.
+- 29 Dec. **O1 done** (docs/tickets/O1.md): drawing, corrections, storage and backup file in the browser, not connected to the page. 10,000 words of 10 handwritings:
+  9,780 pictures identical to Python, the rest invisible except 2 marks one pixel away; 15,000 sentences corrected the same. A word takes 7 to 13 ms (median).
+  Before others get the app: credit the sources of the word lists (Tatoeba, Wikipedia), check the letter table made from Playpen Sans Arabic.
+- 29 Dec, 09:40. **V1 done** and accepted, released with **S3**. On a quiet laptop 95% of the words were visible after 440 to 459 ms in six runs, two for each clip.
+- Open: a word is edited while speaking and a scroll event arrives late (very busy computer): the view follows the voice although it should stay.
+  Seen once in `test_view_stays_with_the_edit_and_follows_the_voice_afterwards`; older than V1. Next: a new line when the writing direction changes.
+- **D1's rebuilt `models/browser` belongs to its new, unreleased `web/engine`**: always ship the two together.

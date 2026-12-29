@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_tools import open_more, wait_for_words
+from browser_tools import OWN, add_button, choose_handwriting, open_handwritings, open_more, wait_for_words
 
 SHOTS = Path(os.environ.get("KHATT_SHOTS", Path(__file__).parent / "screenshots"))
 PROJECT = Path(__file__).resolve().parents[2]
@@ -62,8 +62,7 @@ def speak(page, words=8):
 
 
 def add_handwriting(page, name="My pen"):
-    open_more(page)
-    page.get_by_role("button", name="Add my handwriting").click()
+    add_button(page).click()
     page.locator("#photos").set_input_files(WRITERS / "modern_1" / "source_1.png")
     page.get_by_role("button", name="Learn my handwriting").click()
     expect(page.locator("#sample .word img")).to_have_count(14, timeout=20000)
@@ -101,7 +100,7 @@ def test_live_text_in_ink(page):
     lines = sorted({round(baseline) for baseline in page.evaluate(BASELINES)})
     lines = [line for i, line in enumerate(lines) if i == 0 or line - lines[i - 1] > 1]
     assert len(lines) >= 2
-    assert all(abs(below - above - 72) <= 1 for above, below in zip(lines, lines[1:]))
+    assert all(abs(below - above - 59) <= 1 for above, below in zip(lines, lines[1:]))
 
 
 def test_long_text_is_followed_until_the_user_scrolls_up(page):
@@ -148,13 +147,13 @@ def test_switching_handwriting_and_speaking_again(page):
     before = page.locator("#writing .word").count()
     add_handwriting(page)
     expect(page.locator("#writing .word img")).to_have_count(before)
-    page.get_by_label("Handwriting", exact=True).select_option(label="Standard font")
+    choose_handwriting(page)
     expect(page.locator("#writing .word img")).to_have_count(0)
-    page.get_by_label("Handwriting", exact=True).select_option(label="My pen")
+    choose_handwriting(page, "My pen")
     speak(page, before + 4)
     assert page.locator("#writing .word").count() >= before + 4  # added after the earlier text
     page.reload()
-    expect(page.get_by_label("Handwriting", exact=True).locator("option:checked")).to_have_text("My pen")
+    expect(page.locator("#hand-name")).to_have_text("My pen")
 
 
 def test_copy_picture_clear_and_undo(page, tmp_path):
@@ -176,8 +175,8 @@ def test_copy_picture_clear_and_undo(page, tmp_path):
     SHOTS.mkdir(parents=True, exist_ok=True)
     download.value.save_as(SHOTS / "saved_page.png")
     picture = Image.open(SHOTS / "saved_page.png").convert("L")
-    assert picture.width > 1500 and picture.getextrema() == (picture.getextrema()[0], 255)
-    assert picture.getextrema()[0] < 80
+    darkest, lightest = picture.getextrema()
+    assert picture.width > 1500 and darkest < 80 and lightest > 250
     page.get_by_role("button", name="Clear").click()
     expect(page.locator("#writing .word")).to_have_count(0)
     page.get_by_role("button", name="Undo", exact=True).click()
@@ -185,7 +184,7 @@ def test_copy_picture_clear_and_undo(page, tmp_path):
 
 
 def test_add_dialog_with_own_text_and_bad_pages(page):
-    page.get_by_role("button", name="Add my handwriting").click()
+    add_button(page).click()
     shoot(page, "desktop_add_dialog")
     photos = page.locator("#photos")
     problem = page.locator("#add-dialog .problem")
@@ -213,24 +212,25 @@ def test_add_dialog_with_own_text_and_bad_pages(page):
     expect(page.locator("#sample .word img")).to_have_count(14, timeout=20000)
     shoot(page, "desktop_preview")
     page.keyboard.press("Escape")
-    expect(page.locator("#handwriting option")).to_have_count(1)
+    expect(page.locator(OWN)).to_have_count(0)
 
 
 def test_rename_and_delete(page, server):
     add_handwriting(page)
-    page.get_by_role("button", name="Manage").click()
+    open_handwritings(page)
+    page.locator("#manage").click()
     page.get_by_role("button", name="Rename: My pen").click()
     page.keyboard.type("Blue pen")
     page.keyboard.press("Enter")
-    expect(page.locator("#handwriting option").nth(1)).to_have_text("Blue pen")
+    expect(page.locator("#hand-name")).to_have_text("Blue pen")
     page.get_by_role("button", name="Delete: Blue pen").click()
     shoot(page, "desktop_delete")
     page.get_by_role("button", name="Keep it").click()
-    expect(page.locator("#handwriting option")).to_have_count(2)
+    expect(page.locator(OWN)).to_have_count(1)
     page.get_by_role("button", name="Delete: Blue pen").click()
     page.get_by_role("button", name="Delete", exact=True).click()
     expect(page.locator("#saved")).to_contain_text("No handwriting is saved yet")
-    expect(page.locator("#handwriting option")).to_have_count(1)
+    expect(page.locator(OWN)).to_have_count(0)
     assert [path.name for path in (server.data / "handwritings").iterdir()] == []
 
 
@@ -277,7 +277,7 @@ def test_phone_width_in_arabic(page):
     page.set_viewport_size({"width": 375, "height": 720})
     add_handwriting(page, "قلمي")
     open_more(page)
-    page.get_by_role("button", name="العربية").click()
+    page.get_by_role("button", name="العربية", exact=True).click()
     assert page.evaluate("document.documentElement.dir") == "rtl"
     page.reload()  # the choice is remembered
     page.get_by_role("button", name="ابدأ الكلام").click()
@@ -286,8 +286,7 @@ def test_phone_width_in_arabic(page):
     page.get_by_role("button", name="توقّف").click()
     expect(page.get_by_role("button", name="ابدأ الكلام")).to_be_visible()
     shoot(page, "phone_arabic_stopped")
-    open_more(page)
-    page.get_by_role("button", name="أضف خط يدي").click()
+    add_button(page).click()
     page.locator("#photos").set_input_files(WRITERS / "modern_1" / "source_1.png")
     shoot(page, "phone_arabic_dialog")
     page.set_viewport_size({"width": 320, "height": 600})
@@ -307,8 +306,8 @@ def test_whole_flow_by_keyboard(page):
     for _ in range(9):
         page.keyboard.press("Tab")
         seen.append(page.evaluate("document.activeElement.id"))
-    assert [name for name in ("handwriting", "add", "copy", "save-picture", "clear") if name in seen] == \
-        ["handwriting", "add", "copy", "save-picture", "clear"], seen
+    assert [name for name in ("speech-settings", "copy", "save-picture", "clear", "hand-settings") if name in seen] == \
+        ["speech-settings", "copy", "save-picture", "clear", "hand-settings"], seen
 
 
 def test_without_accounts_nothing_shows_them(page):

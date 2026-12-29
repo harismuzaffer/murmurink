@@ -2,6 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from browser_tools import choose_handwriting
 from scripted_server import Speaker, field_text, shown_lines, with_harakat, word_at, write
 from test_layout import draw
 from test_page import add_handwriting
@@ -85,7 +86,7 @@ def test_another_handwriting(page, speaker):
     page.evaluate(WATCH)
     pictures = Pictures(page)
     old = page.locator(IMAGES).last.get_attribute("src")
-    page.locator("#handwriting").select_option(label="My pen")
+    choose_handwriting(page, "My pen")
     pictures.wait()
     assert page.locator(IMAGES).last.get_attribute("src") == old
     pictures.let_go()

@@ -104,3 +104,51 @@ index 21ba657..e077c1c 100644
              && !onset
              && (self.pos - self.full_at) as f64 >= self.gap
              && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh)
+diff --git a/include/tinyasr.h b/include/tinyasr.h
+index 2e97db7..ab50db6 100644
+--- a/include/tinyasr.h
++++ b/include/tinyasr.h
+@@ -150,6 +150,8 @@ const char *tinyasr_session_lang(const tinyasr_session *s); /* the model's code
+  * score <= 0 uses the default (1.5). Passing all NULL/empty clears biasing. */
+ void tinyasr_session_set_context(tinyasr_session *s, const char *title, const char *description,
+                                  const char *caption, float score);
++/* Khatt: context biasing toward whole phrases, one per line. NULL or empty clears. */
++void tinyasr_session_set_phrases(tinyasr_session *s, const char *phrases, float score);
+ void tinyasr_session_free(tinyasr_session *s);
+ 
+ /* A recorded file, fed in chunks (16 kHz mono float; lang (exactly one), beam and err as for sessions): only the full-context pass,
+diff --git a/src/context.rs b/src/context.rs
+index b207410..b03dee0 100644
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -53,7 +53,7 @@ impl ContextGraph {
+         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
+         let bpe = BpeEncoder::new(pieces, allowed_ids);
+         let mut seqs: Vec<Vec<u32>> = Vec::new();
+-        for &raw in phrases.iter().take(MAX_PHRASES * 2) {
++        for &raw in phrases { // Khatt: all of them, was 64
+             let trimmed = raw.trim();
+             if trimmed.is_empty() {
+                 continue;
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..bdeb01c 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -486,6 +486,17 @@ pub unsafe extern "C" fn tinyasr_session_set_context(
+     s.s.set_context(&sources, score);
+ }
+ 
++/// Khatt: bias the full-context re-decodes toward whole phrases, one per line. NULL or empty clears.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_set_phrases(s: *mut CSession, phrases: *const c_char, score: f32) {
++    // SAFETY: s is null or came from tinyasr_session_new; phrases is null or NUL-terminated UTF-8.
++    let Some(s) = (unsafe { s.as_mut() }) else {
++        return;
++    };
++    let lines: Vec<&str> = unsafe { text(phrases) }.lines().collect();
++    s.s.set_context_phrases(&lines, score);
++}
++
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
+     if !s.is_null() {

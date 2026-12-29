@@ -30,7 +30,7 @@ ON_LINES = """() => {
 def draw(page, words):
     """Ink for these words from the server, as it would come with the dictation."""
     return page.evaluate("""async (words) => {
-      const id = document.getElementById('handwriting').value;
+      const id = document.querySelector('#own-hands input:checked').value.split(':')[1];
       const answer = await fetch(`/api/handwritings/${id}/words`, { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ words }) });
       return answer.json();
@@ -135,9 +135,8 @@ def test_buttons_at_the_cursor(page, speaker, name, lines):
 def test_buttons_by_keyboard_act_where_the_cursor_was(page):
     write(page, "أول ثان\nثالث")
     page.keyboard.press("Control+Home")
-    page.keyboard.press("Tab")
-    page.keyboard.press("Tab")
-    page.keyboard.press("Tab")
+    for _ in range(4):  # Undo, New line, New paragraph, Title
+        page.keyboard.press("Tab")
     expect(page.get_by_role("button", name="Title")).to_be_focused()
     page.keyboard.press("Space")
     assert shown_lines(page) == ["# أول ثان", "ثالث"]
@@ -281,7 +280,7 @@ def test_titles_follow_their_words(page):
 def test_everything_stands_on_the_ruled_lines(page, look):
     add_handwriting(page)
     choose(page, **look)
-    page.set_viewport_size({"width": 700, "height": 900})
+    page.set_viewport_size({"width": 500, "height": 900})
     write(page, "# عنوان طويل جدا لا يتسع له سطر واحد في الصفحة\nنص عادي\n\n# عنوان\nنص")
     page.locator("#speak").focus()
     expect(page.locator("#writing .word img")).to_have_count(page.locator("#writing .word").count())

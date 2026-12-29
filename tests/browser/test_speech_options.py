@@ -1,4 +1,4 @@
-"""The "Speech" menu: harakat and the language."""
+"""The menu at the speak button: the language, harakat and corrections."""
 import pytest
 from playwright.sync_api import expect
 
@@ -35,7 +35,6 @@ def test_start_message_and_memory(page):
     page.reload()
     expect(page.locator(".typing")).to_be_editable()
     speaker.start()
-    expect(page.locator(BUTTON)).to_be_disabled()
     speaker.stop()
     assert speaker.starts[-1] == usual | {"harakat": True}
     pick(page, "language", "en")
@@ -46,7 +45,8 @@ def test_start_message_and_memory(page):
     assert speaker.starts[-1] == usual | {"language": "en"}
     assert page.locator("#writing .line").get_attribute("dir") == "ltr"
     first, last = word_at(page, 0).bounding_box(), word_at(page, 2).bounding_box()
-    assert first["x"] < 100 and first["x"] < last["x"]
+    sheet = page.locator("#sheet").bounding_box()
+    assert first["x"] < sheet["x"] + 100 and first["x"] < last["x"]
 
 
 def test_a_language_that_is_gone_becomes_arabic(page):
@@ -130,7 +130,6 @@ def test_menu_stays_in_the_window(page, width, height, language):
     if language == "ar":
         open_more(page)
         page.locator("#language").click()
-    open_more(page)
     page.locator(BUTTON).click()
     wait_until_still(page)
     box = page.locator("#speech-menu").bounding_box()

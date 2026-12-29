@@ -66,11 +66,17 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - `python -m khatt.accounts … adopt NAME` copies the data from before the accounts into one.
 
 ## The look of the page
-- `web/look.js` holds the choices of the "Page" menu, keeps them in `localStorage` (`khatt-page`) and writes them as data attributes
+- `web/look.js` holds the choices of the "Paper" menu, keeps them in `localStorage` (`khatt-page`) and writes them as data attributes
   on `#sheet`. `style.css` turns them into sizes and colours: `--size` is the writing, `--pitch` the distance between two lines.
 - Ink pictures come from the server as they were written. A colour is an SVG filter over the picture (`index.html`), so no picture
   is drawn or loaded again. A dark background always uses light ink.
 - `paper.toPicture()` reads the same CSS values. The colours of the filters are the same as `--one-ink`: change both together.
+- `web/styles.js` holds the "Handwriting" menu: learned handwritings (Arabic only) and ready-made styles. Each language remembers its
+  own style (`khatt-styles`). A style is a web font in `web/fonts/`, loaded only when a word is shown in it. The word stands there at
+  once in the normal font.
+- No font can move a line. The font "Khatt Line" has only a space and comes first in every font list, so it alone decides the height
+  of a line and the place of its baseline. `size-adjust` in `style.css` makes the styles look equally big.
+- Nastaliq needs higher lines (`data-tall`). This changes when a language or style is chosen, never when a word arrives.
 
 ## Layout, editing, harakat and languages (contract for tickets E1, S1, H2; the orchestrator owns this section)
 **Text of the page.** Plain text is the saved and copied form: `\n` ends a line, an empty line separates paragraphs, and a line
@@ -91,8 +97,16 @@ Python side: `khatt/harakat/` with `load() -> Vowels` and `Vowels.add(words: lis
 harakat gives the input back exactly. `installed() -> bool`; without the model the option is hidden, not broken.
 
 **Languages.** `GET /api/abilities -> {"languages":["ar",…],"harakat":bool}` says what is installed. Words the handwriting cannot
-write have `ink: null` and are shown in a normal font. A dictation in English or Urdu gets no ink at all, and the page shows a line
-of Urdu in the normal font as a whole, because a mix looks untidy. Harakat are for Arabic only.
+write have `ink: null` and are shown in a ready-made style. A dictation in English or Urdu gets no ink at all, and the page shows a line
+of Urdu in such a style as a whole, because a mix looks untidy. Harakat are for Arabic only.
+
+**Two directions in one line.** A line runs in the direction of its first letter. Arabic words and words in ink are boxes, in which
+the browser sees no letters, so in a line of the other direction the page puts invisible direction marks around them
+(`putInReadingOrder` in `paper.js`). The marks exist only on the page, never in the text that is copied or saved.
+
+**Another language while speaking.** The page stops the recording and starts a new one, because the start message names the language.
+The microphone runs on: `Dictation.takeOver()` keeps what is said from that moment, and sends it once the old recording has got its
+last words. So there is only one recording at a time, and the words stay in order.
 
 **Editing while speaking.** Settled words belong to the page: the user may change, remove or add any of them, also during a
 dictation. Words that are not settled are locked. Server word ids keep counting recognised words, whatever the user edits, so

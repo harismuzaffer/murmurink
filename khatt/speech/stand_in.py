@@ -70,6 +70,6 @@ class ScriptedEngine:
         """It pretends to know all the languages of the page."""
         return ["ar", "en", "ur"]
 
-    def open(self, language="ar"):
-        """Start a new recording. The script is Arabic, whatever language is asked for."""
+    def open(self, language="ar", expected=()):
+        """Start a new recording. The script is Arabic, whatever is asked for or expected."""
         return ScriptedSession()

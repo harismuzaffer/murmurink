@@ -21,7 +21,7 @@ export class Editor {
     this.paper = paper;
     this.onChange = onChange;
     this.onPlace = onPlace;
-    this.buttons = buttons; // New line, New paragraph and Title
+    this.buttons = buttons; // Undo, New line, New paragraph and Title
     this.history = new History();
     this.isBusy = false; // the user is at work in the text, so the view must stay
     this.box = null; // {start, end, step}: the word being corrected, after a click on it
@@ -75,7 +75,7 @@ export class Editor {
     return Boolean(this.box?.step) || this.isTyping;
   }
 
-  // The cursor also counts as being in the text after the Tab key has moved from there to the layout buttons.
+  // The cursor also counts as being in the text after the Tab key has moved from there to these buttons.
   get isEditing() {
     return this.isActive || (this.hasLeftForButtons && this.buttons.contains(document.activeElement));
   }

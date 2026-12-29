@@ -207,8 +207,10 @@ class Dictation:
 
     async def recognise(self) -> None:
         """Feed everything that has arrived since the last call, then finish."""
-        other_language = [] if self.language == ARABIC else [self.language]  # Arabic needs no asking
-        session = await self.ask_engine(self.engine.open, *other_language)
+        expected = []
+        if self.wants_fixes:
+            expected = await self.ask_engine(self.fixer.expected, self.language, self.own_words.words)
+        session = await self.ask_engine(self.engine.open, self.language, expected)
         while self.audio or not self.stopped:
             await self.audio_changed.wait()
             self.audio_changed.clear()

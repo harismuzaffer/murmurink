@@ -12,13 +12,45 @@ def open_more(page):
         page.locator("#open-more").click()
 
 
+OWN = "#own-hands input"  # one for each saved handwriting, also while the menu is closed
+
+
+def open_handwritings(page):
+    """The menu with the handwritings, and the buttons to add and manage them."""
+    open_more(page)
+    page.locator("#hand-settings").click()
+
+
+def add_button(page):
+    """Opens the menu, and returns its button for a new handwriting."""
+    open_handwritings(page)
+    return page.locator("#add")
+
+
+def choose_handwriting(page, name=None):
+    """Choose the handwriting or style with this name; without a name the usual style."""
+    open_handwritings(page)
+    choices = page.locator("#hand-menu label")
+    if name:
+        choices.filter(has_text=name).click()
+    else:
+        page.locator("#ready-styles label").first.click()
+    close_menus(page)
+
+
+def chosen_handwriting(page):
+    """The id of the saved handwriting in use, or None."""
+    kind, value = page.locator("#hand-menu input:checked").get_attribute("value").split(":")
+    return value if kind == "hand" else None
+
+
 def wait_until_still(page):
     """The menus of a phone slide in."""
     page.evaluate("Promise.all(document.getAnimations().map((one) => one.finished.catch(() => {})))")
 
 
 def close_menus(page):
-    """The menus "Speech" and "Page" lie over "More" on a phone, and Escape closes one at a time."""
+    """The menus "Handwriting" and "Paper" lie over "More" on a phone, and Escape closes one at a time."""
     page.keyboard.press("Escape")
     if page.locator("#open-more").is_visible() and page.locator("#more").is_visible():
         page.keyboard.press("Escape")

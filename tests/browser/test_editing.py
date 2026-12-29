@@ -4,6 +4,7 @@ import random
 import pytest
 from playwright.sync_api import expect
 
+from browser_tools import choose_handwriting
 from scripted_server import (MARK_WORDS, SAME_WORDS, field_text, kept_text, paste, selection, shown_lines, word_at,
                              write)
 from test_page import add_handwriting, speak
@@ -95,7 +96,7 @@ def test_click_between_words_and_type(page):
     y = centre(page, 0)[1]
     page.mouse.click(left - 2, y)
     assert selection(page)[0] in (4, 5) and selection(page)[0] == selection(page)[1]
-    page.mouse.click(60, y)  # behind the last word of the line
+    page.mouse.click(page.locator("#sheet").bounding_box()["x"] + 10, y)  # behind the last word of the line
     page.keyboard.type(" ستة")
     assert field_text(page) == LINE + " ستة"
 
@@ -256,14 +257,15 @@ def test_english_words_in_an_arabic_line_keep_their_order(page):
 
 
 def test_up_down_home_and_end(page):
-    page.set_viewport_size({"width": 700, "height": 800})
+    page.set_viewport_size({"width": 500, "height": 800})
     write(page, LINE + " " + LINE + "\n\nقصير")
     page.keyboard.press("Control+Home")
     boxes = []
     for _ in range(4):
         boxes.append(cursor_box(page)["y"])
         page.keyboard.press("ArrowDown")
-    assert [round((low - high) / 72) for high, low in zip(boxes, boxes[1:])] == [1, 1, 1]
+    pitch = page.evaluate("parseFloat(getComputedStyle(document.getElementById('writing')).lineHeight)")
+    assert [round((low - high) / pitch) for high, low in zip(boxes, boxes[1:])] == [1, 1, 1]
     page.keyboard.press("Control+Home")
     page.keyboard.press("End")
     end = selection(page)[0]
@@ -341,12 +343,12 @@ def test_changing_the_handwriting_during_a_correction(page):
     write(page, LINE)
     word_at(page, 1).click()
     page.keyboard.type("نصف")
-    page.get_by_label("Handwriting", exact=True).select_option("")
+    choose_handwriting(page)
     expect(page.locator("#writing img")).to_have_count(0)
     assert field_text(page) == "واحد نصف ثلاثة أربعة خمسة"
-    page.get_by_label("Handwriting", exact=True).select_option(index=1)
+    choose_handwriting(page, "My pen")
     expect(page.locator("#writing img")).to_have_count(5)
-    page.get_by_label("Handwriting", exact=True).select_option("")
+    choose_handwriting(page)
     page.get_by_role("button", name="Undo the last change").click()
     expect(page.locator("#writing img")).to_have_count(0)  # the old word does not come back in the old ink
     assert field_text(page) == LINE

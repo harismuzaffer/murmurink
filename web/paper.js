@@ -10,12 +10,13 @@ import { fromPlainText, isLine, Line, toPlainText, withoutHarakat } from "./toke
 const VARIANTS = 4; // the same number as in khatt/server/dictation.py
 const FIRST_WORDS = 25; // the ink of so many words is asked for first, so that they come soon
 const MOST_WORDS = 100; // and then of so many together
+const MARKS = { ltr: "\u200e", rtl: "\u200f" };
 const URDU = /[ٹڈڑںےہھۓ]/;
 
 export class Paper {
   // drawInk(words) returns their ink, or null if another handwriting was chosen in the meantime.
   // `options` go to the editor: onChange() is called after any change by hand, onPlace() when the cursor moves
-  // to another place, `buttons` holds the layout buttons.
+  // to another place, `buttons` holds the buttons for writing.
   constructor(sheet, writing, { drawInk, ...options }) {
     this.sheet = sheet; // scrolls
     this.writing = writing;
@@ -23,7 +24,7 @@ export class Paper {
     this.tokens = [new Line()];
     this.recording = []; // the words of the current recording, by their number on the server
     this.breaks = []; // {count, line}: lines started behind `count` words of the recording, see breaks.js
-    this.pendingMark = { text: "", element: document.createElement("span"), space: document.createTextNode("") };
+    this.pendingMark = { text: "", element: document.createElement("span"), before: document.createTextNode(""), space: document.createTextNode("") };
     this.pendingMark.element.className = "pending";
     this.blankDirection = "rtl"; // of a line without letters
     this.handwriting = 0; // counts up when the handwriting changes, and all ink with it
@@ -44,6 +45,7 @@ export class Paper {
     }
     new ResizeObserver(() => this.onResize()).observe(sheet);
     document.fonts.ready.then(() => this.alignRules());
+    document.fonts.addEventListener("loadingdone", () => this.alignRules()); // a style that arrived late
   }
 
   // --- Live text
@@ -263,7 +265,7 @@ export class Paper {
 
   // --- Whole page
 
-  // Put back the text of an earlier visit, in the standard font until it is redrawn.
+  // Put back the text of an earlier visit, in a ready-made style until it is redrawn.
   restore(text) {
     const tokens = fromPlainText(text, (one) => new Word(one));
     tokens.forEach((token) => isLine(token) || token.update({}));
@@ -389,7 +391,7 @@ export class Paper {
 // Take away the harakat that Khatt added; without a note of them (after a reload) all of them.
 export const plainText = (word) => word.plain ?? withoutHarakat(word.text);
 
-// A handwriting has only some of the Urdu letters, so an Urdu line is shown in the normal font as a whole.
+// A handwriting has only some of the Urdu letters, so an Urdu line is shown in a ready-made style as a whole.
 // A single such letter in a long line is more likely a slip in an Arabic text.
 export function isUrdu(words) {
   const start = words.slice(0, 40);
@@ -402,7 +404,22 @@ function showLine(line, words, blankDirection) {
   element.className = line.title ? "line title" : "line";
   if (element.dir !== direction) element.dir = direction;
   element.lang = direction === "ltr" ? "en" : isUrdu(words) ? "ur" : "ar";
-  putInOrder(element, words.length ? words.flatMap((word) => [word.element, word.space]) : [line.mark]);
+  putInReadingOrder(words, direction);
+  putInOrder(element, words.length ? words.flatMap((word) => [word.before, word.element, word.space]) : [line.mark]);
+}
+
+// An Arabic word is a box of its own, in which the browser sees no letters, and so is every word in ink. In a line of
+// the other direction such words need invisible marks, or several of them would stand in the wrong order. A number
+// belongs to the words before it. English words are plain text and need none.
+function putInReadingOrder(words, lineDirection) {
+  let before = lineDirection;
+  for (const word of words) {
+    if (!word.text) continue;
+    const own = directionOf([word]);
+    const wanted = own ?? (/\p{N}/u.test(word.text) ? before : lineDirection);
+    word.setMarks(wanted === lineDirection || own === "ltr" ? "" : MARKS[wanted]);
+    before = own ?? before;
+  }
 }
 
 // Makes these the children of `parent`, and only touches those that are new, gone or moved.

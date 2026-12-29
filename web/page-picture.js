@@ -5,7 +5,8 @@ const MAX_CANVAS_HEIGHT = 30000; // Firefox refuses canvases taller than 32767
 export async function toPicture(paper) {
   const { writing, words } = paper;
   const area = writing.getBoundingClientRect();
-  const height = words.at(-1).element.parentElement.getBoundingClientRect().bottom - area.top + paper.pitch() / 2;
+  const margin = parseFloat(getComputedStyle(writing).paddingLeft);
+  const height = words.at(-1).element.parentElement.getBoundingClientRect().bottom - area.top + margin;
   const scale = Math.min(SAVE_SCALE, MAX_CANVAS_HEIGHT / height);
   const page = layer(area.width, height, scale);
   const style = getComputedStyle(writing);
@@ -22,12 +23,9 @@ function drawPaper(pen, paper, style, width, height) {
   pen.fillStyle = value("--page");
   pen.fillRect(0, 0, width, height);
   if (paper.sheet.dataset.paper !== "lined") return;
-  const [first, pitch] = [paper.firstBaseline() + 1, paper.pitch()];
+  const margin = parseFloat(style.paddingLeft);
   pen.fillStyle = value("--rule");
-  for (let y = first; y < height; y += pitch) pen.fillRect(0, y, width, 1);
-  for (let y = first - pitch; y > 0; y -= pitch) pen.fillRect(0, y, width, 1);
-  pen.fillStyle = value("--margin-line");
-  pen.fillRect(width - parseFloat(value("--margin-at")) - 1, 0, 1, height);
+  for (let y = paper.firstBaseline() + 1; y < height - margin / 2; y += paper.pitch()) pen.fillRect(margin, y, width - 2 * margin, 1);
 }
 
 // All words on a transparent layer, so that they can be given one colour together.
@@ -55,7 +53,8 @@ function drawOn(pen, word, area, paper) {
   }
   const { fontWeight, fontSize, fontFamily } = getComputedStyle(element);
   pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  pen.direction = word.direction;
+  // As on the screen, where the place of a full stop depends on the words around it.
+  pen.direction = word.boxAt(0).left > word.boxAt(word.text.length).left ? "rtl" : "ltr";
   // The box of the letters starts at the top of their font. Rounding puts the word exactly on a ruled line.
   const letters = document.createRange();
   letters.selectNodeContents(element);

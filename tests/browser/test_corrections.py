@@ -4,7 +4,7 @@ import random
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import open_more
+from browser_tools import choose_handwriting, open_more
 from scripted_server import (Speaker, field_text, kept_text, press, selection, shown_lines, with_harakat, word_at,
                              write)
 from test_layout import draw
@@ -256,7 +256,7 @@ def test_ink(page):
     page.keyboard.press("Control+z")
     expect(page.locator("#writing .word img").last).to_have_attribute("alt", "محمد")
     speaker.stop()
-    page.locator("#handwriting").select_option("")
+    choose_handwriting(page)
     expect(page.locator("#writing .word img")).to_have_count(0)
     page.keyboard.press("Tab")
     page.locator("#undo-edit").click()  # words from before the change of handwriting

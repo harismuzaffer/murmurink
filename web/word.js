@@ -30,6 +30,7 @@ export class Word {
     this.element = document.createElement("span");
     this.element.className = text ? "word" : "gap"; // a gap is an extra space, or the place of a word to come
     this.element.dataset.text = text;
+    this.before = document.createTextNode(""); // see setMarks()
     this.space = document.createTextNode(" ");
     this.onPage = false; // only for dictated words: settled, so it belongs to the user from now on
   }
@@ -75,7 +76,7 @@ export class Word {
   }
 
   showText() {
-    this.element.classList.toggle("flowing", this.direction === "ltr");
+    this.element.classList.toggle("flowing", directionOf([this]) !== "rtl"); // see style.css
     this.element.replaceChildren(this.text);
     this.shown = this.text;
     this.inkText = null;
@@ -107,6 +108,13 @@ export class Word {
 
   get direction() {
     return directionOf([this]) ?? "rtl";
+  }
+
+  // Set the invisible marks around the word, for a word that runs in another direction than its line, or none.
+  setMarks(mark) {
+    if (this.before.data === mark) return;
+    this.before.data = mark;
+    this.space.data = `${mark} `;
   }
 
   // The places where a cursor may stand: not between a letter and its marks.
@@ -175,8 +183,8 @@ function place(picture, ink) {
 }
 
 // A few words in ink, for the preview of a new handwriting.
-export async function drawSample(container, drawInk) {
-  const words = PASSAGE.split(/\s+/).slice(0, 14).map((text) => new Word(text));
+export async function drawSample(container, drawInk, text = PASSAGE.split(/\s+/).slice(0, 14).join(" ")) {
+  const words = text.split(" ").map((text) => new Word(text));
   const inks = await drawInk(words);
   container.replaceChildren(...words.flatMap((word) => [word.element, " "]));
   await Promise.all(words.map((word, i) => word.update({ ink: inks[i] })));

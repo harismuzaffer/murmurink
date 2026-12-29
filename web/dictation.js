@@ -26,16 +26,31 @@ export class Dictation {
   }
 
   async start() {
-    this.microphone = await Microphone.open(
-      (chunk) => this.send(chunk),
-      () => this.stop(new Problem("mic_lost")),
-    );
+    this.microphone = await Microphone.open(...this.listeners);
+    this.connect();
+  }
+
+  get listeners() {
+    return [(chunk) => this.send(chunk), () => this.stop(new Problem("mic_lost"))];
+  }
+
+  // Go on with the microphone of another recording, which gets its last words from the server meanwhile. What is
+  // said from now on waits here until connect() is called. No sound is lost or heard twice.
+  takeOver(other) {
+    this.microphone = other.microphone;
+    [this.microphone.onChunk, this.microphone.onLost] = this.listeners;
+    other.microphone = null;
+    other.stop();
+  }
+
+  connect() {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     this.socket = new WebSocket(`${scheme}://${location.host}/ws/dictate${accountQuery}`);
     this.socket.onopen = () => {
       this.socket.send(JSON.stringify({ type: "start", ...this.wishes }));
       this.waiting.forEach((message) => this.socket.send(message));
       this.waiting = [];
+      if (this.stopping) this.waitForServer();
     };
     this.socket.onmessage = ({ data }) => this.receive(JSON.parse(data));
     this.socket.onclose = () => this.end(new Problem("server_down")); // does nothing after the final text
@@ -83,7 +98,7 @@ export class Dictation {
     await this.microphone?.stop(); // missing if it was unplugged while it was being opened
     if (this.ended) return;
     this.send(JSON.stringify({ type: "stop" }));
-    this.waitForServer();
+    if (this.socket) this.waitForServer();
   }
 
   waitForServer() {

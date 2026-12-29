@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
+from browser_tools import add_button, open_handwritings
 from test_page import BASELINES, WATCH_SETTLED, shoot
 from test_real_speech import CLIPS, PLAY
 from written_pages import needs_written_pages, save_learned, upload, watch_progress, written_page
@@ -14,7 +15,7 @@ pytestmark = [pytest.mark.real_parts, needs_written_pages]
 
 
 def test_dictate_in_a_learned_hand(page):
-    page.get_by_role("button", name="Add my handwriting").click()
+    add_button(page).click()
     shoot(page, "hand_dialog")
     upload(page, written_page()[0])  # the photo is all that a user has to give
     steps = watch_progress(page)
@@ -43,7 +44,7 @@ def test_dictate_in_a_learned_hand(page):
 
 def test_learn_from_two_pages_at_once(page, server):
     """Both are read by Khatt itself, and neither is kept."""
-    page.get_by_role("button", name="Add my handwriting").click()
+    add_button(page).click()
     began = time.monotonic()
     upload(page, [written_page()[0], written_page("AHTD3A0315_Para1")[0]])
     watch_progress(page)
@@ -51,7 +52,8 @@ def test_learn_from_two_pages_at_once(page, server):
     save_learned(page, "Real hand")
     [folder] = (server.data / "handwritings").iterdir()
     assert {file.name for file in folder.iterdir()} == {"ink.npz", "profile.json", "meta.json"}
-    page.get_by_role("button", name="Manage").click()
+    open_handwritings(page)
+    page.locator("#manage").click()
     expect(page.locator("#saved")).to_contain_text("Pages: 2")
 
 
@@ -67,7 +69,7 @@ def test_unusable_pages(page, tmp_path):
     handwritten, _ = written_page()
     wrong_text = "هذا نص آخر لا علاقة له بالصفحة المكتوبة ولا بكلماتها " * 5
     cases = [(picture, None) for picture in pictures_that_are_not_pages(tmp_path)] + [(handwritten, wrong_text)]
-    page.get_by_role("button", name="Add my handwriting").click()
+    add_button(page).click()
     problem = page.locator("#add-dialog .problem")
     answers = []
     for picture, says in cases:

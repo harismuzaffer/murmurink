@@ -184,6 +184,30 @@ async def test_real_finders(real_client, language, text, expected):
     assert [(m["from"], m["to"], m["text"], m["sure"]) for m in fixes] == [expected]
 
 
+# --- What the recogniser is told to expect
+
+async def heard_with(client, **wishes):
+    engine = answers(spoken("نعم"))
+    use(client, engine)
+    socket = await listen(client, **wishes)
+    await socket.send_json({"type": "stop"})
+    while not (await socket.receive(timeout=5)).type.name.startswith("CLOS"):
+        pass
+    return engine.expected
+
+
+async def test_the_recogniser_expects_phrases_and_own_words(client):
+    await client.put("/api/words", json={"words": [{"text": "Shahnawaz Khan"}, {"text": "شهناز"}]})
+    english, arabic = await heard_with(client, language="en"), await heard_with(client)
+    assert {"Assalamu alaikum", "alaikum", "Shahnawaz Khan", "Shahnawaz"} <= set(english)
+    assert not {"شهناز", "peace", "Peace", "upon", "him"} & set(english)
+    assert "شهناز" in arabic and "Shahnawaz Khan" not in arabic
+
+
+async def test_nothing_is_expected_when_fixes_are_off(client):
+    assert await heard_with(client, language="en", fixes=False) == []
+
+
 # --- Own words
 
 async def test_own_words_are_kept_and_used(client, data, phrases):
