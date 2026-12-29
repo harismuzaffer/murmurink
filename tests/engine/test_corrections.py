@@ -45,7 +45,7 @@ class Speaker:
         words = self.chance.choices(self.words[language], k=self.chance.randint(0, 14))
         for _ in range(self.chance.randint(0, 4)):
             place = self.chance.randint(0, len(words))
-            words[place:place] = self.chance.choice([self.phrase, self.repeat, self.cut, self.correction, self.odd])(language, words[:place])
+            words[place:place] = self.chance.choice([self.phrase, self.repeat, self.restart, self.cut, self.correction, self.odd])(language, words[:place])
         return words
 
     def phrase(self, language, _):
@@ -64,6 +64,16 @@ class Speaker:
             some = self.chance.choices(sorted(rules.unfinished | rules.doubtful | rules.linking | rules.pronouns), k=self.chance.randint(1, 3))
             return (some + [some[-1] + self.chance.choice(["", ","])])[:len(some)] + some
         return before[-self.chance.randint(1, 6):]
+
+    def restart(self, language, _):
+        """A start that is said two or three times, or that goes on differently."""
+        rules = slips.RULES[language]
+        some = sorted(rules.unfinished | rules.leading | rules.dangling | rules.stranded | rules.numbers) + self.words[language][:200]
+        start = self.chance.choices(some, k=self.chance.randint(2, 5))
+        mark = self.chance.choice(["", "", ",", ".", "...", "…", "?"])
+        first = [self.chance.choice([start[0], start[0].capitalize()]), *start[1:-1], start[-1] + mark]
+        again = start[:self.chance.choice([5, 5, 5, -1, -2])]
+        return first * self.chance.choice([1, 1, 2]) + again + self.chance.choice([[], [start[-1] + "ed"], ["x"]])
 
     def cut(self, language, _):
         whole = self.chance.choice(self.words[language])
@@ -85,7 +95,7 @@ class Speaker:
     def timed(self, words: list[str]) -> list[list]:
         now, heard = self.chance.choice([0, 0, 7]), []
         for word in words:
-            start = now + self.chance.choice([0, 0.05, 0.3])
+            start = now + self.chance.choice([0, 0.05, 0.3, 0.6])
             now = start + 0.3
             heard.append([word, round(start, 2), round(now, 2)])
         return heard
@@ -102,7 +112,7 @@ def as_json(fixes: list) -> list[dict]:
 def test_the_same_fixes():
     speaker = Speaker(1)
     jobs = []
-    for number in range(4000):
+    for number in range(5000):
         language = ("en", "en", "ar", "ur")[number % 4]
         jobs.append({"words": speaker.timed(speaker.sentence(language)), "language": language, "own": own_words(language) if number % 8 < 4 else []})
     found = {"phrase": 0, "own_word": 0, "slip": 0}
