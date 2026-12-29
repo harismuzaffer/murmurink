@@ -1,9 +1,11 @@
 // The recogniser in its own thread. The page sends audio at any time; the worker reads all that has come, then answers.
+import { Pacer } from "./pace.js";
 import { Recording, SAMPLE_RATE } from "./recording.js";
 import { Threads } from "./threads.js";
 import { TinyEngine } from "./tinyasr.js";
 
 let engine = null;
+const pacer = new Pacer(); // knows from one recording to the next how fast this device is
 let recording = null;
 let id = 0; // of the recording: every answer names it
 let waiting = []; // audio that has not been read yet
@@ -53,7 +55,7 @@ function readerOf(bytes) {
 function start(order) {
   cancel();
   id = order.id;
-  recording = new Recording(engine, order.language, { expected: order.expected });
+  recording = new Recording(engine, order.language, { expected: order.expected, pacer });
 }
 
 function audio({ pcm }) {
@@ -100,7 +102,7 @@ function work() {
     const transcript = recording.feed(samples);
     self.postMessage({
       type: "heard", id, transcript, seconds: recording.samples / SAMPLE_RATE, ms: performance.now() - began,
-      memory: engine.memorySize, isReading: recording.readings > readings,
+      memory: engine.memorySize, isReading: recording.readings > readings, level: pacer.level,
     });
   }
   if (!isStopping) return;

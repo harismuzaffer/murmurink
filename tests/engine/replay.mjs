@@ -1,5 +1,6 @@
-// Runs the pure parts of web/engine/ on cases from test_same_as_python.py: `node replay.mjs settling|harakat|readings < cases.json`
+// Runs the pure parts of web/engine/ on cases from test_same_as_python.py: `node replay.mjs settling|harakat|readings|pacing < cases.json`
 import { readFileSync } from "node:fs";
+import { Pacer } from "../../web/engine/pace.js";
 import { SentenceHarakat } from "../../web/engine/sentence-harakat.js";
 import { Settler } from "../../web/engine/settling.js";
 import { TextMessages } from "../../web/engine/text-messages.js";
@@ -27,5 +28,11 @@ function readings(updates) {
   return updates.map((update) => settler.update(...update));
 }
 
-const modes = { settling, harakat, readings };
+// [seconds of audio, seconds of work, seconds since a new word] over time -> the level after each.
+function pacing(steps) {
+  const pacer = new Pacer();
+  return steps.map((step) => (pacer.note(...step), pacer.level));
+}
+
+const modes = { settling, harakat, readings, pacing };
 console.log(JSON.stringify(cases.map(modes[process.argv[2]])));

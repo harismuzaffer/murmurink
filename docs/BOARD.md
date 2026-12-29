@@ -224,3 +224,8 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - 29 Dec, 11:15. **Phone test of 00addaa** (user's phone, five rounds): median 0.17 to 0.20 s, 95% 1.08 to 1.13 s, finish 0.41 to 0.49 s, busy 51%, start 1.4 s, no slowing down.
   Decision: offline version in the browser, no Android app for now. **D2** (running, D1's agent): bring the 95% down with the free time, merge P2-reuse.
 - 29 Dec, 12:20. V2 against 00addaa in turns on a quiet laptop, two runs each: 95% 451 and 457 against 451 and 461 ms. Released.
+- 29 Dec, 12:26. **Released d0375f4** (V2, O1's and O2's files). The handwriting test page learned the included page in 30 s on the laptop, from the live site.
+- **To do with M3's release: the first word can be lost on a slow connection.** Seen once in a live check beside a 38 MB download, not in three runs without it. Likely cause (from reading the code,
+  not proved): each press of the button fetches `recorder-worklet.js` before the microphone's sound is taken. Load it when the page opens, and test with a slow connection.
+- 29 Dec, 12:50. **D2 done** and accepted, with P2-reuse merged: short re-readings of the newest words. Simulated at the phone's speed, 90 clips: 95% 628 instead of 941 ms, errors 11.9 instead of 12.6%,
+  busy 72%; visible words change twice as often (123 for 100 words). Goes online for the next phone test. M3 changes tinyasr.patch too: join it after this.

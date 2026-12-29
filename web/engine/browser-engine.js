@@ -61,7 +61,8 @@ export class BrowserEngine {
 
   // One recording. Only one at a time: a new one ends the one before.
   // Its start message may have `expected`: a list of phrases that are likely to be said.
-  // onWork({ seconds, ms, memory, behind, isReading }) tells how long each step took, and whether the last seconds were read again.
+  // onWork({ seconds, ms, memory, behind, isReading, level }) tells how long each step took, whether all open words were read
+  // again, and the level of pace.js.
   // onTranscript({ settled, newest, times }, isFinal) gets the words with the [start, end] of the settled ones.
   connect({ onWork, onTranscript } = {}) {
     this.socket?.close();

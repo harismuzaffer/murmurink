@@ -11,7 +11,7 @@ import { play } from "./play.mjs";
 
 const [out, program, language, slower, helpers, ...paths] = process.argv.slice(2);
 const LONG = 0.03; // seconds; shorter work is not a reading of the window but a step of the first guess
-const options = process.env.PACE === "server" ? { pace: null } : {};
+const options = process.env.PACE === "server" ? { pacer: null } : {};
 const readings = []; // the engine asks the clock before and after each piece of work
 const clock = () => {
   const now = Number(slower) * performance.now() / 1000;

@@ -5,7 +5,7 @@ const STRINGS = {
   en: {
     title: "Khatt",
     settings: "Settings",
-    pageLanguage: "Language of the buttons",
+    pageLanguage: "App language",
     pageSettings: "Paper",
     page_size: "Writing size",
     size_small: "Small",
@@ -208,7 +208,7 @@ const STRINGS = {
   ar: {
     title: "خطّ",
     settings: "الإعدادات",
-    pageLanguage: "لغة الأزرار",
+    pageLanguage: "لغة التطبيق",
     pageSettings: "الورق",
     page_size: "حجم الكتابة",
     size_small: "صغير",

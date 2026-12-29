@@ -1,14 +1,14 @@
 diff --git a/src/ffi.rs b/src/ffi.rs
-index bdeb01c..776dbda 100644
+index bdeb01c..e813894 100644
 --- a/src/ffi.rs
 +++ b/src/ffi.rs
-@@ -497,6 +497,28 @@ pub unsafe extern "C" fn tinyasr_session_set_phrases(s: *mut CSession, phrases:
+@@ -497,6 +497,29 @@ pub unsafe extern "C" fn tinyasr_session_set_phrases(s: *mut CSession, phrases:
      s.s.set_context_phrases(&lines, score);
  }
  
 +/// Khatt: how the session shares its time (see `Pace`), all in seconds but `rest`, a multiple of a re-decode's time.
 +#[unsafe(no_mangle)]
-+pub unsafe extern "C" fn tinyasr_session_set_pace(s: *mut CSession, context: f64, cap: f64, refresh: f64, rest: f64, turn: f64, chunk: f64, peek: f64, peek_step: f64, may_skip_stream: i32) {
++pub unsafe extern "C" fn tinyasr_session_set_pace(s: *mut CSession, context: f64, cap: f64, refresh: f64, rest: f64, short: f64, whole: f64, turn: f64, chunk: f64, peek: f64, peek_step: f64, may_skip_stream: i32) {
 +    // SAFETY: s is null or came from tinyasr_session_new.
 +    let Some(s) = (unsafe { s.as_mut() }) else {
 +        return;
@@ -16,7 +16,8 @@ index bdeb01c..776dbda 100644
 +    // whole frames, because the kept audio is cut at them
 +    let samples = |seconds: f64| (seconds * 25.0).round() as i64 * crate::session::FR;
 +    s.s.set_pace(crate::Pace {
-+        context: samples(context), cap: samples(cap), refresh: samples(refresh), rest, turn: samples(turn),
++        context: samples(context), cap: samples(cap), refresh: samples(refresh), rest,
++        short: samples(short), whole: samples(whole), turn: samples(turn),
 +        chunk: samples(chunk), peek: samples(peek), peek_step: samples(peek_step), may_skip_stream: may_skip_stream != 0,
 +    });
 +}
@@ -251,7 +252,7 @@ index 1928d30..ad3cdc3 100644
      pub fn set_para(&mut self, para: Option<&[u8]>) -> Result<(), &'static str> {
          self.para = match para {
 diff --git a/src/model.rs b/src/model.rs
-index d9b2588..65df470 100644
+index 3c57bf2..fe23cb8 100644
 --- a/src/model.rs
 +++ b/src/model.rs
 @@ -16,6 +16,10 @@ use alloc::vec::Vec;
@@ -301,7 +302,7 @@ index d9b2588..65df470 100644
          Self::from_tensors(Tensors::parse_file(file)?)
      }
  
-@@ -2530,6 +2534,8 @@ impl Decoding {
+@@ -2685,6 +2689,8 @@ impl Window<'_> {
  /// 2 * chunk.
  pub struct Stream<'m> {
      m: &'m Model,
@@ -310,16 +311,17 @@ index d9b2588..65df470 100644
      lang: usize,
      fb: Fbank,
      audio: Vec<f32>, // samples from `audio0` on (what the next feature frames read)
-@@ -2537,7 +2543,7 @@ pub struct Stream<'m> {
+@@ -2692,7 +2698,8 @@ pub struct Stream<'m> {
      feats: Vec<f32>, // feature frames from `feat0` on (what the next chunks read)
      feat0: usize,
      nfeat: usize, // feature frames computed so far
 -    chunks: usize,
 +    at: usize, // feature frames that the steps so far have read (Khatt: was a number of steps, all of one length)
-     embed_cache: Vec<f32>, // 3 x 19 x 128
++    silent_from: usize, // samples; `peek` ends the sound with silence that is not in the recording
      states: Vec<Vec<LayerState>>,
      processed: usize, // 50 Hz frames through the encoder
-@@ -2571,6 +2577,7 @@ impl<'m> Stream<'m> {
+     dec: Decoding,
+@@ -2727,6 +2734,7 @@ impl<'m> Stream<'m> {
              .collect();
          Stream {
              m,
@@ -327,16 +329,17 @@ index d9b2588..65df470 100644
              lang,
              fb: Fbank::new(),
              audio: Vec::new(),
-@@ -2578,7 +2585,7 @@ impl<'m> Stream<'m> {
+@@ -2734,7 +2742,8 @@ impl<'m> Stream<'m> {
              feats: Vec::new(),
              feat0: 0,
              nfeat: 0,
 -            chunks: 0,
 +            at: 0,
-             embed_cache: vec![0.0; 3 * FW * C3],
++            silent_from: usize::MAX,
              states,
              processed: 0,
-@@ -2590,8 +2597,16 @@ impl<'m> Stream<'m> {
+             dec: Decoding::new(m, lang),
+@@ -2746,8 +2755,16 @@ impl<'m> Stream<'m> {
          }
      }
  
@@ -354,7 +357,7 @@ index d9b2588..65df470 100644
      }
  
      /// Feed 16 kHz audio; returns the tokens decoded from the chunks it completed.
-@@ -2605,15 +2620,15 @@ impl<'m> Stream<'m> {
+@@ -2761,15 +2778,15 @@ impl<'m> Stream<'m> {
              self.nfeat = ready;
          }
          let mut out = Vec::new();
@@ -370,12 +373,12 @@ index d9b2588..65df470 100644
 +            self.at += step;
          }
          // keep only what the next frames and chunks read: memory stays flat however long the stream runs
--        let f0 = self.chunks * step;
-+        let f0 = self.at;
+-        let f0 = (self.chunks * step).saturating_sub(2 * REACH); // Khatt: with what the first new row reads
++        let f0 = self.at.saturating_sub(2 * REACH); // Khatt: with what the first new row reads
          if f0 > self.feat0 {
              self.feats.drain(..(f0 - self.feat0) * BINS);
              self.feat0 = f0;
-@@ -2626,6 +2641,23 @@ impl<'m> Stream<'m> {
+@@ -2782,6 +2799,25 @@ impl<'m> Stream<'m> {
          out
      }
  
@@ -383,23 +386,67 @@ index d9b2588..65df470 100644
 +    /// reads whole steps; this shows the word at once, with a single step of `frames` (20 ms, in eights) over all that it
 +    /// has not read and the silence. The stream itself goes on as if nothing had happened.
 +    pub fn peek(&mut self, frames: usize) -> Vec<Token> {
-+        let (audio, feats, cache, states) = (self.audio.clone(), self.feats.clone(), self.embed_cache.clone(), self.states.clone());
++        let (audio, feats, states) = (self.audio.clone(), self.feats.clone(), self.states.clone());
 +        let (dec, zap_feats) = (self.dec.clone(), self.zap_feats.clone());
 +        let places = (self.audio0, self.feat0, self.nfeat, self.at, self.processed, self.chunk);
 +        self.chunk = frames;
 +        let have = self.audio0 + self.audio.len();
 +        let need = (self.at + self.window()) * 160 + 400; // with the last frame's own length
++        self.silent_from = have;
 +        let guess = self.accept(&vec![0.0; need.saturating_sub(have)]);
-+        (self.audio, self.feats, self.embed_cache, self.states) = (audio, feats, cache, states);
++        (self.audio, self.feats, self.states) = (audio, feats, states);
++        self.silent_from = usize::MAX;
 +        (self.dec, self.zap_feats) = (dec, zap_feats);
 +        (self.audio0, self.feat0, self.nfeat, self.at, self.processed, self.chunk) = places;
 +        guess
 +    }
 +
      /// End of input: pad with silence so the last audio goes through (like sherpa-onnx's tail padding).
+     #[allow(dead_code)] // Khatt: no longer needed (`Session::finish`)
      pub fn finish(&mut self) -> Vec<Token> {
-         let pad = vec![0.0; (self.window() * 160).max(16000)];
-@@ -2640,8 +2672,8 @@ impl<'m> Stream<'m> {
+@@ -2798,19 +2834,23 @@ impl<'m> Stream<'m> {
+         let mut e = zeros(t * d);
+         let mut i = first;
+         while i < first + t {
+-            if let Some(row) = self.front.get(i) {
++            if let Some(row) = self.known(i) {
+                 e[(i - first) * d..(i - first + 1) * d].copy_from_slice(row);
+                 i += 1;
+                 continue;
+             }
+-            let end = (i..first + t).find(|&j| self.front.get(j).is_some()).unwrap_or(first + t);
++            let end = (i..first + t).find(|&j| self.known(j).is_some()).unwrap_or(first + t);
+             i = i.min((first + t).saturating_sub(FEWEST).max(first));
+             let end = end.max(i + FEWEST).min(first + t);
+             let feats = |a: usize, b: usize| self.feats[(a - self.feat0) * BINS..(b - self.feat0) * BINS].to_vec();
+             let fresh = self.m.front_rows(emb, self.lang, i, end, end + REACH, feats);
+             e[(i - first) * d..(end - first) * d].copy_from_slice(&fresh);
+             for (j, row) in (i..end).zip(fresh.chunks_exact(d)) {
+-                self.front.put(j, row);
++                if !self.is_silent(j) && j * ROW + READS_AFTER <= self.silent_from {
++                    self.front.put(j, row);
++                } else if self.is_silent(j) && self.front.silence.is_empty() {
++                    self.front.silence.extend_from_slice(row);
++                } // else speech mixed with the silence of a peek, which the recording does not have
+             }
+             give(fresh);
+             i = end;
+@@ -2818,13 +2858,23 @@ impl<'m> Stream<'m> {
+         e
+     }
+ 
++    /// Khatt: whether a row hears only the silence of a peek.
++    fn is_silent(&self, row: usize) -> bool {
++        row * ROW >= self.silent_from.saturating_add(READS_BEFORE)
++    }
++
++    /// Khatt: a row of the front end that need not be computed. All that hear only silence are the same.
++    fn known(&self, row: usize) -> Option<&[f32]> {
++        if self.is_silent(row) { self.front.silence.get(..self.front.width) } else { self.front.get(row) }
++    }
++
+     fn chunk(&mut self, feats: &[f32]) -> Vec<Token> {
+         let m = self.m;
          let win = self.window();
          if let Some(z) = &m.zap {
              // Sliding causal chunked window for Zapformer live streaming (memory-bounded to ~left_context + chunk)
@@ -410,7 +457,7 @@ index d9b2588..65df470 100644
              if self.zap_feats.is_empty() {
                  self.zap_feats.extend_from_slice(&feats[..win * BINS]);
              } else {
-@@ -2653,8 +2685,8 @@ impl<'m> Stream<'m> {
+@@ -2836,8 +2886,8 @@ impl<'m> Stream<'m> {
                  }
              }
              let nf = self.zap_feats.len() / BINS;
@@ -421,7 +468,7 @@ index d9b2588..65df470 100644
              let take = out_step.min(te);
              if take == 0 {
                  return Vec::new();
-@@ -2664,7 +2696,7 @@ impl<'m> Stream<'m> {
+@@ -2847,14 +2897,14 @@ impl<'m> Stream<'m> {
              if self.keep_enc {
                  self.enc.extend_from_slice(slice);
              }
@@ -430,7 +477,16 @@ index d9b2588..65df470 100644
              return m.greedy(slice, take, self.lang, &mut self.dec, frame0);
          }
          let Some(emb) = &m.embed else {
-@@ -2688,7 +2720,7 @@ impl<'m> Stream<'m> {
+             return Vec::new();
+         };
+-        let t = m.chunk;
+-        let e = self.front_step(emb, self.chunks * t, t);
++        let t = self.chunk;
++        let e = self.front_step(emb, self.at / 2, t);
+         let left = m.left;
+         let masked: Vec<bool> = (0..left).map(|j| j + self.processed < left).collect();
+         self.processed += t;
+@@ -2862,7 +2912,7 @@ impl<'m> Stream<'m> {
          if self.keep_enc {
              self.enc.extend_from_slice(&enc);
          }
@@ -439,8 +495,19 @@ index d9b2588..65df470 100644
          m.greedy(&enc, te, self.lang, &mut self.dec, frame0)
      }
  }
+@@ -2982,8 +3032,10 @@ mod tests {
+             })
+             .collect();
+         let mut stream = model.stream(0);
++        stream.set_chunk(16); // half the model's own
+         for heard in (20..=250).step_by(23) {
+             stream.accept(&sound[stream.audio0 + stream.audio.len()..heard * 2 * ROW]);
++            stream.peek(32); // may keep only rows that the recording really has
+             for (from, cut) in [(0, 0), (heard / 3, 0), (heard / 2, 3)] {
+                 let map: Vec<i64> = (from..heard).filter(|i| !(heard - 8..heard - 8 + cut).contains(i)).map(|i| i as i64).collect();
+                 let mut audio: Vec<f32> = map.iter().flat_map(|&i| &sound[i as usize * 2 * ROW..(i as usize + 1) * 2 * ROW]).copied().collect();
 diff --git a/src/session.rs b/src/session.rs
-index e077c1c..ef03bdc 100644
+index 93e3d5a..8888804 100644
 --- a/src/session.rs
 +++ b/src/session.rs
 @@ -23,8 +23,6 @@ use crate::{Event, Models, Options, Word};
@@ -460,7 +527,7 @@ index e077c1c..ef03bdc 100644
  /// Frames of speech (0.2 s) a re-decode waits for when a sound begins.
  const ONSET: usize = 5;
  /// Frames of speech (0.4 s) behind words that stay when the next re-decode writes nothing.
-@@ -41,8 +38,38 @@ const HEARD: usize = 10;
+@@ -41,8 +38,45 @@ const HEARD: usize = 10;
  const SURE: f64 = 1.5;
  /// Re-decoded length that forces a cut at the longest pause.
  pub(crate) const CAP: i64 = 20 * SR;
@@ -468,6 +535,9 @@ index e077c1c..ef03bdc 100644
 -const LIVE_CAP: i64 = 5 * SR;
 +/// Khatt: frames of quiet (0.6 s) after which the stream has written everything by itself.
 +const PEEK_QUIET: i64 = 15;
++
++/// Khatt: left context of a re-decode of the newest words.
++const SHORT_CTX: i64 = SR;
 +
 +/// Khatt: how a live session shares its time, in samples. A slower device takes a shorter window and longer rests.
 +#[derive(Clone, Copy)]
@@ -480,6 +550,10 @@ index e077c1c..ef03bdc 100644
 +    pub refresh: i64,
 +    /// The rest after a re-decode, as a multiple of its time (2 in TinyASR).
 +    pub rest: f64,
++    /// While somebody speaks, only the words of about the last `short` are re-decoded, and all open words every `whole`
++    /// (and in pauses). 0: always all.
++    pub short: i64,
++    pub whole: i64,
 +    /// Audio before a pause that is read to tell whether the speaker has finished (30 s in TinyASR).
 +    pub turn: i64,
 +    /// Audio that each step of the stream reads (0.32 or 0.64 s, by language, in TinyASR); 0: as the model says.
@@ -494,27 +568,28 @@ index e077c1c..ef03bdc 100644
 +
 +impl Default for Pace {
 +    fn default() -> Pace {
-+        Pace { context: 2 * SR, cap: 5 * SR, refresh: 1920, rest: 0.5, turn: 30 * SR, chunk: 0, peek: 0, peek_step: 0, may_skip_stream: true }
++        Pace { context: 2 * SR, cap: 5 * SR, refresh: 1920, rest: 0.5, short: 0, whole: 0, turn: 30 * SR, chunk: 0, peek: 0, peek_step: 0, may_skip_stream: true }
 +    }
 +}
 +
  /// Silence after the audio of a full pass (the model writes the last word only once it has heard some).
  pub(crate) const TAIL: usize = 12800;
  
-@@ -67,6 +94,12 @@ pub struct Session<'m> {
+@@ -67,6 +101,13 @@ pub struct Session<'m> {
      full_at: i64,
      /// Khatt: the frame being read is the newest audio there is.
      caught_up: bool,
 +    pace: Pace,
-+    /// Khatt: how many re-decodes there were.
++    /// Khatt: how many re-decodes of all open words there were.
 +    pub readings: u32,
 +    guess: Vec<Token>, // Khatt: of the last peek, after the tokens of `stoks`
 +    peeked_at: i64,
 +    peek_gap: i64, // the rest after a peek, like `gap`
++    whole_at: i64, // where the last re-decode of all open words ended
      full_dirty: bool,
      quiet: i64,
      vbuf: Vec<f32>,
-@@ -120,6 +153,11 @@ impl<'m> Session<'m> {
+@@ -120,6 +161,12 @@ impl<'m> Session<'m> {
              heard: 0,
              full_at: 0,
              caught_up: false,
@@ -523,10 +598,11 @@ index e077c1c..ef03bdc 100644
 +            guess: Vec::new(),
 +            peeked_at: 0,
 +            peek_gap: 0,
++            whole_at: 0,
              full_dirty: false,
              quiet: 0,
              vbuf: Vec::new(),
-@@ -167,6 +205,12 @@ impl<'m> Session<'m> {
+@@ -167,6 +214,12 @@ impl<'m> Session<'m> {
          self.ctx_graph = self.m.asr.build_context_phrases(self.lang, phrases, score);
      }
  
@@ -539,18 +615,7 @@ index e077c1c..ef03bdc 100644
      /// The session's language: the model's own code for the one given.
      pub fn lang(&self) -> &str {
          self.m.code(self.lang)
-@@ -212,9 +256,7 @@ impl<'m> Session<'m> {
-             self.frame(&rest);
-         }
-         self.finished = true;
--        if !self.skip_stream {
--            self.stream.finish();
--        }
-+        // Khatt: the stream is not finished here; its last words were thrown away anyway
-         self.redecode(true);
-         self.close_last();
-         self.commit(true);
-@@ -253,7 +295,8 @@ impl<'m> Session<'m> {
+@@ -251,7 +304,8 @@ impl<'m> Session<'m> {
      }
  
      fn stream_words(&self) -> Vec<W> {
@@ -560,7 +625,7 @@ index e077c1c..ef03bdc 100644
      }
  
      /// Frames [a, b) of the kept buffer, with their voiced flags. Clamped: at a sentence end the current frame's
-@@ -274,7 +317,7 @@ impl<'m> Session<'m> {
+@@ -272,7 +326,7 @@ impl<'m> Session<'m> {
  
      /// Keep only the audio a re-decode can still need (open region + left context).
      fn trim(&mut self) {
@@ -569,7 +634,7 @@ index e077c1c..ef03bdc 100644
          let k = ((keep - self.aud0) / FR).max(0) as usize;
          let k = k.min(self.aud.len() / FR as usize);
          self.aud.drain(..k * FR as usize);
-@@ -353,6 +396,21 @@ impl<'m> Session<'m> {
+@@ -352,6 +406,65 @@ impl<'m> Session<'m> {
          }
      }
  
@@ -588,13 +653,66 @@ index e077c1c..ef03bdc 100644
 +        }
 +    }
 +
++    /// Khatt: the tokens of `x`, on the recording's timeline. `map`: see `compress`.
++    fn read(&mut self, x: &[f32], map: &[i64], beam: usize) -> Vec<Token> {
++        // the search on this thread: other threads sleep through its small steps (fewer cycles, a few ms later)
++        // the front end reads each sound once, for the stream and all re-decodes together
++        let tk = match self.m.asr.front(x, self.lang, map, &mut self.stream.front) {
++            Some(front) => self.m.asr.full_from(front, self.lang, beam, true, self.ctx_graph.as_ref()),
++            None => self.m.asr.full(x, self.lang, beam, true, self.ctx_graph.as_ref()),
++        };
++        // output frames are 40 ms = one input frame
++        tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect()
++    }
++
++    /// Khatt: a cheap re-decode, of the newest words only. The open words before them stay as they are, and nothing
++    /// becomes final by it. False if the open part is too short for that.
++    fn redecode_end(&mut self) -> bool {
++        let middle = |j: usize| (self.open[j - 1].te + self.open[j].t) / 2.0; // of the gap before word j
++        let edge = (self.pos - self.pace.short) as f64 / SR as f64;
++        let Some(j) = (1..self.open.len()).rev().find(|&j| middle(j) <= edge) else { return false };
++        let cut = middle(j);
++        let a = self.aud0.max((cut * SR as f64) as i64 - SHORT_CTX) / FR;
++        let b = self.pos / FR;
++        let (x, map) = {
++            let (fr, v) = self.frames(a, b);
++            compress(fr, v, a)
++        };
++        if map.is_empty() {
++            return false;
++        }
++        let t0 = self.now();
++        let tk = self.read(&x, &map, 1);
++        if let (Some(a), Some(b)) = (t0, self.now()) {
++            self.gap = self.pace.rest * (b - a) * SR as f64;
++        }
++        let fresh: Vec<W> = words(&self.m.asr.pieces, &tk, 0.0).into_iter().filter(|w| (w.t + w.te) / 2.0 >= cut).collect();
++        self.full_at = b * FR;
++        self.full_dirty = false;
++        self.ntok = self.stoks.len();
++        if !fresh.is_empty() {
++            self.open.truncate(j);
++            self.open.extend(fresh);
++        }
++        true
++    }
++
      fn redecode(&mut self, final_pass: bool) {
          // left context, by how the last sentence was cut: none after an end of utterance, 1 s after a dot inside a
          // re-decode, 4 s after a forced cut mid-sentence
-@@ -374,18 +432,19 @@ impl<'m> Session<'m> {
-         // in low_cpu mode, mid-sentence live refreshes use greedy (beam 1), while sentence-end / finish use opt.beam
-         let beam = if !final_pass { 1 } else { self.opt.beam }; // Khatt: greedy live refreshes, was only in low_cpu mode
-         let tk = self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref());
+@@ -369,29 +482,21 @@ impl<'m> Session<'m> {
+             return;
+         }
+         let t0 = self.now();
+-        // the search on this thread: other threads sleep through its small steps (fewer cycles, a few ms later);
+-        // in low_cpu mode, mid-sentence live refreshes use greedy (beam 1), while sentence-end / finish use opt.beam
+-        let beam = if !final_pass { 1 } else { self.opt.beam }; // Khatt: greedy live refreshes, was only in low_cpu mode
+-        // Khatt: the front end reads each sound once, for the stream and all re-decodes together
+-        let tk = match self.m.asr.front(&x, self.lang, &map, &mut self.stream.front) {
+-            Some(front) => self.m.asr.full_from(front, self.lang, beam, true, self.ctx_graph.as_ref()),
+-            None => self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref()),
+-        };
++        let tk = self.read(&x, &map, if final_pass { self.opt.beam } else { 1 }); // Khatt: greedy live refreshes, was only in low_cpu mode
 +        self.readings += 1;
          let secs = match (t0, self.now()) {
              (Some(a), Some(b)) => b - a,
@@ -611,9 +729,20 @@ index e077c1c..ef03bdc 100644
 -        let mult = if self.skip_stream { 1.5 } else if self.opt.low_cpu { 3.0 } else { 0.5 }; // Khatt: 0.5, was 2.0
 +        let mult = if self.skip_stream { 1.5 } else if self.opt.low_cpu { 3.0 } else { self.pace.rest }; // Khatt: was 2.0
          self.gap = mult * secs * SR as f64;
-         // output frames are 40 ms = one input frame: back to the original timeline
-         let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
-@@ -468,10 +527,10 @@ impl<'m> Session<'m> {
+-        // output frames are 40 ms = one input frame: back to the original timeline
+-        let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
+         let all = words(&self.m.asr.pieces, &tk, 0.0);
+         let prev = core::mem::take(&mut self.open);
+         // the left context's own words are dropped
+@@ -418,6 +523,7 @@ impl<'m> Session<'m> {
+         self.prev_ends = core::mem::replace(&mut self.open_ends, ends);
+         self.open = open;
+         self.full_at = b * FR;
++        self.whole_at = self.full_at;
+         self.full_dirty = false;
+         self.ntok = self.stoks.len();
+         self.commit(false);
+@@ -471,10 +577,10 @@ impl<'m> Session<'m> {
              return;
          }
          // no dot: when the re-decoded audio passes CAP, cut at the longest pause between words
@@ -626,16 +755,16 @@ index e077c1c..ef03bdc 100644
              }
          }
      }
-@@ -514,7 +573,7 @@ impl<'m> Session<'m> {
+@@ -529,7 +635,7 @@ impl<'m> Session<'m> {
          if self.open.last().is_none_or(|w| !open_end(&w.w, lang)) {
              return;
          }
 -        let eou_win = if self.opt.low_cpu { 10 * SR } else { 30 * SR };
 +        let eou_win = if self.opt.low_cpu { 10 * SR } else { self.pace.turn };
          let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
-         let mut turn = self.audio(from, self.pos).to_vec();
-         turn.resize(turn.len() + (PAD - self.quiet.min(PAD)) as usize * FR as usize, 0.0);
-@@ -533,14 +592,19 @@ impl<'m> Session<'m> {
+         let Some(p) = self.finished_speaking(from, (PAD - self.quiet.min(PAD)) as usize) else { return };
+         self.ev.push(Event::Eou { at: self.pos as f32 / SR as f32, p });
+@@ -546,14 +652,19 @@ impl<'m> Session<'m> {
          self.pos += FR;
          if !self.skip_stream {
              let t0 = self.now();
@@ -657,7 +786,7 @@ index e077c1c..ef03bdc 100644
                      self.skip_stream = true;
                      self.stoks.clear();
                  }
-@@ -567,7 +631,7 @@ impl<'m> Session<'m> {
+@@ -580,7 +691,7 @@ impl<'m> Session<'m> {
              let q = self.quiet + 1;
              self.quiet = q; // end_sentence reads where the pause began
              let head = self.m.asr.has_head();
@@ -665,8 +794,8 @@ index e077c1c..ef03bdc 100644
 +            let eou_win = if self.opt.low_cpu { 10 * SR } else { self.pace.turn };
              if head && !self.opt.low_cpu && q == 6 {
                  let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
-                 if let Some(p) = self.m.eou(self.audio(from, self.pos), self.lang) {
-@@ -617,7 +681,7 @@ impl<'m> Session<'m> {
+                 if let Some(p) = self.finished_speaking(from, 0) {
+@@ -629,7 +740,7 @@ impl<'m> Session<'m> {
              self.full_dirty = true; // the stream heard something even if the VAD did not say so
          }
          // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
@@ -675,9 +804,15 @@ index e077c1c..ef03bdc 100644
          // not on the first moments of a sound: the model guesses whole words from 40 ms of it
          let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
          if self.full_dirty
-@@ -628,6 +692,7 @@ impl<'m> Session<'m> {
+@@ -638,8 +749,12 @@ impl<'m> Session<'m> {
+             && (self.pos - self.full_at) as f64 >= self.gap
+             && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh)
          {
-             self.redecode(false);
+-            self.redecode(false);
++            let is_whole = self.pace.short == 0 || self.quiet >= PAUSE || self.pos - self.whole_at >= self.pace.whole;
++            if is_whole || !self.redecode_end() {
++                self.redecode(false);
++            }
          }
 +        self.peek();
          self.display();

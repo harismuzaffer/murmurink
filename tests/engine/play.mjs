@@ -6,7 +6,7 @@ import { Recording, SAMPLE_RATE } from "../../web/engine/recording.js";
 const CHUNK = 320; // 20 ms, as the microphone sends it
 
 export function play(engine, language, samples, slower = 1, clock = () => performance.now() / 1000, options = {}) {
-  const recording = new Recording(engine, language, options);
+  const recording = new Recording(engine, language, { clock: () => slower * clock(), ...options });
   const rows = [];
   const walls = [];
   const screens = [];
@@ -36,7 +36,7 @@ export function play(engine, language, samples, slower = 1, clock = () => perfor
   const final = recording.finish();
   const finish = slower * (clock() - began);
   return {
-    rows, walls, screens, readings, seconds: samples.length / SAMPLE_RATE, finish_ms: 1000 * finish, busy, settled: final.settled,
+    rows, walls, screens, readings, level: recording.pacer?.level, seconds: samples.length / SAMPLE_RATE, finish_ms: 1000 * finish, busy, settled: final.settled,
     final_words: recording.committed.map((word) => [word.text, word.start, word.end]),
   };
 }

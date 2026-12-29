@@ -42,7 +42,7 @@ def test_each_language_is_named_for_what_it_is(page):
     expect(menu.locator("label")).to_have_text(["العربية", "English", "اردو"])
     page.keyboard.press("Escape")
     open_settings(page)
-    expect(page.get_by_role("group", name="Language of the buttons")).to_be_visible()
+    expect(page.get_by_role("group", name="App language")).to_be_visible()
     page.keyboard.press("Escape")
     show_in(page, "ar")
     assert page.evaluate("document.documentElement.dir") == "rtl"

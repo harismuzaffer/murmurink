@@ -154,6 +154,7 @@ async function playRound(sample) {
   });
   const stopped = now();
   say("finishing");
+  const level = work.at(-1)?.level; // of pace.js: 2 is the quickest
   const readings = work.filter((step) => step.isReading).map((step) => step.ms);
   recording.stop();
   try {
@@ -164,7 +165,7 @@ async function playRound(sample) {
   }
   const { delays, right, spoken: all, missed } = measure(sample.words, screens);
   const busy = work.reduce((sum, { ms }) => sum + ms, 0) / 1000 / stopped; // share of the time in which the recogniser worked
-  return { delays, right, all, missed, busy, finish: last - stopped, readings };
+  return { delays, right, all, missed, busy, level, finish: last - stopped, readings };
 }
 
 async function check() {
@@ -209,7 +210,7 @@ function summary(rounds) {
     harakat: engine.longestHarakat / 1000, busy: latest.busy, missed: [...new Set(rounds.flatMap((round) => round.missed))],
     rounds: rounds.map((round) => ({ // the course over time, for the copied numbers
       reading: share(round.readings, 0.5) / 1000, median: share(round.delays, 0.5), most: share(round.delays, 0.95),
-      finish: round.finish, busy: round.busy, right: round.right,
+      finish: round.finish, busy: round.busy, level: round.level, right: round.right,
     })),
   };
 }

@@ -19,7 +19,7 @@ mock-up, says something else, V2 is right. B and C stay here for comparison only
 - **Phone:** one row of 48 px at the top with the name and the writing tools; below, Copy, the speak button and More. The sheet gets 79% of the
   height at 375 x 720 (78% before). A second row at the top was tried and dropped: it cost half a line of text.
 - **Two languages:** the button says "I speak" above the language, and its menu "Language you speak" has nothing but languages. The new menu "Settings"
-  has harakat, corrections, my own words and "Language of the buttons". Harakat is always there, not only while Arabic is chosen, so nothing comes and goes.
+  has harakat, corrections, my own words and "App language". Harakat is always there, not only while Arabic is chosen, so nothing comes and goes.
   The login page and the device test say "Change to العربية".
 - **Paper** stays a menu of its own: it is about the look, and one long menu would be harder to read.
 - **Colours:** desk `#e4e2de`, sheet `#fefefd`, text `#22252a`. Yellow `#f5b92e` with a dark edge is only for the speak button; red for stop and

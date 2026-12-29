@@ -1,5 +1,400 @@
+diff --git a/include/tinyasr.h b/include/tinyasr.h
+index 2e97db7..ab50db6 100644
+--- a/include/tinyasr.h
++++ b/include/tinyasr.h
+@@ -150,6 +150,8 @@ const char *tinyasr_session_lang(const tinyasr_session *s); /* the model's code
+  * score <= 0 uses the default (1.5). Passing all NULL/empty clears biasing. */
+ void tinyasr_session_set_context(tinyasr_session *s, const char *title, const char *description,
+                                  const char *caption, float score);
++/* Khatt: context biasing toward whole phrases, one per line. NULL or empty clears. */
++void tinyasr_session_set_phrases(tinyasr_session *s, const char *phrases, float score);
+ void tinyasr_session_free(tinyasr_session *s);
+ 
+ /* A recorded file, fed in chunks (16 kHz mono float; lang (exactly one), beam and err as for sessions): only the full-context pass,
+diff --git a/src/context.rs b/src/context.rs
+index b207410..b03dee0 100644
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -53,7 +53,7 @@ impl ContextGraph {
+         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
+         let bpe = BpeEncoder::new(pieces, allowed_ids);
+         let mut seqs: Vec<Vec<u32>> = Vec::new();
+-        for &raw in phrases.iter().take(MAX_PHRASES * 2) {
++        for &raw in phrases { // Khatt: all of them, was 64
+             let trimmed = raw.trim();
+             if trimmed.is_empty() {
+                 continue;
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..bdeb01c 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -486,6 +486,17 @@ pub unsafe extern "C" fn tinyasr_session_set_context(
+     s.s.set_context(&sources, score);
+ }
+ 
++/// Khatt: bias the full-context re-decodes toward whole phrases, one per line. NULL or empty clears.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_set_phrases(s: *mut CSession, phrases: *const c_char, score: f32) {
++    // SAFETY: s is null or came from tinyasr_session_new; phrases is null or NUL-terminated UTF-8.
++    let Some(s) = (unsafe { s.as_mut() }) else {
++        return;
++    };
++    let lines: Vec<&str> = unsafe { text(phrases) }.lines().collect();
++    s.s.set_context_phrases(&lines, score);
++}
++
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
+     if !s.is_null() {
+diff --git a/src/model.rs b/src/model.rs
+index d9b2588..3c57bf2 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -1860,6 +1860,60 @@ impl Model {
+         self.encode(e, tc, None, &[])
+     }
+ 
++    /// Khatt: rows lo..hi of the front end, with the language added. `convs`: how many rows the convolutions have in all;
++    /// beyond them, and before the first, ConvNeXt sees zeros. `feats` gives a range of feature frames.
++    fn front_rows(&self, emb: &Embed, lang: usize, lo: usize, hi: usize, convs: usize, feats: impl Fn(usize, usize) -> Vec<f32>) -> Vec<f32> {
++        let (c0, c1) = (lo.saturating_sub(REACH), (hi + REACH).min(convs));
++        let (rows, _) = emb.convs(&feats(2 * c0, 2 * c1 + 7), 2 * (c1 - c0) + 7, REACH);
++        let row = FW * C3;
++        let start = (lo - c0) * row; // rows[REACH] is row c0; ConvNeXt needs REACH rows before lo
++        let x = emb.convnext(&rows[start..start + (hi - lo + 2 * REACH) * row], hi - lo + 2 * REACH);
++        give(rows);
++        let mut e = emb.finish(&x, hi - lo);
++        let lv = &self.lang_vec[lang];
++        e.chunks_exact_mut(lv.len()).for_each(|r| add(r, lv));
++        e
++    }
++
++    /// Khatt: the front end of a re-decode's window, for `full_from`: computes only the rows not known yet, and keeps
++    /// them. `map`: the place in the recording of each 40 ms of `audio`; silence follows them. None if the window is too
++    /// short or the model has another front end: then `full` does it all.
++    pub fn front(&self, audio: &[f32], lang: usize, map: &[i64], known: &mut FrontRows) -> Option<Vec<f32>> {
++        let t = Fbank::num_frames(audio.len());
++        let emb = self.embed.as_ref().filter(|_| t >= 16)?;
++        let rows = (t - 7) / 2;
++        let window = Window { map, rows };
++        let d = known.width;
++        let mut e = zeros(rows * d);
++        let mut i = 0;
++        while i < rows {
++            let ready = |i: usize| match window.silent(i) {
++                Some(k) => known.silence.get(k * d..(k + 1) * d),
++                None => window.place(i).and_then(|p| known.get(p)),
++            };
++            if let Some(row) = ready(i) {
++                e[i * d..(i + 1) * d].copy_from_slice(row);
++                i += 1;
++                continue;
++            }
++            let end = (i..rows).find(|&j| ready(j).is_some()).unwrap_or(rows);
++            i = i.min(rows.saturating_sub(FEWEST));
++            let end = end.max(i + FEWEST).min(rows);
++            let fresh = self.front_rows(emb, lang, i, end, rows, |a, b| Fbank::new().frames(audio, a, b));
++            e[i * d..end * d].copy_from_slice(&fresh);
++            for (j, row) in (i..end).zip(fresh.chunks_exact(d)) {
++                match (window.silent(j), window.place(j)) {
++                    (Some(k), _) if known.silence.len() == k * d => known.silence.extend_from_slice(row),
++                    (None, Some(place)) => known.put(place, row),
++                    _ => {}
++                }
++            }
++            give(fresh);
++            i = end;
++        }
++        Some(e)
++    }
++
+     fn decoder_out(&self, ctx: &[u32], h: &[f32], lang: usize) -> Vec<f32> {
+         let mut y = self.decoder_y(ctx);
+         if let Some(l) = &self.lstm {
+@@ -2414,6 +2468,20 @@ impl Model {
+         }
+     }
+ 
++    /// Khatt: `full` from the output of `front`.
++    pub fn full_from(&self, front: Vec<f32>, lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>) -> Vec<Token> {
++        let rows = front.len() / self.lang_vec[lang].len();
++        let (enc, te) = self.encode(front, rows, None, &[]);
++        self.search(&enc, te, lang, beam, serial_dec, ctx)
++    }
++
++    /// Khatt: P(the speaker has finished) as from `full_head`, from the output of `front`.
++    pub fn head_from(&self, front: Vec<f32>, lang: usize) -> Option<f32> {
++        let rows = front.len() / self.lang_vec[lang].len();
++        let (enc, te) = self.encode(front, rows, None, &[]);
++        self.head_on(&enc, te, lang).1
++    }
++
+     /// The full-context encoder output of `audio` (frames at 25 Hz x 512, their count); None if it is too short.
+     pub fn encode_audio(&self, audio: &[f32], lang: usize) -> Option<(Vec<f32>, usize)> {
+         let t = Fbank::num_frames(audio.len());
+@@ -2524,6 +2592,93 @@ impl Decoding {
+     }
+ }
+ 
++// ---------------------------------------------------------------------------------------------- front end, once
++
++/// Khatt: the front end's output for the recording so far, one row per 20 ms. A row depends on 0.2 s of audio alone, not
++/// on where a window starts or ends, so the streaming pass and all re-decodes can share it: about a quarter of the work
++/// of a re-decode. The results are the same as without it.
++#[derive(Clone)]
++pub struct FrontRows {
++    first: usize, // place in the recording of the first row kept
++    rows: Vec<f32>,
++    width: usize,
++    /// What the silence after a window gives: the row that repeats, then the last REACH ones.
++    silence: Vec<f32>,
++}
++
++/// Samples per row of the front end.
++const ROW: usize = 320;
++/// Rows kept at most (30 s, 1.2 MB): in a long silence no sentence ends, and nothing else would drop them.
++const MOST: usize = 1500;
++/// Rows before and after a row that ConvNeXt mixes into it.
++const REACH: usize = 3;
++/// Rows computed together at least: for 8 or fewer the kernels round in another order (`QuantF::gemm`).
++const FEWEST: usize = 9;
++/// Samples that a row reads before its own start, and up to where after it (3 rows either way, then the convolutions'
++/// 9 feature frames of 25 ms).
++const READS_BEFORE: usize = 1080;
++const READS_AFTER: usize = 2520;
++
++impl FrontRows {
++    fn new(width: usize) -> FrontRows {
++        FrontRows { first: 0, rows: Vec::new(), width, silence: Vec::new() }
++    }
++
++    fn end(&self) -> usize {
++        self.first + self.rows.len() / self.width
++    }
++
++    fn get(&self, place: usize) -> Option<&[f32]> {
++        let at = place.checked_sub(self.first)? * self.width;
++        self.rows.get(at..at + self.width)
++    }
++
++    /// Keep a row. After a gap only the newer part is worth keeping.
++    fn put(&mut self, place: usize, row: &[f32]) {
++        if place > self.end() || self.rows.is_empty() {
++            self.rows.clear();
++            self.first = place;
++        }
++        if place == self.end() {
++            self.rows.extend_from_slice(row);
++        }
++        if self.rows.len() > MOST * self.width {
++            self.forget((self.first + MOST / 2) * ROW);
++        }
++    }
++
++    /// Drop the rows before this sample of the recording.
++    pub fn forget(&mut self, sample: usize) {
++        let n = (sample / ROW).saturating_sub(self.first).min(self.end() - self.first);
++        self.rows.drain(..n * self.width);
++        self.first += n;
++    }
++}
++
++/// Where the rows of a re-decode's window come from.
++struct Window<'a> {
++    /// Place in the recording of each 40 ms of the window; silence follows them.
++    map: &'a [i64],
++    rows: usize,
++}
++
++impl Window<'_> {
++    /// The place in the recording of a row, if everything it reads lies side by side there too.
++    fn place(&self, row: usize) -> Option<usize> {
++        const FRAME: usize = 2 * ROW;
++        let a = (row * ROW).checked_sub(READS_BEFORE)? / FRAME;
++        let b = (row * ROW + READS_AFTER - 1) / FRAME;
++        let (from, to) = (*self.map.get(a)?, *self.map.get(b)?);
++        (to - from == (b - a) as i64).then(|| self.map[row / 2] as usize * 2 + row % 2)
++    }
++
++    /// The place in `FrontRows::silence` of a row that hears only the silence at the end.
++    fn silent(&self, row: usize) -> Option<usize> {
++        let heard = row * ROW < self.map.len() * 2 * ROW + READS_BEFORE;
++        (!heard).then(|| (row + 1 + REACH).saturating_sub(self.rows))
++    }
++}
++
+ // ---------------------------------------------------------------------------------------------- streaming
+ 
+ /// Feature frames per chunk window and per step: 2 * chunk + 13 (7 for the convolutions, 6 for ConvNeXt), and
+@@ -2538,7 +2693,6 @@ pub struct Stream<'m> {
+     feat0: usize,
+     nfeat: usize, // feature frames computed so far
+     chunks: usize,
+-    embed_cache: Vec<f32>, // 3 x 19 x 128
+     states: Vec<Vec<LayerState>>,
+     processed: usize, // 50 Hz frames through the encoder
+     dec: Decoding,
+@@ -2546,6 +2700,8 @@ pub struct Stream<'m> {
+     /// Encoder output of every chunk so far (frames x 512), kept when `keep_enc` is set (tests).
+     pub keep_enc: bool,
+     pub enc: Vec<f32>,
++    /// Khatt: the front end's rows, for the re-decodes.
++    pub front: FrontRows,
+     zap_feats: Vec<f32>, // sliding fbank window for Zapformer live streaming
+ }
+ 
+@@ -2579,13 +2735,13 @@ impl<'m> Stream<'m> {
+             feat0: 0,
+             nfeat: 0,
+             chunks: 0,
+-            embed_cache: vec![0.0; 3 * FW * C3],
+             states,
+             processed: 0,
+             dec: Decoding::new(m, lang),
+             finished: false,
+             keep_enc: false,
+             enc: Vec::new(),
++            front: FrontRows::new(m.lang_vec[lang].len()),
+             zap_feats: Vec::new(),
+         }
+     }
+@@ -2613,7 +2769,7 @@ impl<'m> Stream<'m> {
+             self.chunks += 1;
+         }
+         // keep only what the next frames and chunks read: memory stays flat however long the stream runs
+-        let f0 = self.chunks * step;
++        let f0 = (self.chunks * step).saturating_sub(2 * REACH); // Khatt: with what the first new row reads
+         if f0 > self.feat0 {
+             self.feats.drain(..(f0 - self.feat0) * BINS);
+             self.feat0 = f0;
+@@ -2627,6 +2783,7 @@ impl<'m> Stream<'m> {
+     }
+ 
+     /// End of input: pad with silence so the last audio goes through (like sherpa-onnx's tail padding).
++    #[allow(dead_code)] // Khatt: no longer needed (`Session::finish`)
+     pub fn finish(&mut self) -> Vec<Token> {
+         let pad = vec![0.0; (self.window() * 160).max(16000)];
+         let mut out = self.accept(&pad);
+@@ -2635,6 +2792,32 @@ impl<'m> Stream<'m> {
+         out
+     }
+ 
++    /// Khatt: the front end's rows from `first` on for one step; computes only those not known yet, and keeps them.
++    fn front_step(&mut self, emb: &Embed, first: usize, t: usize) -> Vec<f32> {
++        let d = self.front.width;
++        let mut e = zeros(t * d);
++        let mut i = first;
++        while i < first + t {
++            if let Some(row) = self.front.get(i) {
++                e[(i - first) * d..(i - first + 1) * d].copy_from_slice(row);
++                i += 1;
++                continue;
++            }
++            let end = (i..first + t).find(|&j| self.front.get(j).is_some()).unwrap_or(first + t);
++            i = i.min((first + t).saturating_sub(FEWEST).max(first));
++            let end = end.max(i + FEWEST).min(first + t);
++            let feats = |a: usize, b: usize| self.feats[(a - self.feat0) * BINS..(b - self.feat0) * BINS].to_vec();
++            let fresh = self.m.front_rows(emb, self.lang, i, end, end + REACH, feats);
++            e[(i - first) * d..(end - first) * d].copy_from_slice(&fresh);
++            for (j, row) in (i..end).zip(fresh.chunks_exact(d)) {
++                self.front.put(j, row);
++            }
++            give(fresh);
++            i = end;
++        }
++        e
++    }
++
+     fn chunk(&mut self, feats: &[f32]) -> Vec<Token> {
+         let m = self.m;
+         let win = self.window();
+@@ -2670,17 +2853,8 @@ impl<'m> Stream<'m> {
+         let Some(emb) = &m.embed else {
+             return Vec::new();
+         };
+-        let (x, tc) = emb.convs(feats, win, 0);
+-        let row = FW * C3;
+-        let mut rows = core::mem::take(&mut self.embed_cache);
+-        rows.extend_from_slice(&x);
+-        let t = tc - 3; // = chunk
+-        // cache (3 rows) + 35 new rows: the 7x7 time context comes from the window itself (13 frames overlap)
+-        let y = emb.convnext(&rows, tc + 3);
+-        self.embed_cache = rows[t * row..(t + 3) * row].to_vec();
+-        let mut e = emb.finish(&y, t);
+-        let lv = &m.lang_vec[self.lang];
+-        e.chunks_exact_mut(lv.len()).for_each(|r| add(r, lv));
++        let t = m.chunk;
++        let e = self.front_step(emb, self.chunks * t, t);
+         let left = m.left;
+         let masked: Vec<bool> = (0..left).map(|j| j + self.processed < left).collect();
+         self.processed += t;
+@@ -2763,4 +2937,64 @@ mod tests {
+         bad.extend_from_slice(&0u32.to_le_bytes()); // pieces
+         assert!(Model::from_bytes(&bad).is_err());
+     }
++
++    /// Khatt: rows are found again by their place, only the newest stretch without a gap is kept, and old ones go.
++    #[test]
++    fn front_rows_keep_their_place() {
++        let mut known = FrontRows::new(1);
++        (5..9).for_each(|i| known.put(i, &[i as f32]));
++        known.put(6, &[0.0]); // known already
++        assert_eq!((known.get(4), known.get(6), known.get(8), known.get(9)), (None, Some(&[6.0][..]), Some(&[8.0][..]), None));
++        known.forget(7 * ROW);
++        assert_eq!((known.get(6), known.get(7)), (None, Some(&[7.0][..])));
++        known.forget(100 * ROW);
++        known.put(20, &[20.0]);
++        assert_eq!((known.get(8), known.get(20)), (None, Some(&[20.0][..])));
++        (21..=20 + MOST).for_each(|i| known.put(i, &[i as f32]));
++        assert_eq!((known.first, known.end()), (20 + MOST / 2, 21 + MOST));
++    }
++
++    /// Khatt: a row is shared only if all it reads is the same sound: not at the window's edges, nor across a cut.
++    #[test]
++    fn rows_across_a_cut_are_not_shared() {
++        let map: Vec<i64> = (100..120).chain(150..170).collect();
++        let window = Window { map: &map, rows: 2 * map.len() + 36 };
++        let shared: Vec<usize> = (0..window.rows).filter(|&i| window.place(i).is_some()).collect();
++        assert_eq!(shared, (4..33).chain(44..73).collect::<Vec<_>>());
++        assert_eq!((window.place(4), window.place(45)), (Some(204), Some(305)));
++        let silent: Vec<Option<usize>> = [83, 84, 112, 113, 115].map(|i| window.silent(i)).into();
++        assert_eq!(silent, [None, Some(0), Some(0), Some(1), Some(3)]);
++    }
++
++    /// Khatt: with a language pack in KHATT_PACK: windows with cuts, as a live session makes them, give the same bits
++    /// with the shared rows as without.
++    #[test]
++    fn shared_rows_change_nothing() {
++        let Ok(pack) = std::env::var("KHATT_PACK") else { return };
++        let model = Model::from_file(pack.as_ref()).unwrap();
++        // a sweeping tone with noise: 10 s, whole 40 ms frames
++        let mut seed = 1u32;
++        let sound: Vec<f32> = (0..250 * 2 * ROW)
++            .map(|i| {
++                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
++                let time = i as f32 / 16000.0;
++                (time * (900.0 + 300.0 * time)).sin() * 0.1 + (seed >> 16) as f32 / 65536.0 * 0.02
++            })
++            .collect();
++        let mut stream = model.stream(0);
++        for heard in (20..=250).step_by(23) {
++            stream.accept(&sound[stream.audio0 + stream.audio.len()..heard * 2 * ROW]);
++            for (from, cut) in [(0, 0), (heard / 3, 0), (heard / 2, 3)] {
++                let map: Vec<i64> = (from..heard).filter(|i| !(heard - 8..heard - 8 + cut).contains(i)).map(|i| i as i64).collect();
++                let mut audio: Vec<f32> = map.iter().flat_map(|&i| &sound[i as usize * 2 * ROW..(i as usize + 1) * 2 * ROW]).copied().collect();
++                audio.resize(audio.len() + 12800, 0.0);
++                let shared = model.front(&audio, 0, &map, &mut stream.front).unwrap();
++                let anew = model.front(&audio, 0, &map, &mut FrontRows::new(stream.front.width)).unwrap();
++                assert!(shared == anew, "{heard} {from} {cut}");
++                assert!(model.head_from(shared.clone(), 0) == model.full_head(&audio, 0).1, "{heard} {from} {cut}");
++                let rows = shared.len() / stream.front.width;
++                assert!(Some(model.encode(shared, rows, None, &[])) == model.encode_audio(&audio, 0), "{heard} {from} {cut}");
++            }
++        }
++    }
+ }
 diff --git a/src/session.rs b/src/session.rs
-index 21ba657..e077c1c 100644
+index 21ba657..93e3d5a 100644
 --- a/src/session.rs
 +++ b/src/session.rs
 @@ -23,8 +23,8 @@ use crate::{Event, Models, Options, Word};
@@ -61,7 +456,7 @@ index 21ba657..e077c1c 100644
              self.frame(f);
          }
          core::mem::take(&mut self.ev)
-@@ -199,6 +208,7 @@ impl<'m> Session<'m> {
+@@ -199,12 +208,11 @@ impl<'m> Session<'m> {
          }
          if !self.pending.is_empty() {
              let rest = core::mem::take(&mut self.pending);
@@ -69,16 +464,37 @@ index 21ba657..e077c1c 100644
              self.frame(&rest);
          }
          self.finished = true;
-@@ -362,7 +372,7 @@ impl<'m> Session<'m> {
+-        if !self.skip_stream {
+-            self.stream.finish();
+-        }
++        // Khatt: the stream is not finished here; its last words were thrown away anyway
+         self.redecode(true);
+         self.close_last();
+         self.commit(true);
+@@ -270,6 +278,7 @@ impl<'m> Session<'m> {
+         self.aud.drain(..k * FR as usize);
+         self.vf.drain(..k.min(self.vf.len()));
+         self.aud0 += k as i64 * FR;
++        self.stream.front.forget(self.aud0 as usize); // Khatt
+         // stream tokens before that too, up to a word start (the words after it come out the same)
+         let first = |t: &Token| t.frame as i64 * FR >= keep;
+         let word = |t: &Token| self.m.asr.pieces.get(t.id as usize).is_some_and(|p| p.starts_with('▁'));
+@@ -362,8 +371,12 @@ impl<'m> Session<'m> {
          let t0 = self.now();
          // the search on this thread: other threads sleep through its small steps (fewer cycles, a few ms later);
          // in low_cpu mode, mid-sentence live refreshes use greedy (beam 1), while sentence-end / finish use opt.beam
 -        let beam = if self.opt.low_cpu && !final_pass { 1 } else { self.opt.beam };
+-        let tk = self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref());
 +        let beam = if !final_pass { 1 } else { self.opt.beam }; // Khatt: greedy live refreshes, was only in low_cpu mode
-         let tk = self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref());
++        // Khatt: the front end reads each sound once, for the stream and all re-decodes together
++        let tk = match self.m.asr.front(&x, self.lang, &map, &mut self.stream.front) {
++            Some(front) => self.m.asr.full_from(front, self.lang, beam, true, self.ctx_graph.as_ref()),
++            None => self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref()),
++        };
          let secs = match (t0, self.now()) {
              (Some(a), Some(b)) => b - a,
-@@ -375,7 +385,7 @@ impl<'m> Session<'m> {
+             _ => x.len() as f64 / SR as f64 * self.opt.decode_rtf as f64,
+@@ -375,7 +388,7 @@ impl<'m> Session<'m> {
                  self.stoks.clear();
              }
          }
@@ -87,7 +503,7 @@ index 21ba657..e077c1c 100644
          self.gap = mult * secs * SR as f64;
          // output frames are 40 ms = one input frame: back to the original timeline
          let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
-@@ -458,7 +468,7 @@ impl<'m> Session<'m> {
+@@ -458,7 +471,7 @@ impl<'m> Session<'m> {
              return;
          }
          // no dot: when the re-decoded audio passes CAP, cut at the longest pause between words
@@ -96,7 +512,61 @@ index 21ba657..e077c1c 100644
              if let Some(j) = longest_pause(ws) {
                  let cut = at(j);
                  self.freeze(j + 1, cut, CTX);
-@@ -611,6 +621,7 @@ impl<'m> Session<'m> {
+@@ -495,6 +508,18 @@ impl<'m> Session<'m> {
+         self.freeze(self.open.len(), self.pos - FR, 0);
+     }
+ 
++    /// Khatt: P(the speaker has finished) from the turn since sample `from` and `silence` frames more. Like a re-decode,
++    /// it computes only the front end's rows that nobody has computed yet.
++    fn finished_speaking(&mut self, from: i64, silence: usize) -> Option<f32> {
++        let mut turn = self.audio(from, self.pos).to_vec();
++        let map: Vec<i64> = (from / FR..self.pos / FR).collect();
++        turn.resize(turn.len() + silence * FR as usize, 0.0);
++        match self.m.asr.front(&turn, self.lang, &map, &mut self.stream.front) {
++            Some(front) => self.m.asr.head_from(front, self.lang),
++            None => self.m.eou(&turn, self.lang),
++        }
++    }
++
+     /// End of audio with the last sentence open: if it ends with no mark or a plain full stop, the end-of-turn head
+     /// (on the turn with at least 0.24 s of silence after it, as it hears a pause) decides: the speaker had finished,
+     /// a full stop (kept, or added); they were cut off mid-thought, "..." (the model writes a full stop on cut-off
+@@ -506,9 +531,7 @@ impl<'m> Session<'m> {
+         }
+         let eou_win = if self.opt.low_cpu { 10 * SR } else { 30 * SR };
+         let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
+-        let mut turn = self.audio(from, self.pos).to_vec();
+-        turn.resize(turn.len() + (PAD - self.quiet.min(PAD)) as usize * FR as usize, 0.0);
+-        let Some(p) = self.m.eou(&turn, self.lang) else { return };
++        let Some(p) = self.finished_speaking(from, (PAD - self.quiet.min(PAD)) as usize) else { return };
+         self.ev.push(Event::Eou { at: self.pos as f32 / SR as f32, p });
+         if let Some(last) = self.open.last_mut() {
+             last.w = close(&last.w, p > 0.5, &self.m.asr.langs[self.lang]);
+@@ -560,7 +583,7 @@ impl<'m> Session<'m> {
+             let eou_win = if self.opt.low_cpu { 10 * SR } else { 30 * SR };
+             if head && !self.opt.low_cpu && q == 6 {
+                 let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
+-                if let Some(p) = self.m.eou(self.audio(from, self.pos), self.lang) {
++                if let Some(p) = self.finished_speaking(from, 0) {
+                     self.ev.push(Event::Eou { at: self.pos as f32 / SR as f32, p });
+                     if p > 0.5 {
+                         self.eou = true;
+@@ -575,12 +598,11 @@ impl<'m> Session<'m> {
+                 if !end {
+                     let from = self.aud0.max(self.turn0).max(self.pos - eou_win);
+                     let t0 = if self.opt.low_cpu { self.now() } else { None };
+-                    let x = self.audio(from, self.pos);
+-                    if let Some(p) = self.m.eou(x, self.lang) {
++                    if let Some(p) = self.finished_speaking(from, 0) {
+                         if self.opt.low_cpu {
+                             let secs = match (t0, self.now()) {
+                                 (Some(a), Some(b)) => b - a,
+-                                _ => x.len() as f64 / SR as f64 * self.opt.decode_rtf as f64,
++                                _ => (self.pos - from) as f64 / SR as f64 * self.opt.decode_rtf as f64,
+                             };
+                             self.gap += 3.0 * secs * SR as f64;
+                         }
+@@ -611,6 +633,7 @@ impl<'m> Session<'m> {
          // not on the first moments of a sound: the model guesses whole words from 40 ms of it
          let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
          if self.full_dirty
@@ -104,51 +574,3 @@ index 21ba657..e077c1c 100644
              && !onset
              && (self.pos - self.full_at) as f64 >= self.gap
              && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh)
-diff --git a/include/tinyasr.h b/include/tinyasr.h
-index 2e97db7..ab50db6 100644
---- a/include/tinyasr.h
-+++ b/include/tinyasr.h
-@@ -150,6 +150,8 @@ const char *tinyasr_session_lang(const tinyasr_session *s); /* the model's code
-  * score <= 0 uses the default (1.5). Passing all NULL/empty clears biasing. */
- void tinyasr_session_set_context(tinyasr_session *s, const char *title, const char *description,
-                                  const char *caption, float score);
-+/* Khatt: context biasing toward whole phrases, one per line. NULL or empty clears. */
-+void tinyasr_session_set_phrases(tinyasr_session *s, const char *phrases, float score);
- void tinyasr_session_free(tinyasr_session *s);
- 
- /* A recorded file, fed in chunks (16 kHz mono float; lang (exactly one), beam and err as for sessions): only the full-context pass,
-diff --git a/src/context.rs b/src/context.rs
-index b207410..b03dee0 100644
---- a/src/context.rs
-+++ b/src/context.rs
-@@ -53,7 +53,7 @@ impl ContextGraph {
-         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
-         let bpe = BpeEncoder::new(pieces, allowed_ids);
-         let mut seqs: Vec<Vec<u32>> = Vec::new();
--        for &raw in phrases.iter().take(MAX_PHRASES * 2) {
-+        for &raw in phrases { // Khatt: all of them, was 64
-             let trimmed = raw.trim();
-             if trimmed.is_empty() {
-                 continue;
-diff --git a/src/ffi.rs b/src/ffi.rs
-index 4d4f8cc..bdeb01c 100644
---- a/src/ffi.rs
-+++ b/src/ffi.rs
-@@ -486,6 +486,17 @@ pub unsafe extern "C" fn tinyasr_session_set_context(
-     s.s.set_context(&sources, score);
- }
- 
-+/// Khatt: bias the full-context re-decodes toward whole phrases, one per line. NULL or empty clears.
-+#[unsafe(no_mangle)]
-+pub unsafe extern "C" fn tinyasr_session_set_phrases(s: *mut CSession, phrases: *const c_char, score: f32) {
-+    // SAFETY: s is null or came from tinyasr_session_new; phrases is null or NUL-terminated UTF-8.
-+    let Some(s) = (unsafe { s.as_mut() }) else {
-+        return;
-+    };
-+    let lines: Vec<&str> = unsafe { text(phrases) }.lines().collect();
-+    s.s.set_context_phrases(&lines, score);
-+}
-+
- #[unsafe(no_mangle)]
- pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
-     if !s.is_null() {

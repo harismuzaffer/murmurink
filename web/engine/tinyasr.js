@@ -46,7 +46,8 @@ export class TinyEngine {
     return engine;
   }
 
-  // Start a recording. `expected` is a list of phrases that are likely to be said, `pace` as in pace.js. Its `free` must be called at the end: WebAssembly memory is not tidied up by itself.
+  // Start a recording. `expected` is a list of phrases that are likely to be said, `pace` is one of pace.js.
+  // Its `free` must be called at the end: WebAssembly memory is not tidied up by itself.
   open(language, { expected = [], pace = null } = {}) {
     const session = new Session(this, language);
     if (pace) session.setPace(pace);
@@ -91,10 +92,10 @@ class Session {
     if (!this.handle) throw new EngineError(reason);
   }
 
-  setPace({ context, cap, refresh, rest, turn, chunk, peek, peekStep }) {
+  setPace({ context, cap, refresh, rest, short, whole, turn, chunk, peek, peekStep }) {
     const maySkipStream = 0; // the first guesses are what a slow device needs most
     this.engine.exports.tinyasr_session_set_pace(
-      this.handle, context, cap, refresh, rest, turn, chunk, peek, peekStep, maySkipStream);
+      this.handle, context, cap, refresh, rest, short, whole, turn, chunk, peek, peekStep, maySkipStream);
   }
 
   expect(phrases) {

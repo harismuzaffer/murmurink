@@ -102,6 +102,16 @@ def test_words_wait_for_a_second_reading():
     assert answers[0]["settled"] == ["one", "two"]  # final for the recogniser itself
 
 
+def test_pace_follows_the_device():
+    """Too much work means less reading; silence says nothing; going back up waits until there is room for it."""
+    speech = lambda busy, seconds: [[1, busy, 0.1]] * seconds
+    fine, slow, silent, quick_again, between = node("replay.mjs", "pacing", given=[
+        speech(0.7, 40), speech(0.9, 40), speech(0.9, 8) + [[1, 0.1, 5]] * 60, speech(0.9, 8) + speech(0.4, 8), speech(0.9, 8) + speech(0.6, 40)])
+    assert set(fine) == {2}
+    assert slow[7:] == [1] * 8 + [0] * 25
+    assert silent[-1] == 1 and quick_again[-1] == 2 and between[-1] == 1
+
+
 class CountingHarakat:
     """Marks a word with the number of words after it, so that every new reading shows."""
 
