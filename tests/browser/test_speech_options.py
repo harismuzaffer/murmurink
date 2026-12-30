@@ -88,7 +88,48 @@ def test_a_language_that_is_gone_becomes_arabic(page):
     speaker = Speaker(page, harakat=True)
     speaker.start()
     speaker.stop()
-    assert speaker.starts[-1]["language"] == "ar" and speaker.starts[-1]["harakat"] is False
+    assert speaker.starts[-1]["language"] == "ar" and speaker.starts[-1]["harakat"] is True
+
+
+def test_usual_switches(page):
+    """Harakat are on, and nobody is followed into another language."""
+    speaker = Speaker(page, languages=["ar", "en", "ur"], harakat=True, notice=True, is_new=True)
+    speaker.start()
+    speaker.stop()
+    assert (speaker.starts[-1]["harakat"], speaker.starts[-1]["notice"]) == (True, False)
+    # What an older version stored together with the language says nothing about these two; the language stays.
+    page.evaluate("""localStorage.setItem('khatt-speech', '{"language":"ur","harakat":"off","fixes":"on","notice":"on"}')""")
+    page.reload()
+    expect(page.locator(".typing")).to_be_editable()
+    pick(page, "language", "ar")
+    open_settings(page)
+    expect(page.locator("[name=harakat][value=on]")).to_be_checked()
+    expect(page.locator("[name=notice][value=off]")).to_be_checked()
+    close_menus(page)
+    # From now on the choice of the user counts.
+    pick(page, "harakat", "off")
+    pick(page, "notice", "on")
+    page.reload()
+    expect(page.locator(".typing")).to_be_editable()
+    speaker.start()
+    speaker.stop()
+    assert (speaker.starts[-1]["harakat"], speaker.starts[-1]["notice"]) == (False, True)
+
+
+def test_harakat_are_offered_only_where_arabic_may_be_spoken(page):
+    speaker = Speaker(page, languages=["ar", "en", "ur"], harakat=True, notice=True, is_new=True)
+    switch = page.locator("#settings-menu [name=harakat]")
+    for language, count in (("en", 0), ("ur", 0), ("ar", 2), ("en", 0)):
+        pick(page, "language", language)
+        expect(switch).to_have_count(count)
+    speaker.start()
+    speaker.stop()
+    assert speaker.starts[-1]["harakat"] is False
+    pick(page, "notice", "on")  # the speaker may go over to Arabic
+    expect(switch).to_have_count(2)
+    speaker.start()
+    speaker.stop()
+    assert speaker.starts[-1]["harakat"] is True
 
 
 def test_harakat_for_text_on_the_page(page):
@@ -144,7 +185,7 @@ def test_a_word_changed_while_harakat_are_on_their_way(page):
 
 
 def test_menu_by_keyboard(page):
-    Speaker(page, languages=["ar", "en"], harakat=True)
+    Speaker(page, languages=["ar", "en"], harakat=True, notice=True)
     page.locator(BUTTON).focus()
     page.keyboard.press("Enter")
     page.keyboard.press("Tab")

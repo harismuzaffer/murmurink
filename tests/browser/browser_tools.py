@@ -1,6 +1,11 @@
 """Helpers shared by the browser tests."""
 from playwright.sync_api import expect
 
+# Most tests begin without harakat, and follow the speaker into other languages. Usual is the other way round.
+SWITCHES = """() => {
+  if (!localStorage.getItem("khatt-speech")) localStorage.setItem("khatt-speech", '{"version":2,"harakat":"off","notice":"on"}');
+}"""
+
 
 def wait_for_words(page, count):
     """Wait until this many words are on the page. (The page's own rules block wait_for_function.)"""

@@ -16,7 +16,9 @@ def with_harakat(word):
 class Speaker:
     """Takes the place of the speech engine for one page."""
 
-    def __init__(self, page, languages=("ar",), harakat=False, fixes=False, own_words=(), notice=False, hands=("ar",)):
+    def __init__(self, page, languages=("ar",), harakat=False, fixes=False, own_words=(), notice=False, hands=("ar",),
+                 is_new=False):
+        """`is_new`: with the switches as somebody finds them who was never here."""
         self.page = page
         self.socket = None
         self.starts = []  # the start messages
@@ -29,6 +31,8 @@ class Speaker:
         page.route("**/api/words", self.answer_words)
         page.route("**/api/harakat", self.answer_harakat)
         page.route_web_socket("**/ws/dictate*", self.connect)
+        if is_new:
+            page.evaluate("""localStorage.setItem('khatt-speech', '{"version":2}')""")  # nothing chosen
         page.reload()
         expect(page.locator(".typing")).to_be_editable()
 

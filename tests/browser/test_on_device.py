@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 import pytest
 from playwright.sync_api import Error, expect
 
-from browser_tools import OWN, add_button, choose_handwriting, open_handwritings, open_settings, show_in
+from browser_tools import OWN, SWITCHES, add_button, choose_handwriting, open_handwritings, open_settings, show_in
 from conftest import PROJECT, STAND_INS, Server
 from khatt.handwriting import imitation
 from khatt.server.app import ENGINE_FILES, LEARNING_FILES, WEB
@@ -67,7 +67,7 @@ def visit(site, prepare="() => {}"):
     page.set_default_timeout(20_000)
     page.errors = []
     page.on("pageerror", lambda error: page.errors.append(str(error)))
-    page.add_init_script(f"({prepare})()")
+    page.add_init_script(f"({SWITCHES})(); ({prepare})()")
     page.goto(site.address)
     expect(page.locator(".typing")).to_be_editable()
     return page

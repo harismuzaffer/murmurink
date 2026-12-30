@@ -39,11 +39,12 @@ every form of every letter. For English or Urdu choose the language in that wind
 - **Line**, **Paragraph** and **Title** at the top work while you speak and afterwards. The small bar shows where the
   next word will go.
 - The language beside **Start speaking** is the one you speak (Arabic, English or Urdu). You can change it while you speak; nothing
-  you say is lost. **Settings** at the top adds harakat to Arabic. About 1 word in 6 gets
+  you say is lost. Arabic is written with harakat, which **Settings** at
+  the top can switch off. About 1 word in 6 gets
   a wrong mark, mostly on its ending, so read them through.
-- **You may go on in another language**: pause for half a second first. Murmurink notices after about two seconds, writes the
+- **To go on in another language while you speak**, switch on "Follow my language" in **Settings**, and pause for half a second
+  before you change. Murmurink notices after about two seconds, writes the
   phrase again in that language, and starts a new line where the writing direction changes. One undo takes that line back.
-  **Settings** has a switch for it, "Follow my language".
 - Speak close to the microphone in a quiet room: other voices nearby can add false words.
 - Standard Arabic works best. Dialects are clearly weaker.
 

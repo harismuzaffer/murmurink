@@ -9,7 +9,8 @@ import { inMegabytes, t } from "./strings.js";
 const REMEMBER = "khatt-speech";
 // Each language is written in itself, so that its speakers find it in either interface.
 export const LANGUAGES = { ar: "العربية", en: "English", ur: "اردو" };
-const USUAL = { language: "ar", harakat: "off", fixes: "on", notice: "on" };
+const USUAL = { language: "ar", harakat: "on", fixes: "on", notice: "off" };
+const VERSION = 2; // of what is stored. Version 1 had no number, and other usual choices for harakat and notice
 
 export class SpeechOptions {
   // onChange(name, isStored) after the user has changed something, onOwnWords() for the list of own words, onAdd(language) to
@@ -41,7 +42,7 @@ export class SpeechOptions {
     for (const place of [menu, switches]) {
       place.addEventListener("change", ({ target }) => {
         this.set(target.name, target.value);
-        onChange(target.name, write(REMEMBER, JSON.stringify(this.chosen)));
+        onChange(target.name, write(REMEMBER, JSON.stringify({ version: VERSION, ...this.chosen })));
       });
     }
   }
@@ -85,7 +86,7 @@ export class SpeechOptions {
   get wishes() {
     return {
       language: this.language,
-      harakat: (this.language === "ar" || this.notices) && this.abilities.harakat && this.chosen.harakat === "on",
+      harakat: this.mayBeArabic && this.abilities.harakat && this.chosen.harakat === "on",
       ...(this.abilities.notice && { notice: this.notices }),
       ...(this.abilities.fixes && { fixes: this.hasFixes }),
     };
@@ -94,6 +95,11 @@ export class SpeechOptions {
   // Whether to follow the speaker into another language.
   get notices() {
     return this.abilities.notice && this.chosen.notice === "on";
+  }
+
+  // Only Arabic has harakat. Without it there is nothing to switch.
+  get mayBeArabic() {
+    return this.language === "ar" || this.notices;
   }
 
   get hasFixes() {
@@ -109,7 +115,7 @@ export class SpeechOptions {
     this.menu.replaceChildren(choiceGroup("language", t("speech_language"), choices, this.inUse));
 
     const parts = [];
-    if (harakat) parts.push(...this.switchFor("harakat"));
+    if (harakat && this.mayBeArabic) parts.push(...this.switchFor("harakat"));
     if (notice) parts.push(...this.switchFor("notice"), ...this.languagesToAdd());
     if (fixes) {
       const ownWords = make("button", { id: "own-words" }, make("span", {}, t("ownWords"), make("small", {}, t("ownWordsHelp"))));
@@ -152,6 +158,8 @@ function remembered() {
   } catch (error) {
     console.warn("The remembered speech settings are damaged", error);
   }
+  // Version 1 stored every choice as soon as one was changed, so these two say nothing about what the user wants.
+  if (stored && stored.version !== VERSION) stored = { ...stored, harakat: null, notice: null };
   const isSwitch = (value) => value === "on" || value === "off";
   const isKnown = { language: (value) => value in LANGUAGES, harakat: isSwitch, fixes: isSwitch, notice: isSwitch };
   return Object.fromEntries(Object.entries(USUAL).map(([name, usual]) =>

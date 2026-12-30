@@ -25,6 +25,8 @@ os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(BROWSERS)
 
 from playwright.sync_api import sync_playwright  # noqa: E402  (reads the path above)
 
+from browser_tools import SWITCHES  # noqa: E402
+
 FAKE_MICROPHONE = {
     "media.navigator.streams.fake": True,  # a tone instead of a device
     "media.navigator.audio.fake_frequency": 440,
@@ -119,6 +121,7 @@ def page(firefox, server):
     # Chromium also logs each request that fails, even where a test wants that.
     page.on("console", lambda line: page.errors.append(line.text)
             if line.type == "error" and not line.text.startswith("Failed to load resource") else None)
+    page.add_init_script(f"({SWITCHES})()")
     page.goto(server.address)
     yield page
     context.close()

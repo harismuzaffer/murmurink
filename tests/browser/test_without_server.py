@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import OWN, add_button, choose_handwriting, open_handwritings, open_settings, show_in, wait_until_still
+from browser_tools import OWN, SWITCHES, add_button, choose_handwriting, open_handwritings, open_settings, show_in, wait_until_still
 from device_page import NATIVE, DeviceFiles
 from khatt.fixes.expected import expected
 from khatt.handwriting import imitation
@@ -64,7 +64,7 @@ def device(firefox, files):
         page.on("websocket", lambda socket: page.sockets.append(socket.url))
         page.on("pageerror", lambda error: page.errors.append(str(error)))
         page.on("console", lambda line: page.errors.append(line.text) if line.type == "error" else None)
-        page.add_init_script(f"({prepare})(); ({APP})()")
+        page.add_init_script(f"({SWITCHES})(); ({prepare})(); ({APP})()")
         page.goto(files.address)
         expect(page.locator(".typing")).to_be_editable()
         page.expected_errors = errors
