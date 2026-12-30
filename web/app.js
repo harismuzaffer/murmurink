@@ -18,7 +18,7 @@ import { toPicture } from "./page-picture.js";
 import { Paper } from "./paper.js";
 import { Phone } from "./phone.js";
 import { Problem } from "./problem.js";
-import { saveFile } from "./save-file.js";
+import { backupName, saveFile } from "./save-file.js";
 import { SpeechOptions } from "./speech-options.js";
 import { forgetAll, read, write } from "./storage.js";
 import { Styles } from "./styles.js";
@@ -31,7 +31,7 @@ const QUIET_LEVEL = 0.002; // below this a microphone is muted or not the one be
 const QUIET_SECONDS = 5;
 const LOUD_LEVEL = 0.15; // fills the ring around the button
 
-const LASTING = ["cleared", "addingHarakat", "stillWorking", "firstDownload", "downloading"]; // messages that are true for as long as they stand
+const LASTING = ["cleared", "addingHarakat", "stillWorking", "slowDevice", "firstDownload", "downloading"]; // messages that are true for as long as they stand
 
 // On an empty page: what to do, in the language that is spoken and in its handwriting.
 const INVITATION = { ar: "تكلّم أو اكتب هنا.", en: "Speak or type here.", ur: "بولیں یا یہاں لکھیں۔" };
@@ -57,7 +57,9 @@ let isLeaving = false; // the text in this browser is removed, and must not be s
 const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: onMoved, buttons: find("writing-tools") });
 const phone = new Phone(paper);
 const layout = new Layout(paper.editor);
-const options = new SpeechOptions(find("speech-menu"), find("speech-choices"), { onChange: showSpeechChoice, onOwnWords: openOwnWords });
+const options = new SpeechOptions(find("speech-menu"), find("speech-choices"), {
+  onChange: showSpeechChoice, onOwnWords: openOwnWords, onAdd: addLanguage,
+});
 const fixes = new Fixes(paper, { onChange: onFixed, onMade: showFix, onBare: addMissingHarakat });
 const fixBubble = new FixBubble(fixes, find("sheet"));
 const offer = new Offer(find("offer"), { onLeft: () => speak.focus() });
@@ -71,7 +73,7 @@ const manageDialog = new ManageDialog({
   onRenamed: showRenamed,
   onRemoved: dropRemoved,
 });
-const ready = new GettingReady({ getWishes: () => options.wishes, say, complain, onChange: showTools });
+const ready = new GettingReady({ getWishes: () => options.wishes, say, complain, onChange: showTools, onReady: loadAbilities });
 new AccountMenu({ onPasswordChanged: () => say("passwordChanged"), onLeaving: stopKeeping });
 
 // --- Messages
@@ -249,6 +251,7 @@ function startNext(next, before) {
   paper.endRecording();
   next.recording = paper.startRecording(next.wishes.language);
   onTextChanged();
+  if (message?.key === "slowDevice") say("listening");
   next.connect();
 }
 
@@ -280,6 +283,10 @@ function newDictation() {
       setState("finishing");
     },
     onWaiting: () => dictation.reason || say("stillWorking"),
+    onSlow(isSlow) {
+      if (isSlow && !message?.problem) say("slowDevice");
+      if (!isSlow && message?.key === "slowDevice") say("listening");
+    },
     onEnd(problem) {
       const { next } = dictation;
       if (!next) finishSpeaking(dictation, problem);
@@ -424,7 +431,30 @@ find("backup-file").addEventListener("change", async ({ target }) => {
   if (!file) return;
   say("openingBackup");
   try {
-    useNew(await api.openBackup(file));
+    showOpened(await api.openBackup(file));
+  } catch (problem) {
+    complain(problem);
+  }
+});
+
+function showOpened({ handwritings, words, bad, isEverything }) {
+  if (!isEverything) {
+    useNew(handwritings[0]);
+    return;
+  }
+  saved.push(...handwritings);
+  if (!current && handwritings.length) choose(handwritings.at(-1).id); // as somebody who has just moved here expects
+  showChoices();
+  const isNew = handwritings.length || words;
+  const numbers = { hands: localNumber(handwritings.length), words: localNumber(words), bad: localNumber(bad) };
+  say(bad ? "everythingPartly" : isNew ? "everythingOpened" : "nothingNew", numbers);
+}
+
+find("save-everything").addEventListener("click", async () => {
+  find("hand-menu").hidePopover();
+  try {
+    const day = new Date().toLocaleDateString("sv"); // 2026-12-30
+    if (await saveFile(await api.backupAll(), backupName(`Murmurink ${day}`))) say("backupSaved");
   } catch (problem) {
     complain(problem);
   }
@@ -453,6 +483,12 @@ async function mustDownload() {
   }
 }
 
+// Another language to follow the speaker into.
+function addLanguage(language) {
+  closeMenus(); // the progress is below them
+  ready.start({ isChosen: true, also: language });
+}
+
 // In the app nobody expects a microphone that still listens behind other apps.
 document.addEventListener("visibilitychange", () => {
   if (isApp && document.hidden && state === "listening") dictation.stop();
@@ -464,6 +500,7 @@ async function showSpeechChoice(name, isStored) {
     useChosenLanguage();
   }
   showTools();
+  if (name === "notice" && options.notices && !ready.isNeeded) ready.start({ isChosen: true });
   if (name === "harakat") {
     if (options.wishes.harakat && !ready.isNeeded) await ready.start({ isChosen: true });
     await switchHarakat();

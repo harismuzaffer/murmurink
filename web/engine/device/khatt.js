@@ -8,7 +8,7 @@
 import { callWorker } from "../calls.js";
 import { Inker } from "../ink/inker.js";
 import { hasSpace, length } from "../like-python.js";
-import { pack, unpack } from "../store/backup.js";
+import { pack, packAll, unpack } from "../store/backup.js";
 import { problem } from "../store/problems.js";
 import { Saved, keepSafe, storageRoom } from "../store/saved.js";
 import { Problem } from "../../problem.js";
@@ -28,6 +28,7 @@ export class DeviceKhatt {
     khatt.words = callWorker(new URL("./words-worker.js", import.meta.url));
     khatt.speech = null; // { language, engine, signal }: a promise of the recogniser for one language; `signal` stops its download
     khatt.hasHarakat = false; // their model is in memory
+    khatt.following = null; // { from, files }: with what recordings in the language `from` follow the speaker; see parts.loadFollowing
     khatt.learning = new Learning({
       learn: parts.learnHandwriting, inker: khatt.inker, save: (learned) => khatt.addHandwriting(learned),
       makeRoom: () => khatt.makeRoom(),
@@ -46,7 +47,7 @@ export class DeviceKhatt {
   makeApi() {
     const { saved, inker, learning } = this;
     return {
-      abilities: async () => ({ ...(await this.abilities()), fixes: true }),
+      abilities: async () => ({ ...(await this.abilities()), fixes: true, downloads: await this.parts.downloads?.() }),
       addHarakat: (words) => this.addHarakat(words),
       ownWords: () => saved.words(),
       keepOwnWords: (words) => saved.keepWords(words),
@@ -63,7 +64,8 @@ export class DeviceKhatt {
       discard: async (id) => learning.discard(id),
       save: (id, name) => learning.keep(id, name),
       backup: async (id) => (await this.exportHandwriting(id)).file,
-      openBackup: (file) => this.importHandwriting(file),
+      backupAll: () => this.exportAll(),
+      openBackup: (file) => this.importBackup(file),
     };
   }
 
@@ -102,28 +104,65 @@ export class DeviceKhatt {
 
   // --- Getting ready
 
-  // Bytes to download for { language, harakat }; what is in memory needs none. The app has everything.
-  async missing({ language, harakat }) {
+  // Bytes to download for { language, harakat, notice, also }; what is in memory needs none. The app has everything.
+  // `notice`: to follow the speaker into the other languages that are there. `also`: a language to add to those.
+  async missing({ language, harakat, notice, also }) {
     if (!this.parts.missing) return 0;
     const isLoaded = this.speech?.language === language && this.speech.isLoaded;
-    return this.parts.missing({ language: isLoaded ? null : language, harakat: harakat && !this.hasHarakat });
+    const follow = { from: language, also, isWanted: notice };
+    return this.parts.missing({ language: isLoaded ? null : language, harakat: harakat && !this.hasHarakat, follow });
   }
 
-  // Gets both ready. onProgress(done, total) counts the bytes of both together. Resolves to { isKept }: whether the browser
-  // has kept them for the next visit.
-  async getReady({ language, harakat }, { onProgress = () => {}, signal } = {}) {
-    const total = await this.missing({ language, harakat });
-    let speech = 0; // bytes
-    const engine = await this.useLanguage(language, { signal, onProgress: (done) => onProgress(speech = done, total) });
+  // Gets all of it ready. onProgress(done, total) counts the bytes of everything together. Resolves to { isKept }: whether
+  // the browser has kept it for the next visit.
+  async getReady({ language, harakat, notice, also }, { onProgress = () => {}, signal } = {}) {
+    const total = await this.missing({ language, harakat, notice, also });
+    let [before, now] = [0, 0]; // bytes
+    const count = { signal, onProgress: (done) => onProgress(before + (now = done), total) };
+    const next = () => ([before, now] = [before + now, 0]);
+    const engine = await this.useLanguage(language, count);
+    next();
     if (harakat && this.parts.loadHarakat) {
       try {
-        await this.parts.loadHarakat({ signal, onProgress: (done) => onProgress(speech + done, total) });
+        await this.parts.loadHarakat(count);
         this.hasHarakat = true;
       } catch (error) { // speech works without them, and whatever adds them later tells the user about the problem
         if (!signal?.aborted) console.warn("Harakat could not be got ready", error);
       }
+      next();
     }
-    return { isKept: engine.isKept ?? true };
+    let isKept = engine.isKept ?? true;
+    if (notice && this.parts.loadFollowing) {
+      try {
+        isKept = (await this.loadFollowing(language, also, count)) && isKept;
+      } catch (error) {
+        if (also) throw error; // the user waits for it
+        if (!signal?.aborted) console.warn("The speaker cannot be followed now", error);
+      }
+    }
+    return { isKept };
+  }
+
+  // Gives the recogniser what it needs to follow a speaker who begins in `language`. Resolves to whether the browser keeps it.
+  async loadFollowing(language, also = null, options = {}) {
+    const { files, isKept } = await this.parts.loadFollowing({ from: language, also, isWanted: true }, options);
+    this.following = { from: language, files };
+    if (this.speech?.language === language) (await this.speech.engine).follow(files);
+    return isKept;
+  }
+
+  // The recogniser for a new recording. It may be needed in another language than the one that getReady() was called for.
+  async speechFor(language, notice) {
+    const engine = await this.useLanguage(language);
+    if (notice && this.parts.loadFollowing && this.following?.from !== language) {
+      try {
+        await this.loadFollowing(language);
+      } catch (error) {
+        console.warn("The speaker cannot be followed now", error);
+        this.following = { from: language, files: null }; // the next recording need not wait for it again
+      }
+    }
+    return engine;
   }
 
   // In a browser, learning needs more memory than all the rest together, and a phone closes a page that takes too much. So the
@@ -147,7 +186,9 @@ export class DeviceKhatt {
     const before = this.speech?.engine;
     const load = async () => {
       (await before?.catch(() => null))?.close(); // first, because two of them take twice the memory
-      return this.parts.loadEngine({ language, onProgress, signal });
+      const engine = await this.parts.loadEngine({ language, onProgress, signal });
+      if (this.following?.from === language) engine.follow(this.following.files);
+      return engine;
     };
     const mine = { language, engine: load(), signal, isLoaded: false };
     this.speech = mine;
@@ -165,7 +206,7 @@ export class DeviceKhatt {
       inker: this.inker,
       words: this.words,
       abilities: () => this.abilities(),
-      speechFor: (language) => this.useLanguage(language),
+      speechFor: (language, notice) => this.speechFor(language, notice),
       ownWords: () => this.saved.words().catch((error) => {
         console.error("The user's own words could not be read", error);
         return [];
@@ -189,17 +230,32 @@ export class DeviceKhatt {
     return pack(await this.saved.handwriting(id), await this.saved.files(id));
   }
 
-  // Brings back an exported file as a new handwriting. Throws a Problem if it is anything else.
-  async importHandwriting(file) {
-    const { profile, ink, ...details } = await unpack(file);
-    try {
-      await this.inker.check({ profile, ink });
-    } catch (error) {
-      throw problem("bad_backup", error);
+  // Everything of the user, as a Blob.
+  async exportAll() {
+    const handwritings = [];
+    for (const one of await this.saved.handwritings()) handwritings.push({ ...one, ...(await this.saved.files(one.id)) });
+    return packAll(handwritings, await this.saved.words());
+  }
+
+  // Brings back a saved file of either kind: { handwritings, words, bad, isEverything }, with the new handwritings, the number of
+  // new words, and the number of handwritings that cannot be read. Throws a Problem if the file is anything else.
+  async importBackup(file) {
+    const { handwritings, words, isEverything } = await unpack(file);
+    const good = [];
+    for (const one of handwritings) {
+      try {
+        await this.inker.check(one);
+        good.push(one);
+      } catch (error) {
+        if (!isEverything) throw problem("bad_backup", error);
+        console.warn("A handwriting in the backup cannot be read", error); // the others can
+      }
     }
-    const added = await this.saved.add({ ...details, profile, ink });
+    const added = isEverything
+      ? await this.saved.addAll(good, words)
+      : { handwritings: [await this.saved.add(good[0])], words: 0 };
     keepSafe(); // may ask the user, so nothing waits for it
-    return added;
+    return { ...added, bad: handwritings.length - good.length, isEverything };
   }
 
   // Whether the browser promises to keep the data. Firefox asks the user, so call this after a click.

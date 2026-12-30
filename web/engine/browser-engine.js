@@ -8,12 +8,13 @@ import { EngineFiles, FileProblem } from "./files.js";
 import { TextMessages } from "./text-messages.js";
 
 const SIGN_OF_LIFE = 2000; // ms between "working" messages while the last words are worked out
-const SLOW = 5; // seconds of audio not read yet at which the page is asked to stop: the device cannot keep up
+// Seconds of audio not read yet
+const SLOW = 5; // at which the user is told that the device is slow,
+const CAUGHT_UP = 1; // that it is not any more,
+const TOO_SLOW = 30; // and at which the page is asked to stop, as on the server: the device cannot keep up
 const ARABIC = "ar";
 
 export class BrowserEngine {
-  patience = SLOW;
-
   // onProgress(done, total) counts downloaded bytes. Throws a FileProblem, or an Error if the engine does not start.
   // `threads` limits their number, for measurements. `signal` stops a download.
   static async load({ folder, language, harakat = false, onProgress, signal, threads = Infinity }) {
@@ -36,6 +37,7 @@ export class BrowserEngine {
   static async start({ folder, language, harakat, onProgress, signal }, program) {
     const engine = new BrowserEngine();
     engine.language = language;
+    engine.languages = [language]; // that a recording may be in
     const files = await EngineFiles.open(folder);
     const speech = BrowserEngine.filesFor(language, program);
     const marks = harakat && language === ARABIC ? ["harakat-engine", "harakat", "characters"] : [];
@@ -66,8 +68,17 @@ export class BrowserEngine {
     return engine;
   }
 
+  // The files with which a recording can follow the speaker, as Blobs: `detector`, `voice` and the packs of other languages.
+  // Null: it cannot.
+  follow(files) {
+    const { detector, voice, ...packs } = files ?? {};
+    this.languages = [this.language, ...Object.keys(packs).filter((one) => one !== this.language)];
+    this.speech.postMessage({ type: "follow", files: files ?? {} });
+  }
+
   // One recording. Only one at a time: a new one ends the one before.
-  // Its start message may have `expected`: a list of phrases that are likely to be said.
+  // Its start message may have `expected`: a list of phrases that are likely to be said, and `notice`, to follow the speaker
+  // into other languages, with `others`: what is expected in each of them.
   // onWork({ seconds, ms, memory, behind, isReading, level }) tells how long each step took, whether all open words were read
   // again, and the level of pace.js.
   // onTranscript({ settled, newest, times }, isFinal) gets the words with the [start, end] of the settled ones.
@@ -96,7 +107,9 @@ class EngineSocket {
     this.readyState = WebSocket.CONNECTING;
     this.texts = new TextMessages();
     this.sent = 0; // samples given to the worker
+    this.done = 0; // seconds that it has read
     this.isStopped = false;
+    this.isSlow = false;
     this.isFinal = false;
     this.words = null; // the newest state that the harakat have not seen
     this.isMarking = false;
@@ -115,6 +128,7 @@ class EngineSocket {
     if (typeof message !== "string") {
       this.sent += message.byteLength / 2;
       this.engine.speech.postMessage({ type: "audio", pcm: message });
+      this.watch(); // not only after an answer: the worker may be busy with one step for a long time
       return;
     }
     const order = JSON.parse(message);
@@ -122,15 +136,21 @@ class EngineSocket {
     if (order.type === "stop") this.stop();
   }
 
-  start({ language = ARABIC, harakat = false, expected = [] }) {
+  start({ language = ARABIC, harakat = false, expected = [], notice = false, others = {} }) {
     if (language !== this.engine.language) { // the page loads the engine for its language first
       this.answer({ type: "error", code: "bad_request" });
       this.close();
       return;
     }
     this.wantsHarakat = Boolean(harakat && this.engine.harakat);
-    this.engine.speech.postMessage({ type: "start", id: this.id, language, expected });
+    this.engine.speech.postMessage({ type: "start", id: this.id, language, expected, others: notice ? this.expectedIn(others) : null });
     if (this.wantsHarakat) this.engine.harakat.postMessage({ type: "start", id: this.id });
+  }
+
+  // What is expected in each language that the engine can follow into; null if there is none.
+  expectedIn(others) {
+    const languages = this.engine.languages.filter((one) => one !== this.engine.language);
+    return languages.length ? Object.fromEntries(languages.map((one) => [one, others[one] ?? []])) : null;
   }
 
   stop() {
@@ -147,15 +167,30 @@ class EngineSocket {
       return;
     }
     if (data.type === "heard") {
-      const behind = this.sent / 16000 - data.seconds;
+      this.done = data.seconds;
       this.engine.memory = data.memory; // grows during the first recording
-      this.onWork({ ...data, behind });
-      if (behind > this.engine.patience && !this.isStopped && !this.wasAsked) {
-        this.wasAsked = true;
-        this.answer({ type: "please_stop", code: "too_slow" });
-      }
+      this.onWork({ ...data, behind: this.behind });
+      this.watch();
     }
     if (data.transcript) this.write(data.transcript, data.type === "finished");
+  }
+
+  // Seconds of sound that the worker has not read yet.
+  get behind() {
+    return this.sent / 16000 - this.done;
+  }
+
+  // Tells the user early that the device is slow, and gives it time to catch up.
+  watch() {
+    const { behind } = this;
+    if (this.isStopped) return;
+    const isSlow = behind > (this.isSlow ? CAUGHT_UP : SLOW);
+    if (isSlow !== this.isSlow) this.answer({ type: "slow", is_slow: isSlow });
+    this.isSlow = isSlow;
+    if (behind > TOO_SLOW && !this.wasAsked) {
+      this.wasAsked = true;
+      this.answer({ type: "please_stop", code: "too_slow" });
+    }
   }
 
   write(transcript, isFinal) {

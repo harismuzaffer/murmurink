@@ -42,7 +42,6 @@ export class NativeEngine extends BrowserEngine {
     const { languages } = await bridge.ask("abilities");
     const { ms, memory } = await bridge.ask("load", { language });
     const engine = new NativeEngine();
-    engine.patience = 30; // seconds, as on the server: a phone that is busy for a moment catches up, and no sound is lost meanwhile
     engine.language = language;
     engine.languages = languages;
     engine.loadTime = ms;
@@ -52,16 +51,10 @@ export class NativeEngine extends BrowserEngine {
     return engine;
   }
 
-  // As in BrowserEngine, but words come only through onTranscript. The start message may also have `notice`, to follow the
-  // speaker into other languages, and `others`: what is expected in each of them.
+  // As in BrowserEngine, but words come only through onTranscript.
   connect(options) {
     const socket = super.connect(options);
-    const [start, answer] = [socket.start.bind(socket), socket.answer.bind(socket)];
-    socket.start = (order) => {
-      const others = this.languages.filter((one) => one !== order.language).map((one) => [one, order.others?.[one] ?? []]);
-      this.speech.others = order.notice && others.length ? Object.fromEntries(others) : null;
-      start(order);
-    };
+    const answer = socket.answer.bind(socket);
     socket.answer = (message) => message.type !== "text" && answer(message);
     return socket;
   }

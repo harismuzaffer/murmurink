@@ -1,6 +1,6 @@
 // A recording that follows the speaker into another language: the part of khatt/speech/noticing.py that says which words are
-// shown and settled. What listens and decides is android/engine/rust/engine/src/following.rs. tests/android/engine/
-// compares both parts with Python: change them together.
+// shown and settled. What listens and decides is android/engine/rust/engine/src/following.rs, for the
+// app and for the browser. tests/android/engine/ and tests/engine/ compare them with Python: change them together.
 import { Recording } from "./recording.js";
 import { PAUSE_AFTER, PAUSE_OVERLAP, Settler, isSameList } from "./settling.js";
 
@@ -86,6 +86,8 @@ export class FollowingRecording extends Recording {
   }
 
   apply(events) {
+    // The session of the browser tells it here; that of the app has sent it with its answer.
+    if (this.session.hold !== undefined) this.holdAfter(this.session.hold);
     let next = 0;
     for (const [i, event] of events.entries()) {
       if (event.type !== "turn") continue;

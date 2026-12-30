@@ -10,24 +10,59 @@ export { learnHandwriting } from "./learning/learn.js";
 
 const FOLDER = "/engine-files/"; // models/browser/
 const LANGUAGES = ["ar", "en", "ur"];
+const DETECTOR = "detector"; // names the language of a sound
 const HARAKAT = { program: "harakat-engine", model: "harakat", characters: "characters" }; // names in the manifest
 
-// What can be used. Without a connection these are the languages of the last visit. This recogniser cannot notice that
-// somebody goes over to another language.
+// What can be used. Without a connection these are the languages of the last visit.
 export async function abilities() {
   const files = await EngineFiles.open(FOLDER);
+  const languages = offered(files);
   return {
-    languages: LANGUAGES.filter((language) => files.has(language)),
+    languages,
     harakat: Object.values(HARAKAT).every((name) => files.has(name)),
-    notice: false,
+    notice: files.has(DETECTOR) && languages.length > 1,
   };
 }
 
-// Bytes to download before `language` (or null) and, if wanted, harakat can be used.
-export async function missing({ language, harakat }) {
+const offered = (files) => LANGUAGES.filter((language) => files.has(language));
+
+// Languages that are not downloaded, with the bytes that it takes to follow the speaker into them.
+export async function downloads() {
+  const files = await EngineFiles.open(FOLDER);
+  const sizes = {};
+  for (const language of offered(files)) {
+    if (await files.missing([language])) sizes[language] = await files.missing([...BrowserEngine.filesFor(language), DETECTOR]);
+  }
+  return sizes;
+}
+
+// Bytes to download before `language` (or null) and, if wanted, harakat can be used, and the speaker be followed into other
+// languages: `follow` as for loadFollowing().
+export async function missing({ language, harakat, follow }) {
   checkBrowser();
   const files = await EngineFiles.open(FOLDER);
-  return files.missing([...(language ? BrowserEngine.filesFor(language) : []), ...(harakat ? Object.values(HARAKAT) : [])]);
+  return files.missing([...new Set([
+    ...(language ? BrowserEngine.filesFor(language) : []), ...(harakat ? Object.values(HARAKAT) : []), ...(await toFollow(files, follow)),
+  ])]);
+}
+
+// The files that recordings in `from` need to follow the speaker: into each language that the browser has already, and into
+// `also`, which the user wants to add. None if there is nothing to follow into.
+async function toFollow(files, { from, also = null, isWanted }) {
+  if (!isWanted || !files.has(DETECTOR)) return [];
+  const others = [];
+  for (const language of offered(files)) {
+    if (language !== from && (language === also || !(await files.missing([language])))) others.push(language);
+  }
+  return others.length ? [DETECTOR, "voice", ...others] : [];
+}
+
+// Gets them: { files, isKept }, where `files` are Blobs by name for BrowserEngine.follow(), or null. The other options are
+// those of loadEngine.
+export async function loadFollowing(follow, { onProgress, signal } = {}) {
+  const files = await EngineFiles.open(FOLDER);
+  const blobs = await files.load(await toFollow(files, follow), onProgress, signal);
+  return { files: DETECTOR in blobs ? blobs : null, isKept: files.isKept };
 }
 
 // The recogniser for one language. onProgress(done, total) counts downloaded bytes, `signal` stops the download.

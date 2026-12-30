@@ -13,8 +13,8 @@ const DAY_ONE = 0x21; // 1 January 1980. The real time would be one more thing t
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 // The files of a ZIP as a Map from name to bytes. Throws an Error if there are more than `most` files, if they are
-// larger than `largest` bytes together, or if anything is damaged.
-export async function readZip(bytes, { most, largest }) {
+// larger than `largest` bytes together or one is larger than `largestPart`, or if anything is damaged.
+export async function readZip(bytes, { most, largest, largestPart = largest }) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const end = findEnd(view);
   const count = view.getUint16(end + 10, true);
@@ -34,7 +34,7 @@ export async function readZip(bytes, { most, largest }) {
     if (entry.flags & 1) throw new Error("the file is encrypted");
     if (files.has(entry.name)) throw new Error("two parts have the same name");
     room -= entry.size;
-    if (room < 0) throw new Error("the file is too large");
+    if (room < 0 || entry.size > largestPart) throw new Error("the file is too large");
     files.set(entry.name, await unpack(bytes, view, entry));
     place += 46 + name + extra + comment;
   }

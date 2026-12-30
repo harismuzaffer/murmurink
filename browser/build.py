@@ -41,6 +41,8 @@ THREADS = " ".join(["-C target-feature=+atomics,+bulk-memory,+mutable-globals", 
     "--shared-memory", "--import-memory", f"--initial-memory={64 * MEGABYTE}", f"--max-memory={512 * MEGABYTE}",
     "--export=__wasm_init_tls", "--export=__tls_size", "--export=__stack_pointer"))])
 PART = 4 * MEGABYTE  # before compression
+NATIVE = HERE.parent / "android" / "engine" / "rust" / "engine" / "src"
+SHARED = ("following.rs", "messages.rs", "reading.rs")  # how the speaker is followed into another language
 
 
 def run(*command: str, folder: Path, **environment: str) -> None:
@@ -57,6 +59,8 @@ def build_programs(folder: Path) -> dict[str, bytes]:
     shutil.copytree(speech.FOLDER / "source", source)  # has khatt/speech/tinyasr.patch already
     run("git", "apply", str(HERE / "browser.patch"), folder=source, GIT_CEILING_DIRECTORIES=str(folder.parent))
     shutil.copytree(HERE / "port", folder / "port", ignore=shutil.ignore_patterns("target"))
+    for file in SHARED:
+        shutil.copy(NATIVE / file, folder / "port" / "src")
     shutil.copytree(HERE / "harakat", folder / "harakat", ignore=shutil.ignore_patterns("target"))
     built = {"harakat-engine": compile_rust(folder / "harakat", "khatt_harakat.wasm", SIMD)}
     for name, features in FEATURES.items():
@@ -100,6 +104,8 @@ def models() -> dict[str, bytes]:
     """The model files, by the name that the page asks for."""
     files = {language: (speech.FOLDER / speech.PACKS[language]).read_bytes() for language in speech.languages()}
     files["voice"] = (speech.FOLDER / "silero_vad.onnx").read_bytes()
+    if speech.detector().exists():
+        files["detector"] = speech.detector().read_bytes()
     if harakat.installed():
         files["harakat"] = harakat_weights()
         files["characters"] = (harakat.FOLDER / harakat.CHARACTERS).read_bytes()

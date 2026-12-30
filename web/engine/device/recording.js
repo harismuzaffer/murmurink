@@ -9,7 +9,7 @@ const SIGN_OF_LIFE = 2000; // ms between "working" messages while the recogniser
 const BEHIND = 0.5; // seconds of audio that wait to be recognised, at which harakat pause
 
 export class DeviceSocket {
-  // `parts` are { inker, words, abilities(), speechFor(language), ownWords(), addHarakat(words), log }.
+  // `parts` are { inker, words, abilities(), speechFor(language, notice), ownWords(), addHarakat(words), log }.
   constructor(parts) {
     this.parts = parts;
     this.readyState = WebSocket.CONNECTING;
@@ -63,7 +63,7 @@ export class DeviceSocket {
     if (this.handwriting !== null) {
       this.parts.inker.open(this.handwriting).catch((error) => this.parts.log("No ink for this recording", error));
     }
-    const [engine, ownWords] = await Promise.all([this.parts.speechFor(language), this.parts.ownWords()]);
+    const [engine, ownWords] = await Promise.all([this.parts.speechFor(language, notice), this.parts.ownWords()]);
     if (this.readyState !== WebSocket.OPEN) return;
     const port = harakat && mayBeArabic && canMark ? this.openHarakat() : null;
     await this.parts.words.ask("start", { language, wantsFixes: fixes, harakat: port, ownWords }, port ? [port] : []);

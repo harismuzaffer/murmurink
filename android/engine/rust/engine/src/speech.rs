@@ -6,16 +6,17 @@ use crate::log::log;
 use crate::files::{DETECTOR, Files, VOICE, damaged, pack_of};
 use crate::following::Follower;
 use crate::memory;
-use crate::messages::{Problem, Reply, call_of, count_of, failed, guarded, text_of, texts_of};
+use crate::messages::{Problem, Reply, call_of, count_of, failed, guarded, text_of};
+pub use crate::reading::{Manner, Reader};
+use crate::reading::pace_of;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{Builder, JoinHandle};
 use std::time::Instant;
-use tinyasr::{Event, Models, Options, Pace, SAMPLE_RATE, Session, Word, lid};
+use tinyasr::{Models, SAMPLE_RATE, lid};
 
-const EXPECTED_BONUS: f32 = 1.25; // as in khatt/speech/tinyasr.py; the measurements are in docs/tickets/S3.md
 const LANGUAGE: &str = "language";
 
 enum Order {
@@ -278,99 +279,23 @@ impl Shelf {
 
     /// Begins to read in a language.
     pub fn reader(&mut self, language: &str, manner: &Manner) -> Result<Reader, Problem> {
-        let pack = self.pack(language)?;
-        // SAFETY: only the lifetime is changed. The Reader keeps the pack alive, and its session is dropped first.
-        let lent: &'static Models = unsafe { &*Arc::as_ptr(&pack) };
-        // A clock that stands still makes the result independent of the computer's speed; only tests ask for it.
-        let clock = manner.is_still.then(|| Box::new(|| 0.0) as Box<dyn Fn() -> f64>);
-        let mut session = Session::new(lent, language, Options { clock, ..Options::default() })
-            .map_err(|reason| Problem::new("speech_failed", reason))?;
-        if let Some(pace) = manner.pace {
-            session.set_pace(pace);
-        }
-        if let Some(expected) = manner.expected.get(language).filter(|expected| !expected.is_empty()) {
-            let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
-            session.set_context_phrases(&expected, EXPECTED_BONUS);
-        }
-        Ok(Reader { session, _pack: pack })
+        Reader::begin(self.pack(language)?, language, manner)
     }
 
     /// What a start message asks for. With `others`, languages and what is expected in each, it follows the speaker.
     fn open(&mut self, message: &Value) -> Result<Source, Problem> {
         let language = text_of(message, LANGUAGE)?;
-        let mut manner = Manner {
-            expected: HashMap::from([(language.to_owned(), texts_of(message, "expected")?)]),
-            pace: message.get("pace").map(|_| pace_of(message)).transpose()?,
-            is_still: message.get("still").and_then(Value::as_bool).unwrap_or(false),
-        };
-        let none = serde_json::Map::new();
-        let others = message.get("others").map_or(Some(&none), Value::as_object);
-        let others = others.ok_or_else(|| Problem::bad("\"others\" must be an object"))?;
-        for (other, _) in others.iter().filter(|(other, _)| *other != language) {
+        let still = message.get("still").and_then(Value::as_bool).unwrap_or(false);
+        // A clock that stands still makes the result independent of the computer's speed; only tests ask for it.
+        let manner = Manner::of(message, still.then_some(|| 0.0))?;
+        for other in manner.expected.keys() {
             pack_of(other).ok_or_else(|| Problem::bad(format!("unknown language {other:?}")))?;
-            manner.expected.insert(other.clone(), texts_of(&message["others"], other)?);
         }
         if manner.expected.len() == 1 {
             return Ok(Source::One(self.reader(language, &manner)?));
         }
         Ok(Source::Any(Box::new(Follower::new(language, manner, self)?)))
     }
-}
-
-/// How a recording is read, in whichever language.
-pub struct Manner {
-    /// By language: phrases that are likely to be said.
-    pub expected: HashMap<String, Vec<String>>,
-    pub pace: Option<Pace>,
-    pub is_still: bool,
-}
-
-/// Reads sound in one language.
-pub struct Reader {
-    pub session: Session<'static>,
-    _pack: Arc<Models>, // after the session, which uses it: fields are dropped in this order
-}
-
-impl Reader {
-    pub fn push(&mut self, sound: &[f32]) -> Vec<Value> {
-        self.session.push(sound).iter().map(as_json).collect()
-    }
-
-    pub fn finish(&mut self) -> Vec<Value> {
-        self.session.finish().iter().map(as_json).collect()
-    }
-}
-
-/// The same form as `events_json` in TinyASR's ffi.rs, which the browser gets.
-fn as_json(event: &Event) -> Value {
-    let words = |words: &[Word]| -> Value { words.iter().map(|word| json!({ "text": word.text, "start": rounded(word.start), "end": rounded(word.end) })).collect() };
-    match event {
-        Event::Commit(all) => json!({ "type": "commit", "words": words(all) }),
-        Event::Replace(all) => json!({ "type": "replace", "words": words(all) }),
-        Event::Partial { open, tail } => json!({ "type": "partial", "open": words(open), "tail": words(tail) }),
-        Event::Eou { at, p } => json!({ "type": "eou", "at": rounded(*at), "p": p }),
-    }
-}
-
-/// Hundredths of a second.
-fn rounded(seconds: f32) -> f64 {
-    let hundredths = (seconds.abs() as f64 * 100.0 + 0.5).floor() / 100.0;
-    if seconds < 0.0 { -hundredths } else { hundredths }
-}
-
-/// The values of web/engine/pace.js, in seconds but `rest`. As `tinyasr_session_set_pace` in browser/browser.patch.
-fn pace_of(message: &Value) -> Result<Pace, Problem> {
-    const FRAME: i64 = SAMPLE_RATE as i64 / 25; // whole frames, because the kept audio is cut at them
-    let number = |name: &str| {
-        let value = message.get("pace").and_then(|pace| pace.get(name)).and_then(Value::as_f64);
-        value.filter(|value| (0.0..=60.0).contains(value)).ok_or_else(|| Problem::bad(format!("the pace has no valid {name:?}")))
-    };
-    let samples = |name: &str| Ok::<i64, Problem>((number(name)? * 25.0).round() as i64 * FRAME);
-    Ok(Pace {
-        context: samples("context")?, cap: samples("cap")?, refresh: samples("refresh")?, rest: number("rest")?,
-        short: samples("short")?, whole: samples("whole")?, turn: samples("turn")?, chunk: samples("chunk")?,
-        peek: samples("peek")?, peek_step: samples("peekStep")?, may_skip_stream: false, // as in tinyasr.js
-    })
 }
 
 fn milliseconds(began: Instant) -> f64 {

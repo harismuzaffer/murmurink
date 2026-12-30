@@ -1,10 +1,19 @@
 //! TinyASR for the browser: its C interface (include/tinyasr.h), plus loading, memory that JavaScript can fill and a clock.
+//! follow.rs adds recordings that follow the speaker into another language.
 //!
-//! Follows web/wasm/src/lib.rs of TinyASR (GPL-3.0-or-later), without the parts for threads and language detection.
+//! Follows web/wasm/src/lib.rs of TinyASR (GPL-3.0-or-later).
 #![allow(unsafe_code)]
 
 use std::alloc::{Layout, alloc, dealloc};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+mod follow;
+mod speech;
+// build.py takes these three from the engine of the Android app, so that the rules exist once.
+mod following;
+#[allow(dead_code)] // the browser needs only a part of it
+mod messages;
+mod reading;
 
 pub use tinyasr; // keeps its exported functions in the module
 
@@ -36,12 +45,15 @@ pub unsafe extern "C" fn khatt_free(memory: *mut u8, size: usize) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn khatt_load(vad: *const u8, size: usize) -> *mut tinyasr::Models {
     match tinyasr::Models::load_from_host(unsafe { std::slice::from_raw_parts(vad, size) }) {
-        Ok(models) => Box::into_raw(Box::new(models)),
-        Err(reason) => {
-            *ERROR.lock().unwrap() = format!("{reason}\0");
-            std::ptr::null_mut()
-        }
+        Ok(models) => Arc::into_raw(Arc::new(models)).cast_mut(), // follow.rs shares it
+        Err(reason) => failed(reason),
     }
+}
+
+/// Keeps the reason for `khatt_error`.
+fn failed<T>(reason: &str) -> *mut T {
+    *ERROR.lock().unwrap() = format!("{reason}\0");
+    std::ptr::null_mut()
 }
 
 /// The reason of the last failure, valid until the next one.
@@ -57,6 +69,10 @@ unsafe extern "C" {
 }
 
 extern "C" fn clock() -> f64 {
+    seconds()
+}
+
+fn seconds() -> f64 {
     // SAFETY: a JavaScript function without arguments.
     unsafe { now() }
 }
@@ -72,6 +88,17 @@ pub extern "C" fn khatt_clock() -> extern "C" fn() -> f64 {
 #[cfg(target_feature = "atomics")]
 mod threads {
     use core::ffi::c_void;
+
+    /// Runs task(0), task(1)... on all threads, for models that no pointer from JavaScript leads to.
+    pub fn share(count: usize, task: &(dyn Fn(usize) + Sync)) {
+        unsafe extern "C" fn run(context: *mut c_void, number: usize) {
+            // SAFETY: `context` is the `&task` below, which lives until `share_out` returns.
+            let task = unsafe { &*(context as *const &(dyn Fn(usize) + Sync)) };
+            task(number);
+        }
+        // SAFETY: `share_out` runs every share before it returns.
+        unsafe { share_out(count, run as Task as usize, &raw const task as *mut c_void) }
+    }
 
     /// One share of a step, as in tinyasr.h: task(context, number).
     type Task = unsafe extern "C" fn(*mut c_void, usize);

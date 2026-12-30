@@ -1,7 +1,7 @@
 // Runs HoldingSettler on cases from test_native_engine.py: `node following.mjs < cases.json`. Each case is a list of steps:
 // ["update", now, words, committed, hold] or ["readAgain", start], and at last ["finish", words].
 import { readFileSync } from "node:fs";
-import { HoldingSettler } from "../../../web/engine/native-following.js";
+import { HoldingSettler } from "../../../web/engine/following.js";
 
 const answers = JSON.parse(readFileSync(0)).map((steps) => {
   const settler = new HoldingSettler();

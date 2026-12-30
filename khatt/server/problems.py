@@ -37,6 +37,7 @@ MESSAGES = {
     "bad_own_words": "Murmurink can remember at most 500 words of your own, each with 1 to 60 characters.",
     "not_found": "This handwriting no longer exists.",
     "unreadable_handwriting": "This saved handwriting can no longer be read. Delete it and add it again.",
+    "too_much_to_save": "This is too much for one file. Save the handwritings one by one, under “Manage my handwritings”.",
     "too_many_handwritings": "You have {limit} handwritings, which is the most Murmurink keeps for one person. Delete one first.",
     "preview_gone": "This preview is no longer there. Learn the handwriting again from your photos.",
     "not_ready": "This handwriting is not ready to be saved.",

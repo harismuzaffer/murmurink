@@ -1,5 +1,5 @@
 // Holds the native engine up for a while, as a busy phone would, while the page goes on sending sound:
-// `node held.mjs clip.wav SECONDS` plays the clip once calmly and once so. Prints JSON: what the page was asked, how far
+// `node held.mjs clip.wav SECONDS` plays the clip once calmly and once so. Prints JSON: what the page was asked, when it was told that the device is slow, how far
 // behind the engine was, how many seconds were sent and read, and both texts.
 import { readFileSync } from "node:fs";
 import { startEngine } from "./native.mjs";
@@ -18,7 +18,7 @@ const sound = wav.subarray(wav.indexOf("data") + 8);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function play(isHeld) {
-  const result = { asked: [], behind: 0, read: 0 };
+  const result = { asked: [], slow: [], behind: 0, read: 0 };
   const socket = engine.connect({
     onWork({ behind, seconds }) {
       result.behind = Math.max(result.behind, behind);
@@ -29,8 +29,9 @@ async function play(isHeld) {
     },
   });
   socket.onmessage = ({ data }) => {
-    const { type, code } = JSON.parse(data);
-    if (type !== "working") result.asked.push(code);
+    const { type, code, is_slow: isSlow } = JSON.parse(data);
+    if (type === "slow") result.slow.push(isSlow);
+    else if (type !== "working") result.asked.push(code);
   };
   const isClosed = new Promise((resolve) => (socket.onclose = resolve));
   await new Promise((resolve) => (socket.onopen = resolve));

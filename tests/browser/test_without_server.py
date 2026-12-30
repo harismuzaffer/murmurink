@@ -222,7 +222,7 @@ def test_a_backup_out_and_in(device, tmp_path, hand):
     expect(other.locator("#message")).to_contain_text("Pen: أ/ب")
     assert len(other.locator(OWN).all()) == 1
     other.locator("#backup-file").set_input_files(PHOTO)
-    expect(other.locator("#message")).to_contain_text("not a handwriting saved by Murmurink")
+    expect(other.locator("#message")).to_contain_text("not a backup from Murmurink")
     expect(other.locator(OWN)).to_have_count(1)
 
 

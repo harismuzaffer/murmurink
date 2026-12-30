@@ -13,8 +13,8 @@ without Java. `docs/ANDROID.md` has the decisions, `docs/tickets/A1.md` the meas
 In `web/engine/` (JavaScript), once: settling (`settling.js`), when is read again and how much (`pace.js`, with the app's settings in `native-pace.js`), which words get harakat, what
 a photo must be. The native side gets the pace, computes, and says what it heard. Reasons: the browser has these rules there
 already with tests against Python; and a change reaches website and app together.
-Two rules exist here and not in the browser: the part of `khatt/speech/noticing.py` that listens (`following.rs`: it looks at the sound
-ten times a second, so it must be beside it), and the part that shows words (`native-following.js`).
+Two rules came with this engine: the part of `khatt/speech/noticing.py` that listens (`following.rs`: it looks at the sound
+ten times a second, so it must be beside it), and the part that shows words (`web/engine/following.js`). The browser has both too: `browser/build.py` takes `following.rs`, `reading.rs` and `messages.rs` from here.
 
 ## Building
 Rust as in `browser/README.md`, with the target `aarch64-linux-android`, and the Android NDK (version 27 or newer):

@@ -59,6 +59,8 @@ export const api = {
   remove: (id) => call("DELETE", `/api/handwritings/${id}`),
   // One handwriting as a file, a Blob. The Android app can open it.
   backup: async (id) => read(await request("GET", `/api/handwritings/${id}/backup`), "blob"),
+  // All handwritings and the own words as one file.
+  backupAll: async () => read(await request("GET", "/api/everything"), "blob"),
 
   // Ink for a list of {text, seed}, in the same order.
   async draw(id, words) {

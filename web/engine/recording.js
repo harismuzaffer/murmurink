@@ -6,9 +6,10 @@ export const SAMPLE_RATE = 16000;
 const KEPT = 10; // seconds of settled words that stay: the settler compares new words only with the last settled one
 
 export class Recording {
-  // `expected`: phrases that are likely to be said. `pacer` chooses the pace; null gives the pace of the server.
-  constructor(engine, language, { expected = [], pacer = new Pacer(), clock = () => performance.now() / 1000 } = {}) {
-    this.session = engine.open(language, { expected, pace: pacer?.pace });
+  // `expected`: phrases that are likely to be said. `others`: the same for languages into which the speaker is followed; only
+  // for the FollowingRecording of following.js. `pacer` chooses the pace; null gives the pace of the server.
+  constructor(engine, language, { expected = [], others = null, pacer = new Pacer(), clock = () => performance.now() / 1000 } = {}) {
+    this.session = engine.open(language, { expected, others, pace: pacer?.pace });
     this.pacer = pacer;
     this.clock = clock; // seconds
     this.newsAt = -Infinity; // seconds of audio at the last new word

@@ -105,7 +105,7 @@ OPEN = {("GET", "/login"), ("GET", "/api/account"), ("POST", "/api/login"), ("PO
 OWN_TESTS = {"/api/account/password", "/api/account/sessions", "/api/account/delete", "/api/accounts", "/api/links",
              "/api/links/{id}", "/api/accounts/{id}/reset", "/api/accounts/{id}/block", "/api/accounts/{id}/delete"}
 BOTH_TRIED = {"/", "/ws/dictate", "/api/abilities", "/api/harakat", "/api/words", "/api/handwritings",
-              "/api/handwritings/{id}", "/api/handwritings/{id}/backup", "/api/handwritings/{id}/words", "/api/handwritings/{id}/ink.png",
+              "/api/handwritings/{id}", "/api/handwritings/{id}/backup", "/api/everything", "/api/handwritings/{id}/words", "/api/handwritings/{id}/ink.png",
               "/api/learn", "/api/learn/{id}", "/api/learn/{id}/save"}
 NOBODYS = {"/engine-files/{file}", "/learning-files/{file}", "/service-worker.js"}  # the same programs for everybody, but only after the login
 
@@ -174,6 +174,31 @@ async def test_only_the_owner_gets_the_file(sara, omar, shared):
         assert (await sara.ask("GET", f"/api/handwritings/{wrong}/backup")).status == 404
     await sara.ask("DELETE", f"/api/handwritings/{one}")
     assert await sara.code("GET", path) == "not_found"
+
+
+async def test_everything_is_only_ones_own(sara, omar, shared):
+    words = {"words": [{"text": "Unmistakable", "heard": ["Mistakable"]}]}
+    one = await sara.add_handwriting("خطي")
+    await sara.json("PUT", "/api/words", json=words)
+    await omar.add_handwriting("Of Omar")
+    answer = await sara.ask("GET", "/api/everything")
+    assert answer.status == 200 and answer.headers["Cache-Control"] == "no-store"
+    with zipfile.ZipFile(io.BytesIO(await answer.read())) as file:
+        assert file.namelist() == ["meta.json", "words.json", "1/meta.json", "1/profile.json"]
+        assert json.loads(file.read("meta.json")) == {"format": "khatt-everything", "version": 1}
+        assert json.loads(file.read("words.json")) == words
+        assert json.loads(file.read("1/meta.json"))["name"] == "خطي"
+        assert file.read("1/profile.json") == (sara.folder / "handwritings" / one / "profile.json").read_bytes()
+    with zipfile.ZipFile(io.BytesIO(await (await omar.ask("GET", "/api/everything")).read())) as file:
+        assert json.loads(file.read("words.json")) == {"words": []}
+    assert (await shared.get("/api/everything", headers={"Host": SITE, "Origin": f"https://{SITE}"})).status == 401
+
+
+async def test_too_much_for_one_file(sara, monkeypatch):
+    """Better no file than one that cannot be opened."""
+    await sara.add_handwriting()
+    monkeypatch.setattr("khatt.server.backup.LARGEST", 10)
+    assert await sara.code("GET", "/api/everything") == "too_much_to_save"
 
 
 async def test_previews(sara, omar):

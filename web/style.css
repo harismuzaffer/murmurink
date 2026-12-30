@@ -442,7 +442,8 @@ footer {
 .switch label:first-of-type > span { border-start-start-radius: 8px; border-end-start-radius: 8px; }
 .switch label:last-of-type > span { border-start-end-radius: 8px; border-end-end-radius: 8px; }
 .switch :checked ~ span { background: var(--chosen); border-color: var(--chosen); color: white; }
-.switch + p { padding: 0 8px; }
+.switch + p, .switch + p + p { padding: 0 8px; }
+.menu .add-language { min-height: 44px; margin-bottom: 6px; justify-content: center; border: 1px solid var(--edge); border-radius: 8px; }
 .menu small { display: block; margin-top: 2px; font-size: 0.88rem; color: var(--ink-soft); }
 #speech-choices > .switch ~ .switch, #own-words, #speech-choices:not(:empty) + #page-language { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 #own-words { border-radius: 0; }

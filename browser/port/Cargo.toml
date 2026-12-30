@@ -11,6 +11,8 @@ crate-type = ["cdylib"]
 [dependencies]
 # build.py puts the pinned and patched source there
 tinyasr = { path = "../tinyasr", features = ["c-api"] }
+# The messages and answers of following.rs, as in the engine of the Android app
+serde_json = "1"
 
 [profile.release]
 opt-level = 3

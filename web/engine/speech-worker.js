@@ -1,6 +1,6 @@
 // The recogniser in its own thread. The page sends audio at any time; the worker reads all that has come, then answers.
 import { Pacer } from "./pace.js";
-import { Recording, SAMPLE_RATE } from "./recording.js";
+import { SAMPLE_RATE } from "./recording.js";
 import { Threads } from "./threads.js";
 import { TinyEngine } from "./tinyasr.js";
 
@@ -12,7 +12,7 @@ let waiting = []; // audio that has not been read yet
 let isStopping = false;
 let isScheduled = false;
 
-const actions = { load, start, audio, stop, cancel };
+const actions = { load, follow, start, audio, stop, cancel };
 
 self.onmessage = async ({ data }) => {
   try {
@@ -52,10 +52,17 @@ function readerOf(bytes) {
   return { size: bytes.byteLength, read: (offset, size) => new Uint8Array(bytes, offset, size) };
 }
 
-function start(order) {
+// The files for recordings that follow the speaker, as Blobs by name. They stay on the disk until one is needed; that is in
+// the middle of a recording, where nothing can wait for a promise.
+function follow({ files }) {
+  const read = (blob) => () => readerOf(new FileReaderSync().readAsArrayBuffer(blob));
+  engine.follow(Object.fromEntries(Object.entries(files).map(([name, blob]) => [name, read(blob)])));
+}
+
+function start({ id: number, language, expected, others }) {
   cancel();
-  id = order.id;
-  recording = new Recording(engine, order.language, { expected: order.expected, pacer });
+  id = number;
+  recording = engine.record(language, { expected, others, pacer });
 }
 
 function audio({ pcm }) {

@@ -257,11 +257,13 @@ def test_each_recording_says_its_threads_and_cores():
 # --- A phone that is busy with something else
 
 @needs_engine
-@pytest.mark.parametrize(("pause", "asked"), [(26, []), (32, ["too_slow"])])
+# 20 and not 29: the page counts sound until it is read, and while the engine catches up more comes, here at twice the speed.
+@pytest.mark.parametrize(("pause", "asked"), [(20, []), (32, ["too_slow"])])
 def test_sound_waits_while_the_engine_is_held_up(pause, asked):
     """The page asks the speaker to stop only after 30 seconds, and all sound is read in any case."""
     result = json.loads(node("held.mjs", ROOT / "web" / "engine" / "samples" / "ar.wav", pause))
     assert result["asked"] == asked
+    assert result["slow"][0] is True  # told before, after 5 seconds
     assert result["behind"] == pytest.approx(pause, abs=1)
     assert result["read"] == result["sent"]
     calm, held = result["texts"]

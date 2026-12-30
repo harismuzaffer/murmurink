@@ -1,7 +1,8 @@
 //! Notices that the speaker has gone over to another language, and follows. A port of khatt/speech/noticing.py, where the
-//! reasons for the rules and their numbers are; tests/android/engine/ compares the two: change both together.
+//! reasons for the rules and their numbers are; tests/android/engine/ and tests/engine/ compare them: change them together.
+//! browser/build.py builds this file into the program for the browser too.
 //!
-//! This is the part that listens. Which words are shown and settled is web/engine/native-following.js, which gets two
+//! This is the part that listens. Which words are shown and settled is web/engine/following.js, which gets two
 //! things more than usual: an event `turn` where the phrase that began at `start` is read again in another language,
 //! and the second after which no word may settle yet.
 

@@ -8,9 +8,9 @@ const PATIENCE = 15000; // ms without any message after stop; the server sends o
 export class Dictation {
   // onText(message) for each update, onHarakat(message) for marks that come later,
   // onFix(message) for corrections, onLevel(0..1) for each chunk, onStopping(problem or null) when recording stops,
-  // onWaiting() while the last words take long, onEnd(problem or null) exactly once.
+  // onWaiting() while the last words take long, onSlow(isSlow) when this device falls behind or has caught up, onEnd(problem or null) exactly once.
   // `wishes` is what the start message says besides its type: handwriting, language, harakat, fixes.
-  constructor({ wishes, onText, onHarakat, onFix, onLevel, onStopping, onWaiting, onEnd }) {
+  constructor({ wishes, onText, onHarakat, onFix, onLevel, onStopping, onWaiting, onSlow, onEnd }) {
     this.wishes = wishes;
     this.onText = onText;
     this.onHarakat = onHarakat;
@@ -18,6 +18,7 @@ export class Dictation {
     this.onLevel = onLevel;
     this.onStopping = onStopping;
     this.onWaiting = onWaiting;
+    this.onSlow = onSlow;
     this.onEnd = onEnd;
     this.waiting = []; // audio recorded before the connection is open
     this.stopping = false;
@@ -73,6 +74,10 @@ export class Dictation {
     }
     if (message.type === "working") {
       this.onWaiting();
+      return;
+    }
+    if (message.type === "slow") {
+      if (!this.stopping) this.onSlow(message.is_slow);
       return;
     }
     if (message.type === "harakat") {

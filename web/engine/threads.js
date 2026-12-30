@@ -87,7 +87,7 @@ function takeShares(board, runShare) {
 export async function help({ program, memory, board, stack, own }, report) {
   const never = () => { throw new Error("a share must not be divided again"); };
   const { exports } = await WebAssembly.instantiate(program, {
-    env: { memory, now: () => performance.now() / 1000, share_out: never, pack_size: never, read_pack: never },
+    env: { memory, now: () => performance.now() / 1000, share_out: never, choose_file: never, pack_size: never, read_pack: never },
   });
   exports.__stack_pointer.value = stack;
   exports.__wasm_init_tls(own);

@@ -1,6 +1,6 @@
 // The native recogniser, used like the worker of speech-worker.js: it takes the same messages and gives the same answers.
 // The native side says what it heard; recording.js, settling.js and pace.js make transcripts of it, as in the browser.
-import { FollowingRecording } from "./native-following.js";
+import { FollowingRecording } from "./following.js";
 import { NATIVE } from "./native-pace.js";
 import { Pacer } from "./pace.js";
 import { Recording } from "./recording.js";
@@ -11,7 +11,6 @@ export class NativeSpeech extends EventTarget {
   constructor(bridge) {
     super();
     this.bridge = bridge;
-    this.others = null; // for the next recording: languages to follow into, with what is expected in each
     this.recording = null;
     this.waiting = []; // "heard" answers that the page has not looked at yet
     this.alarm = new MessageChannel(); // unlike a timer, it is not slowed down while the page is hidden
@@ -28,12 +27,13 @@ export class NativeSpeech extends EventTarget {
     else this.cancel();
   }
 
-  start({ id, language, expected }) {
+  start({ id, language, expected, others }) {
     this.id = id;
     this.waiting = [];
-    this.native = new ToldEngine(this.bridge, id, this.others);
-    const Kind = this.others ? FollowingRecording : Recording;
-    this.recording = new Kind(this.native, language, { expected, pacer, clock: () => this.native.time });
+    this.native = new ToldEngine(this.bridge, id);
+    this.follows = Boolean(others);
+    const Kind = others ? FollowingRecording : Recording;
+    this.recording = new Kind(this.native, language, { expected, others, pacer, clock: () => this.native.time });
   }
 
   cancel() {
@@ -83,7 +83,7 @@ export class NativeSpeech extends EventTarget {
     const { recording, native } = this;
     const before = native.news.readings;
     native.hear({ ...news, ms });
-    if (this.others) recording.holdAfter(news.hold);
+    if (this.follows) recording.holdAfter(news.hold);
     const transcript = recording.feed({ length: samples }); // the samples themselves are on the native side
     return { type, transcript, seconds, ms, memory, isReading: news.readings > before, level: pacer.level };
   }
@@ -117,20 +117,20 @@ function joined(answers) {
 // Stands where recording.js expects the TinyEngine of tinyasr.js, and its session at once. What a session would compute has
 // been computed already: `hear` gives it, then `push` or `finish` hands it over.
 class ToldEngine {
-  constructor(bridge, recording, others) {
+  constructor(bridge, recording) {
     this.bridge = bridge;
-    this.message = { recording, ...(others && { others }) };
+    this.recording = recording;
     this.news = { events: [], readings: 0 };
     this.time = 0; // seconds of work: the clock by which Recording measures how long a step took
   }
 
-  open(language, { expected, pace }) {
-    this.bridge.send({ ...this.message, type: "start", language, expected, pace });
+  open(language, { expected, others, pace }) {
+    this.bridge.send({ type: "start", recording: this.recording, language, expected, ...(others && { others }), pace });
     return this;
   }
 
   setPace(pace) {
-    this.bridge.send({ type: "pace", recording: this.message.recording, pace });
+    this.bridge.send({ type: "pace", recording: this.recording, pace });
   }
 
   hear(news) {

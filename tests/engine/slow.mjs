@@ -1,7 +1,8 @@
 // What happens in a long dictation on a device that is too slow: `node slow.mjs LANGUAGE ROUNDS SLOWER... `
 // Plays the public recording of web/engine/samples/ several times without a break. Time is counted, not spent (play.mjs): the
-// processor time of each step, SLOWER times, so that other programs on this computer hardly matter. Prints when the page would have stopped listening, with the limit of the browser (5 s behind)
-// and with that of the app (30 s). docs/tickets/O3.md has the results.
+// processor time of each step, SLOWER times, so that other programs on this computer hardly matter. Prints when the page would have
+// told the user that the device is slow (5 s behind), and when it would have stopped listening (30 s).
+// docs/tickets/O3.md has the results.
 import { loadavg } from "node:os";
 import { TinyEngine } from "../../web/engine/tinyasr.js";
 import { clip, file, pack, ROOT } from "./node_files.mjs";

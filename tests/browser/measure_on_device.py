@@ -17,7 +17,7 @@ from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
 from browser_tools import add_button, open_settings  # noqa: E402
 from on_device_site import Site, way  # noqa: E402
-from test_on_device import PHOTO, dictate, download_arabic, message, wait_until_kept  # noqa: E402
+from test_on_device import PHOTO, dictate, download_arabic, message, speak, two_languages, wait_until_kept  # noqa: E402
 
 LISTENS = """async (wishes) => {
   const { prepare } = await import("/static/backend.js");
@@ -110,6 +110,17 @@ def main() -> None:
                     with Highest() as highest:
                         alike = dictate(page)
                     print(f"  dictation of 35 s: at most +{highest.value - empty:.0f} MB, {alike:.0%} as spoken, {load()}")
+                    asked = len(site.asked)
+                    open_settings(page)
+                    page.locator(".add-language", has_text="English").click()
+                    expect(message(page)).to_contain_text("Murmurink now writes it too", timeout=60_000)
+                    page.wait_for_timeout(2000)
+                    print(f"  English to follow into: {bytes_from(site, asked)}, memory +{firefox_memory() - empty:.0f} MB")
+                    for sound in ("Arabic alone", "Arabic, then English"):
+                        with Highest() as highest:
+                            speak(page, two_languages()) if "then" in sound else dictate(page)
+                        page.wait_for_timeout(2000)
+                        print(f"  {sound}: at most +{highest.value - empty:.0f} MB, afterwards +{firefox_memory() - empty:.0f} MB, {load()}")
                     asked = len(site.asked)
                     open_settings(page)
                     page.locator("#speech-choices label:has([name=harakat][value=on])").click()

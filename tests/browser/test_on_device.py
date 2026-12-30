@@ -1,8 +1,10 @@
 """The website without a server's help (`--on-device`): downloads, later visits, new versions, and what leaves the browser."""
 import base64
+import io
 import json
 import re
 import subprocess
+import wave
 import zipfile
 from difflib import SequenceMatcher
 
@@ -88,7 +90,16 @@ def download_arabic(page):
 
 def dictate(page, language="ar", seconds=None):
     """Plays the public recording to the page as if it were spoken. Returns how much of it was understood."""
-    page.evaluate(PLAY, base64.b64encode((SAMPLE / f"{language}.wav").read_bytes()).decode())
+    speak(page, (SAMPLE / f"{language}.wav").read_bytes(), seconds)
+    texts, spoken = written(page), words_of(language)
+    if seconds:
+        spoken = spoken[:len(texts)]
+    return alike(texts, spoken)
+
+
+def speak(page, recording: bytes, seconds=None):
+    """Plays a recording to the page, from Start to the last words."""
+    page.evaluate(PLAY, base64.b64encode(recording).decode())
     page.locator("#speak").click()
     expect(page.locator("#speak")).to_have_attribute("data-state", "listening")
     waited = 0
@@ -97,12 +108,33 @@ def dictate(page, language="ar", seconds=None):
         waited += 0.2
     page.locator("#speak").click()
     expect(page.locator("#speak")).to_have_attribute("data-state", "idle", timeout=60_000)
-    texts = page.evaluate("[...document.querySelectorAll('#writing .word')].map((word) => word.dataset.text)")
+
+
+def written(page) -> list[str]:
+    return [fold(text).lower() for text in page.evaluate(
+        "[...document.querySelectorAll('#writing .word')].map((word) => word.dataset.text)")]
+
+
+def words_of(language) -> list[str]:
     spoken = json.loads((SAMPLE / f"{language}.json").read_text("utf-8"))["words"]
-    spoken = [fold(word if isinstance(word, str) else word[0]).lower() for word in spoken]
-    if seconds:
-        spoken = spoken[:len(texts)]
-    return SequenceMatcher(None, [fold(text).lower() for text in texts], spoken, autojunk=False).ratio()
+    return [fold(word if isinstance(word, str) else word[0]).lower() for word in spoken]
+
+
+def alike(texts, spoken) -> float:
+    return SequenceMatcher(None, texts, spoken, autojunk=False).ratio()
+
+
+def two_languages() -> bytes:
+    """The first seconds of the Arabic public recording, a pause, and the English one."""
+    sound = io.BytesIO()
+    with wave.open(sound, "wb") as mixed:
+        for language, seconds in (("ar", 12), ("en", 20)):
+            with wave.open(str(SAMPLE / f"{language}.wav")) as one:
+                if language == "ar":
+                    mixed.setparams(one.getparams())
+                mixed.writeframes(one.readframes(seconds * one.getframerate()))
+                mixed.writeframes(bytes(2 * one.getframerate()))  # a second of silence
+    return sound.getvalue()
 
 
 def parts_of(site, *names):
@@ -386,22 +418,137 @@ def test_a_recogniser_that_does_not_start(open_site):
     expect(message(page)).to_contain_text("توقف جزء من البرنامج")
 
 
-def test_a_device_that_is_too_slow(open_site):
-    """The page stops listening, says why, and still writes what was said until then."""
-    site = open_site()
+def stand_still(site, seconds):
+    """Something else keeps the recogniser's thread busy after its first second of sound."""
     worker = (WEB / "engine" / "speech-worker.js").read_text("utf-8")
     read = "const transcript = recording.feed(samples);"
     assert read in worker
-    wait = "const end = performance.now() + 1.5 * samples.length / 16; while (performance.now() < end);"
+    wait = f"""if ((self.heard = (self.heard ?? 0) + samples.length) > 16000 && !self.stood) {{
+      self.stood = true;
+      const end = performance.now() + {seconds * 1000};
+      while (performance.now() < end);
+    }}"""
     site.replaced[r"/static/engine/speech-worker\.js"] = worker.replace(read, f"{read} {wait}").encode()
+
+
+def test_a_device_that_is_slow_for_a_moment(open_site):
+    """The page says so early, takes it back when it has caught up, and loses nothing."""
+    site = open_site()
+    stand_still(site, 8)
+    page = visit(site)
+    download_arabic(page)
+    page.evaluate("""() => {
+      window.said = [];
+      const place = document.getElementById("message");
+      new MutationObserver(() => said.push(place.textContent)).observe(place, { childList: true, subtree: true, characterData: true });
+    }""")
+    understood = dictate(page)
+    said = [text for text in page.evaluate("said") if text]
+    print(f"{understood:.0%} as spoken", said)
+    slow = next(place for place, text in enumerate(said) if "This device is slow right now" in text)
+    assert any(text.startswith("Listening") for text in said[slow:]), said
+    assert not any("could not keep up" in text for text in said)
+    assert understood > 0.7
+
+
+def test_a_device_that_is_too_slow(open_site):
+    """The page stops listening, says why, and still writes what was said until then."""
+    site = open_site()
+    stand_still(site, 33)
     page = visit(site)
     download_arabic(page)
     page.evaluate(PLAY, base64.b64encode((SAMPLE / "ar.wav").read_bytes()).decode())
     page.locator("#speak").click()
+    expect(message(page)).to_contain_text("This device is slow right now", timeout=15_000)
+    shoot(page, "on_device_slow")
     expect(message(page)).to_contain_text("This device could not keep up", timeout=40_000)
     assert not page.evaluate("window.clipEnded"), "it stopped by itself"
     expect(page.locator("#speak")).to_have_attribute("data-state", "idle", timeout=60_000)
     assert page.locator("#writing .word").count() > 8
+
+
+# --- Following the speaker
+
+def test_following_the_speaker(open_site):
+    """Only into languages that are there: another one is offered with its size, and only then the detector is fetched."""
+    site = open_site()
+    page = visit(site)
+    download_arabic(page)
+    assert not parts_of(site, "detector", "en", "ur")
+    open_settings(page)
+    expect(page.locator(".add-language")).to_have_text([re.compile(r"English.* \(37\sMB\)"), re.compile(r"اردو.* \(36\sMB\)")])
+    shoot(page, "on_device_add_language")
+    page.locator(".add-language", has_text="English").click()
+    expect(message(page)).to_contain_text("English\u2069 is ready. Murmurink now writes it too", timeout=60_000)
+    assert parts_of(site, "detector", "en") and not parts_of(site, "ur")
+    assert set(parts_of(site, "detector", "en", "ar", "voice").values()) == {1}
+    open_settings(page)
+    expect(page.locator(".add-language")).to_have_count(1)
+    page.keyboard.press("Escape")
+    asked = len(site.asked)
+
+    speak(page, two_languages())
+    texts = written(page)
+    arabic, english = words_of("ar"), words_of("en")
+    place = next(place for place, text in enumerate(texts) if re.match("[a-z]", text))
+    got = alike(texts[:place], arabic[:place]), alike(texts[place:], english[:len(texts) - place])
+    print(f"{got[0]:.0%} of the Arabic and {got[1]:.0%} of the English as spoken")
+    assert min(got) > 0.7
+    shoot(page, "on_device_two_languages")
+    assert set(site.paths()[asked:]) <= {"/service-worker.js", "/engine-files/manifest.json"}
+
+    wait_until_kept(page)
+    page.close()
+    site.is_cut = True  # and later without a connection, beginning in the other language
+    page = visit(site)
+    page.locator("#speech-settings").click()
+    page.locator("#speech-menu label", has_text="English").click()
+    page.wait_for_timeout(1000)
+    page.locator("#clear").click()
+    speak(page, two_languages())
+    assert sum(bool(re.match("[ء-ي]", text)) for text in written(page)) > 10
+    assert page.errors == []
+
+
+def test_a_language_that_is_not_added_in_the_end(open_site):
+    """Neither Cancel nor a broken connection takes anything away: Arabic goes on."""
+    site = open_site()
+    page = visit(site)
+    download_arabic(page)
+    site.pause = 0.05
+    open_settings(page)
+    page.locator(".add-language", has_text="English").click()
+    page.locator("#stop-download").click()
+    expect(message(page)).to_contain_text("open Settings")
+    site.pause = 0
+    site.replaced[r"/engine-files/detector\."] = None
+    open_settings(page)
+    page.locator(".add-language", has_text="English").click()
+    expect(page.locator("#message")).to_have_class(re.compile("problem"), timeout=60_000)
+    assert dictate(page, seconds=8) > 0.5
+    assert page.errors == []
+
+
+def test_not_following(open_site):
+    """Who switches it off gets no detector, also with two languages."""
+    site = open_site()
+    page = visit(site)
+    download_arabic(page)
+    open_settings(page)
+    page.locator("#speech-choices label:has([name=notice][value=off])").click()
+    expect(page.locator(".add-language")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.locator("#speech-settings").click()
+    page.locator("#speech-menu label", has_text="English").click()
+    expect(message(page)).to_contain_text("English\u2069 is ready", timeout=60_000)
+    assert not parts_of(site, "detector")
+    open_settings(page)
+    page.locator("#speech-choices label:has([name=notice][value=on])").click()  # the user wants it now
+    for _ in range(100):
+        if parts_of(site, "detector"):
+            break
+        page.wait_for_timeout(100)
+    assert parts_of(site, "detector")
 
 
 # --- What leaves the browser
@@ -514,6 +661,72 @@ def test_a_handwriting_moves_from_the_server_to_the_browser(open_site, tmp_path,
         for part in ("ink.npz", "profile.json"):
             assert before.read(part) == after.read(part) == (tmp_path / "old/handwritings/0123456789ab" / part).read_bytes()
         assert json.loads(before.read("meta.json")) == json.loads(after.read("meta.json"))
+
+
+def test_everything_moves_from_the_server_to_the_browser(open_site, tmp_path, hand):  # noqa: F811
+    """Handwritings and own words in one file. What is there already is not added again, and own words are joined."""
+    site = open_site()
+    old = Server(tmp_path / "old", STAND_INS, {"KHATT_APP": "real ink"})
+    try:
+        for number, name in enumerate(("خطّي", "Second", "Broken")):
+            folder = old.data / "handwritings" / f"0123456789a{number}"
+            folder.mkdir(parents=True)
+            imitation.load(hand).save(folder)
+            (folder / "meta.json").write_text(json.dumps({"name": name, "created": 1766900000.5 + number, "pages": 3}))
+        (folder / "profile.json").write_text("{}")
+        (old.data / "words.json").write_text(json.dumps({"words": [{"text": "مظفر", "heard": ["مضفر"]}, {"text": "Khatt", "heard": []}]}))
+        site.address, new = old.address + "/", site.address
+        page = visit(site)
+        file = save_everything(page, tmp_path / "server.murmurink")
+        page.close()
+    finally:
+        old.stop()
+    with zipfile.ZipFile(file) as parts:
+        assert len(parts.namelist()) == 2 + 3 * 3
+
+    site.address = new
+    page = visit(site)
+    page.evaluate("""async () => (await import("/static/backend.js")).api.keepOwnWords([{ text: "مظفر", heard: ["مظفّر"] }, { text: "نور", heard: [] }])""")
+    page.locator("#backup-file").set_input_files(file)
+    expect(message(page)).to_have_text(
+        "The backup is open. New: handwritings: 2, own words: 2. Handwritings that could not be read: 1.")
+    expect(page.locator(OWN)).to_have_count(2)
+    expect(page.locator("#hand-name")).to_have_text("Second")
+    words = page.evaluate("""async () => (await import("/static/backend.js")).api.ownWords()""")
+    assert words == [{"text": "مظفر", "heard": ["مظفّر", "مضفر"]}, {"text": "نور", "heard": []}, {"text": "Khatt", "heard": []}]
+    open_handwritings(page)
+    shoot(page, "on_device_save_everything")
+    page.keyboard.press("Escape")
+
+    again = save_everything(page, tmp_path / "browser.murmurink")
+    page.locator("#backup-file").set_input_files(again)
+    expect(message(page)).to_have_text("Everything in this backup is here already.")
+    expect(page.locator(OWN)).to_have_count(2)
+    with zipfile.ZipFile(file) as before, zipfile.ZipFile(again) as after:
+        for name in after.namelist():
+            if name.startswith(("1/", "2/")):
+                assert name.endswith("meta.json") or before.read(name) == after.read(name)
+        assert json.loads(after.read("words.json"))["words"] == words
+
+    for name, content in {"meta.json": b'{"format": "khatt-everything", "version": 2}', "words.json": b"[]"}.items():
+        damaged = tmp_path / "damaged.murmurink"
+        with zipfile.ZipFile(file) as parts, zipfile.ZipFile(damaged, "w") as copy:
+            for one in parts.namelist():
+                copy.writestr(one, content if one == name else parts.read(one))
+        page.locator("#backup-file").set_input_files(damaged)
+        expect(message(page)).to_contain_text("not a")
+        page.locator("#backup-file").set_input_files([])
+    expect(page.locator(OWN)).to_have_count(2)
+    assert page.errors == []
+
+
+def save_everything(page, file):
+    open_handwritings(page)
+    with page.expect_download() as download:
+        page.locator("#save-everything").click()
+    assert re.fullmatch(r"Murmurink \d{4}-\d\d-\d\d\.murmurink", download.value.suggested_filename)
+    download.value.save_as(file)
+    return file
 
 
 PIXELS = """async (words) => {

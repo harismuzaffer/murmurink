@@ -13,7 +13,7 @@ from yarl import URL
 from khatt.accounts import Accounts
 from khatt.accounts.web import ACCOUNTS, SESSION, connect
 from khatt.handwriting import HandwritingMethod
-from khatt.server.backup import pack
+from khatt.server.backup import pack, pack_all
 from khatt.server.dictation import Dictation
 from khatt.server.fixer import Fixer
 from khatt.server.harakat import Harakat
@@ -377,6 +377,21 @@ async def download_handwriting(request, place):
         content = await asyncio.to_thread(pack, folder)
     except FileNotFoundError as error:
         raise Problem("not_found", 404) from error  # deleted meanwhile
+    return backup_file(content)
+
+
+@routes.get("/api/everything")
+@personal
+async def download_everything(request, place):
+    """All handwritings and own words of the person as one file. The page that opens it says which cannot be read."""
+    folders = [place.handwritings.path(one["id"]) for one in place.handwritings.all()]
+    try:
+        return backup_file(await asyncio.to_thread(pack_all, folders, place.own_words.words))
+    except FileNotFoundError as error:
+        raise Problem("not_found", 404) from error  # deleted meanwhile
+
+
+def backup_file(content: bytes) -> web.Response:
     headers = {"Content-Disposition": 'attachment; filename="handwriting.murmurink"'}  # the page gives it its real name
     return web.Response(body=content, content_type="application/zip", headers=headers)
 

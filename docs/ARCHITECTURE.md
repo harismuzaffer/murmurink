@@ -161,6 +161,11 @@ like harakat, so that they never delay a word and the user can always go back.
 - `PUT /api/words` answers with the cleaned list. At most 500 entries, `text` 1-60 characters, at most 10 `heard` of 1-60 characters;
   otherwise 400 `bad_own_words`.
 
+## Everything in one file, and a slow device (O3)
+- `GET /api/everything` gives all handwritings and the own words of a person as one ZIP: `meta.json` (`khatt-everything`), `words.json`, and for each
+  handwriting a folder with the three files of a single backup. The page without a server writes and opens both kinds (`web/engine/store/backup.js`).
+- `{"type":"slow","is_slow":bool}`: only without a server. The device is more than 5 s behind, or has caught up. At 30 s comes `please_stop`.
+
 | Ticket | Owner of |
 |---|---|
 | S2 | `khatt/server/`, `khatt/speech/`, `khatt/harakat/`, `tests/*.py`, `tests/speech/`, `tests/harakat/`: harakat after a pause and faster; messages, own words |

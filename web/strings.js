@@ -85,6 +85,7 @@ const STRINGS = {
     finishing: "Finishing…",
     listening: "Listening. Lighter words may still change.",
     stillWorking: "Writing your last words. This computer is slow right now.",
+    slowDevice: "This device is slow right now, so your words come late. None of them is lost.",
     notKept: "The browser could not store your text. Copy it before you close this page.",
     choiceNotKept: "This handwriting is in use, but the browser could not remember the choice.",
     stopped: "Click a word to correct it, or click anywhere and type.",
@@ -148,6 +149,11 @@ const STRINGS = {
     backupSaved: "Backup saved",
     openBackup: "Open a backup",
     openingBackup: "Opening the backup…",
+    saveEverything: "Save everything",
+    saveEverythingHelp: "Your handwritings and your own words, in one file.",
+    everythingOpened: "The backup is open. New: handwritings: {hands}, own words: {words}.",
+    everythingPartly: "The backup is open. New: handwritings: {hands}, own words: {words}. Handwritings that could not be read: {bad}.",
+    nothingNew: "Everything in this backup is here already.",
     confirmRemove: "Delete “{name}”? This cannot be undone.",
     keep: "Keep it",
     removed: "“{name}” was deleted.",
@@ -297,6 +303,7 @@ const STRINGS = {
     finishing: "لحظة من فضلك…",
     listening: "أستمع إليك. الكلمات الفاتحة قد تتغيّر.",
     stillWorking: "جارٍ كتابة كلماتك الأخيرة. الحاسوب بطيء الآن.",
+    slowDevice: "الجهاز بطيء الآن، لذلك تتأخر كلماتك في الظهور. لن يضيع منها شيء.",
     notKept: "لم يتمكن المتصفح من حفظ نصّك. انسخه قبل إغلاق الصفحة.",
     choiceNotKept: "هذا الخط مستعمل الآن، لكن المتصفح لم يتمكن من تذكّر الاختيار.",
     stopped: "اضغط على كلمة لتصحيحها، أو في أي مكان واكتب.",
@@ -360,6 +367,11 @@ const STRINGS = {
     backupSaved: "حُفظت النسخة",
     openBackup: "فتح نسخة محفوظة",
     openingBackup: "جارٍ فتح النسخة…",
+    saveEverything: "حفظ كل شيء",
+    saveEverythingHelp: "خطوطك وكلماتك الخاصة في ملف واحد.",
+    everythingOpened: "فُتحت النسخة. الجديد: الخطوط: {hands}، الكلمات الخاصة: {words}.",
+    everythingPartly: "فُتحت النسخة. الجديد: الخطوط: {hands}، الكلمات الخاصة: {words}. خطوط تعذّرت قراءتها: {bad}.",
+    nothingNew: "كل ما في هذه النسخة موجود هنا.",
     confirmRemove: "هل تريد حذف «{name}»؟ لا يمكن التراجع عن ذلك.",
     keep: "إبقاء",
     removed: "حُذف «{name}».",
@@ -435,6 +447,7 @@ const STRINGS = {
       upload_too_slow: "استغرق وصول الصور وقتًا طويلًا. جرّب اتصالًا أفضل أو صورًا أصغر.",
       too_quiet: "توقف الاستماع لأن البرنامج لم يسمع أي كلمة منذ بضع دقائق، وقد ينتظر غيرك دوره. نصّك محفوظ.",
       logged_out: "سُجّل خروجك. نصّك محفوظ.",
+      too_much_to_save: "هذا أكثر مما يتسع له ملف واحد. احفظ الخطوط واحدًا واحدًا من «إدارة خطوطي».",
       too_many_handwritings: "لديك {limit} من الخطوط، وهو الحد الأقصى لكل شخص. احذف واحدًا أولًا.",
       preview_gone: "لم تعد هذه المعاينة موجودة. تعلّم الخط من صورك مرة أخرى.",
       wrong_password: "كلمة المرور غير صحيحة.",
@@ -509,6 +522,8 @@ export function explain(problem) {
 export function localPercent(share) {
   return share.toLocaleString(language === "ar" ? "ar-EG" : "en", { style: "percent" });
 }
+
+export const inMegabytes = (bytes) => localNumber(Math.ceil(bytes / 1e6));
 
 export function localNumber(number) {
   return number.toLocaleString(language === "ar" ? "ar-EG" : "en");

@@ -91,13 +91,13 @@ async def test_threads_that_do_not_start(page, server):
 async def test_device_that_falls_behind(page, server):
     """Giving up is a result as well, with a verdict and numbers."""
     source = (Path(__file__).resolve().parents[2] / "web/engine/browser-engine.js").read_text()
-    server.replaced["/static/engine/browser-engine.js"] = source.replace("const SLOW = 5;", "const SLOW = 0.01;")
+    server.replaced["/static/engine/browser-engine.js"] = source.replace("const TOO_SLOW = 30;", "const TOO_SLOW = 0.01;")
     await page.reload()
     await page.check("input[value=en]")
     numbers = await run_check(page)
     assert "One reading of the last seconds" in numbers
     assert await page.text_content("#verdict") == "Too slow"
-    await expect(page.locator("#meaning")).to_contain_text("fell more than 5 seconds behind")
+    await expect(page.locator("#meaning")).to_contain_text("fell more than 30 seconds behind")
     await run_check(page)  # and it can be repeated
 
 

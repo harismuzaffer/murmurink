@@ -4,21 +4,22 @@
 import { missing, prepare } from "./backend.js";
 import { LANGUAGES } from "./speech-options.js";
 import { read, write } from "./storage.js";
-import { localNumber, t } from "./strings.js";
+import { inMegabytes, t } from "./strings.js";
 
 const REMEMBER = "khatt-downloaded"; // languages that the user has downloaded: new versions of them need no question
 
 const find = (id) => document.getElementById(id);
 
 export class GettingReady {
-  // getWishes() tells the language and whether harakat are wanted, say(key, values) and complain(problem) show a message,
-  // onChange() is called when a download begins or ends.
-  constructor({ getWishes, say, complain, onChange }) {
-    Object.assign(this, { getWishes, say, complain, onChange });
+  // getWishes() tells the language and what else is wanted (as prepare() in backend.js), say(key, values) and
+  // complain(problem) show a message, onChange() is called when a download begins or ends, onReady() when something new is there.
+  constructor({ getWishes, say, complain, onChange, onReady }) {
+    Object.assign(this, { getWishes, say, complain, onChange, onReady });
     this.isNeeded = false; // the button starts a download first
     this.known = Promise.resolve(); // when it is clear whether something is needed
     this.progress = null; // [done, total] in bytes, while something is downloaded
     this.control = null; // stops the present work
+    this.isExtra = false; // the present work is for a language that is added: speech works without it
     find("stop-download").addEventListener("click", () => this.stop());
   }
 
@@ -37,14 +38,16 @@ export class GettingReady {
   }
 
   // `isChosen`: the user wants it now. Otherwise only what was downloaded once before is fetched without asking.
+  // `also`: a language that the user adds, so that the speaker can be followed into it.
   // Problems are shown here, so this never rejects.
-  async start({ isChosen = false } = {}) {
+  async start({ isChosen = false, also = null } = {}) {
     this.control?.abort();
     const control = (this.control = new AbortController());
     const { signal } = control;
-    const wishes = this.getWishes();
+    this.isExtra = Boolean(also);
+    const wishes = { ...this.getWishes(), also };
     const { language } = wishes;
-    const name = LANGUAGES[language];
+    const name = LANGUAGES[also ?? language];
     let bytes = 0;
     let isKnown;
     this.known = new Promise((resolve) => (isKnown = resolve));
@@ -64,11 +67,12 @@ export class GettingReady {
       const onProgress = (...progress) => bytes && !signal.aborted && this.show(progress);
       const { isKept } = await prepare(wishes, { signal, onProgress });
       if (signal.aborted || !bytes) return;
-      if (isKept) write(REMEMBER, JSON.stringify([...new Set([...downloaded(), language])]));
-      this.say(isKept ? "languageReady" : "readyNotKept", { name });
+      if (isKept) write(REMEMBER, JSON.stringify([...new Set([...downloaded(), language, ...(also ? [also] : [])])]));
+      this.say(!isKept ? "readyNotKept" : also ? "languageAdded" : "languageReady", { name });
+      this.onReady();
     } catch (problem) {
       if (signal.aborted) return;
-      this.isNeeded = bytes > 0;
+      this.isNeeded = bytes > 0 && !also;
       this.complain(problem);
     } finally {
       isKnown();
@@ -78,9 +82,9 @@ export class GettingReady {
 
   stop() {
     this.control?.abort();
-    this.isNeeded = true;
+    this.isNeeded = !this.isExtra;
     this.finish();
-    this.say("downloadStopped");
+    this.say(this.isExtra ? "addingStopped" : "downloadStopped");
     find("speak").focus(); // the button that had the focus is gone
   }
 
@@ -104,8 +108,6 @@ export class GettingReady {
     find("download").querySelector("progress").value = done / total;
   }
 }
-
-const inMegabytes = (bytes) => localNumber(Math.ceil(bytes / 1e6));
 
 function downloaded() {
   try {

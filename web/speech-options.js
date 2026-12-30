@@ -4,7 +4,7 @@
 import { choiceGroup } from "./choices.js";
 import { make } from "./dialogs.js";
 import { read, write } from "./storage.js";
-import { t } from "./strings.js";
+import { inMegabytes, t } from "./strings.js";
 
 const REMEMBER = "khatt-speech";
 // Each language is written in itself, so that its speakers find it in either interface.
@@ -12,12 +12,13 @@ export const LANGUAGES = { ar: "العربية", en: "English", ur: "اردو" }
 const USUAL = { language: "ar", harakat: "off", fixes: "on", notice: "on" };
 
 export class SpeechOptions {
-  // onChange(name, isStored) after the user has changed something, onOwnWords() for the list of own words.
+  // onChange(name, isStored) after the user has changed something, onOwnWords() for the list of own words, onAdd(language) to
+  // download one more language.
   // `menu` has the languages, `switches` is the place for the rest.
-  constructor(menu, switches, { onChange, onOwnWords }) {
+  constructor(menu, switches, { onChange, onOwnWords, onAdd }) {
     this.menu = menu;
     this.switches = switches;
-    this.abilities = { languages: ["ar"], harakat: false, fixes: false, notice: false };
+    this.abilities = { languages: ["ar"], harakat: false, fixes: false, notice: false, downloads: {} };
     this.chosen = remembered();
     this.noticed = null;
     this.translate();
@@ -32,7 +33,11 @@ export class SpeechOptions {
       const isTapped = target.localName !== "input" && target.closest("label")?.querySelector("[name=language]");
       if (isTapped) setTimeout(() => menu.hidePopover());
     });
-    switches.addEventListener("click", ({ target }) => target.closest("#own-words") && onOwnWords());
+    switches.addEventListener("click", ({ target }) => {
+      if (target.closest("#own-words")) onOwnWords();
+      const added = target.closest("[data-add]")?.dataset.add;
+      if (added) onAdd(added);
+    });
     for (const place of [menu, switches]) {
       place.addEventListener("change", ({ target }) => {
         this.set(target.name, target.value);
@@ -41,8 +46,9 @@ export class SpeechOptions {
     }
   }
 
-  allow({ languages, harakat, fixes = false, notice = false }) {
-    this.abilities = { languages: languages.filter((one) => one in LANGUAGES), harakat, fixes, notice };
+  // `downloads`: only without a server, the bytes of each language that the browser does not have yet.
+  allow({ languages, harakat, fixes = false, notice = false, downloads = {} }) {
+    this.abilities = { languages: languages.filter((one) => one in LANGUAGES), harakat, fixes, notice, downloads };
     this.order = null;
     this.translate();
   }
@@ -103,12 +109,26 @@ export class SpeechOptions {
 
     const parts = [];
     if (harakat) parts.push(...this.switchFor("harakat"));
-    if (notice) parts.push(...this.switchFor("notice"));
+    if (notice) parts.push(...this.switchFor("notice"), ...this.languagesToAdd());
     if (fixes) {
       const ownWords = make("button", { id: "own-words" }, make("span", {}, t("ownWords"), make("small", {}, t("ownWordsHelp"))));
       parts.push(...this.switchFor("fixes"), ownWords);
     }
     this.switches.replaceChildren(...parts);
+  }
+
+  // The speaker can be followed only into languages that are there.
+  languagesToAdd() {
+    const { downloads } = this.abilities;
+    const added = Object.keys(downloads).filter((one) => one in LANGUAGES);
+    if (!this.notices || !added.length || this.language in downloads) return [];
+    const button = (one) => make("button", { className: "add-language" }, t("addLanguage", { name: LANGUAGES[one], size: inMegabytes(downloads[one]) }));
+    const buttons = added.map((one) => {
+      const made = button(one);
+      made.dataset.add = one;
+      return made;
+    });
+    return [make("p", {}, t("noticeNeeds")), ...buttons];
   }
 
   switchFor(name) {

@@ -33,7 +33,8 @@ PREPARE = """async () => {
 }"""
 ADD = """({ profile, ink, name = "My hand" }) => attempt(() =>
     khatt.addHandwriting({ name, pages: 2, profile: bytes(profile), ink: bytes(ink) }))"""
-IMPORT = "(file) => attempt(() => khatt.importHandwriting(new Blob([bytes(file)])))"
+IMPORT = "(file) => attempt(async () => (await khatt.importBackup(new Blob([bytes(file)]))).handwritings[0])"
+OPEN = "(file) => attempt(() => khatt.importBackup(new Blob([bytes(file)])))"
 
 
 class DeviceServer(PageServer):
@@ -244,11 +245,52 @@ async def test_damaged_and_hostile_backups_are_refused(page, saved_hand):
     for name, content in spoiled_backups(saved_hand).items():
         got = await page.evaluate(IMPORT, as_text(content))
         assert got.get("problem") == "bad_backup", (name, got)
-    big = await page.evaluate("attempt(() => khatt.importHandwriting(new Blob([new Uint8Array(60_000_000)])))")
+    big = await page.evaluate("attempt(() => khatt.importBackup(new Blob([new Uint8Array(210_000_000)])))")
     assert big["problem"] == "backup_too_big"
     assert await page.evaluate("khatt.api.handwritings()") == []
     # The worker still works after all this.
     assert "id" in await page.evaluate(ADD, files(saved_hand))
+
+
+async def test_a_backup_of_everything(page, saved_hand):
+    """Goes out and in again. Damaged and hostile files change nothing; one unreadable handwriting does not stop the rest."""
+    for number in range(2):
+        await page.evaluate(ADD, files(saved_hand) | {"name": f"Hand {number}"})
+    own = [{"text": "مظفر", "heard": ["مضفر"]}, {"text": "Khatt", "heard": []}]
+    await page.evaluate("(words) => khatt.api.keepOwnWords(words)", own)
+    good = base64.b64decode(await page.evaluate("async () => text(await khatt.api.backupAll())"))
+    with zipfile.ZipFile(io.BytesIO(good)) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    assert len(parts) == 8
+    again = await page.evaluate(OPEN, as_text(good))
+    assert again == {"handwritings": [], "words": 0, "bad": 0, "isEverything": True}
+
+    many = [{"text": f"word {number}", "heard": []} for number in range(499)]
+    everything = {"format": "khatt-everything", "version": 1}
+    spoiled = {
+        "cut off": good[:-3000], "newer": zipped(parts | {"meta.json": json.dumps(everything | {"version": 2})}),
+        "no words": zipped({name: content for name, content in parts.items() if name != "words.json"}),
+        "wrong words": zipped(parts | {"words.json": '{"words": [{"text": 5}]}'}), "words as list": zipped(parts | {"words.json": "[]"}),
+        "a part missing": zipped({name: content for name, content in parts.items() if name != "2/ink.npz"}),
+        "one part more": zipped(parts | {"evil.html": "<script>"}), "other folder": zipped(parts | {"9/meta.json": parts["2/meta.json"]}),
+        "bomb": zipped(parts | {"2/ink.npz": b"\0" * 100_000_000}),
+        "bad name": zipped(parts | {"2/meta.json": json.dumps(json.loads(parts["2/meta.json"]) | {"name": " "})}),
+    }
+    for name, content in spoiled.items():
+        got = await page.evaluate(OPEN, as_text(content))
+        assert got.get("problem") == "bad_backup", (name, got)
+    # Too many words together: the user is told, and nothing of the file is kept by halves.
+    other = parts | {"words.json": json.dumps({"words": many}), "1/meta.json": json.dumps(json.loads(parts["1/meta.json"]) | {"created": 5})}
+    assert (await page.evaluate(OPEN, as_text(zipped(other))))["problem"] == "bad_own_words"
+    assert len(await page.evaluate("khatt.api.handwritings()")) == 2
+    assert await page.evaluate("khatt.api.ownWords()") == own
+
+    for one in await page.evaluate("khatt.api.handwritings()"):
+        await page.evaluate("(id) => khatt.api.remove(id)", one["id"])
+    await page.evaluate("khatt.api.keepOwnWords([{ text: 'مظفر', heard: ['a', 'مضفر'] }])")
+    got = await page.evaluate(OPEN, as_text(zipped(parts | {"1/profile.json": "{}"})))
+    assert ([one["name"] for one in got["handwritings"]], got["words"], got["bad"]) == (["Hand 1"], 1, 1)
+    assert await page.evaluate("khatt.api.ownWords()") == [{"text": "مظفر", "heard": ["a", "مضفر"]}, own[1]]
 
 
 async def test_a_damaged_saved_handwriting_is_told(page, saved_hand):
@@ -327,7 +369,7 @@ PRETEND = """() => {
         const times = settled.map((_, i) => [i / 2, i / 2 + 0.4]);
         speech.dispatchEvent(new MessageEvent("message", { data: { type, id: speech.id, seconds: 1, ms: 1, transcript: { settled, newest, times } } }));
     };
-    khatt.useLanguage = async (language) => Object.assign(new BrowserEngine(), { language, speech });
+    khatt.useLanguage = async (language) => Object.assign(new BrowserEngine(), { language, languages: [language], speech });
 }"""
 RECORD = """(start) => {
     window.messages = [];
@@ -477,7 +519,9 @@ async def test_a_recogniser_that_fails_or_a_page_that_leaves(page):
 async def test_a_real_recording(page, server, saved_hand):
     """Everything real: the recogniser, harakat, ink and corrections, with a recording of 35 seconds sent at once."""
     added = await page.evaluate(ADD, files(saved_hand))
-    assert await page.evaluate("khatt.api.abilities()") == {"languages": ["ar", "en", "ur"], "harakat": True, "fixes": True, "notice": False}
+    able = await page.evaluate("khatt.api.abilities()")
+    assert able.pop("downloads").keys() == {"ar", "en", "ur"}  # nothing is there yet
+    assert able == {"languages": ["ar", "en", "ur"], "harakat": True, "fixes": True, "notice": True}
     assert await page.evaluate("khatt.api.addHarakat(['سلام', 'عليكم'])") != ["سلام", "عليكم"]
     assert (await page.evaluate("attempt(() => khatt.api.addHarakat(['a b']))"))["problem"] == "bad_request"
     messages = await page.evaluate("""async (handwriting) => {

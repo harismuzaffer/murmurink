@@ -13,6 +13,7 @@ mod log;
 mod marks;
 mod memory;
 mod messages;
+mod reading;
 mod speech;
 
 pub use files::Files;

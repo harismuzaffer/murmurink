@@ -105,6 +105,27 @@ export class Saved {
     return details;
   }
 
+  // Keep what a backup of everything holds and is not here yet. As above for the handwritings; the words join those that are
+  // here. Gives the new { handwritings, words }.
+  async addAll(handwritings, words) {
+    const added = [];
+    const known = await this.handwritings();
+    for (const { name, pages, created, profile, ink } of handwritings) {
+      const same = known.filter((one) => one.created === created);
+      const isHere = (await Promise.all(same.map((one) => this.files(one.id)))).some((files) => isSame(files.ink, ink));
+      if (!isHere) added.push({ details: { id: newId(), name: cleanName(name), created, pages }, profile, ink });
+    }
+    const [all, news] = joined(await this.words(), words);
+    await this.run([HANDWRITINGS, FILES, SETTINGS], "readwrite", (hands, files, settings) => {
+      for (const { details, profile, ink } of added) {
+        hands.add(details);
+        files.add({ id: details.id, profile, ink });
+      }
+      if (news) settings.put(cleanWords(all), WORDS);
+    });
+    return { handwritings: added.map(({ details }) => details), words: news };
+  }
+
   async rename(id, name) {
     const details = { ...(await this.handwriting(id)), name: cleanName(name) };
     await this.run([HANDWRITINGS], "readwrite", (store) => {
@@ -211,6 +232,21 @@ export function cleanWords(words) {
     return { text: cleaned, heard: heard.map(cleanText) };
   });
 }
+
+// The words of two lists, and how many of the second one are new. A word in both keeps the misspellings of both.
+function joined(words, others) {
+  const all = new Map(words.map((word) => [word.text, word]));
+  let news = 0;
+  for (const { text, heard } of others) {
+    const before = all.get(text);
+    const together = [...new Set([...(before?.heard ?? []), ...heard])].slice(-MOST_HEARD);
+    if (!before || together.length > before.heard.length) news++;
+    all.set(text, { text, heard: together });
+  }
+  return [[...all.values()], news];
+}
+
+const isSame = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 function cleanText(text) {
   if (typeof text !== "string") throw new Problem("bad_request");

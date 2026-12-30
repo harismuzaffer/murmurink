@@ -23,25 +23,6 @@
      /// Khatt: as `load_file`, with the pack read piece by piece from the browser (see `host_file`).
      #[cfg(target_arch = "wasm32")]
      pub fn load_from_host(vad: &[u8]) -> Result<Models, &'static str> {
-@@ -247,6 +256,18 @@
-     /// The code of the model's `k`-th language.
-     fn code(&self, k: usize) -> &str {
-         &self.asr.langs[k].code
-+    }
-+
-+    /// Khatt: as `tinyasr_try` in ffi.rs, for Rust, where a panic can be caught: reads a short sound once, to see how well
-+    /// a language fits it. Gives the pieces of its words, and the logarithm of how likely each of them is.
-+    #[cfg(feature = "std")]
-+    pub fn try_on(&self, sound: &[f32], lang: &str) -> Result<Vec<(String, f32)>, String> {
-+        let lang = self.one_lang(lang)?;
-+        let mut x = sound.to_vec();
-+        x.resize(sound.len() + session::TAIL, 0.0);
-+        let tokens = self.with_threads(|| self.asr.full(&x, lang, 1, false, None));
-+        let piece = |id: usize| self.asr.pieces.get(id).map_or("", |p| p.as_str()).into();
-+        Ok(tokens.iter().map(|t| (piece(t.id as usize), t.logp)).collect())
-     }
- 
-     /// Streaming chunk of the recognizer (ms).
 --- a/src/model.rs
 +++ b/src/model.rs
 @@ -19,7 +19,7 @@
