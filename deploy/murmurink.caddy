@@ -1,8 +1,6 @@
-# Khatt. The password matters: the app has no accounts, so whoever gets in sees every saved handwriting.
+# Murmurink. Open to everybody, because with `--on-device` in compose.yml the app only hands out files. Without that option whoever
+# opens the site sees every saved handwriting in ./data: put a `basic_auth` block back here BEFORE taking the option out.
 murmurink.xyz {
-	basic_auth {
-		tux PASSWORD_HASH
-	}
 	reverse_proxy 127.0.0.1:8765 {
 		header_up -Authorization
 	}

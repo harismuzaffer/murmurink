@@ -6,6 +6,7 @@ services:
     network_mode: host
     # --on-device: the server only hands out files, each browser does the work and keeps the handwritings. Without it the
     # server does the work again, with the handwritings that are still in ./data; what browsers keep is not seen then.
+    # The site has no password: read murmurink.caddy before you take this option out.
     command: ["--port", "8765", "--data", "/data", "--site", "murmurink.xyz", "--on-device"]
     volumes:
       - ./data:/data

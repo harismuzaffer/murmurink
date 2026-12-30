@@ -276,3 +276,4 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   Each language of a recording is drawn in its own handwriting. English in the browser and the phone engine followed the same evening
   (docs/tickets/O2.md).
   Known gap: an Urdu page that is learned as Arabic is not refused.
+- 30 Dec, evening. English and Urdu handwriting are live and in the Android app, version 5. The password of murmurink.xyz was taken away.
