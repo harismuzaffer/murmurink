@@ -7,7 +7,7 @@ import zipfile
 from difflib import SequenceMatcher
 
 import pytest
-from playwright.sync_api import Error, expect, sync_playwright
+from playwright.sync_api import Error, expect
 
 from browser_tools import OWN, add_button, choose_handwriting, open_handwritings, open_settings, show_in
 from conftest import PROJECT, STAND_INS, Server
@@ -39,12 +39,6 @@ PLAY = """(recording) => {
     return microphone.stream;
   };
 }"""
-
-
-@pytest.fixture(scope="module")
-def playwright():
-    with sync_playwright() as playwright:
-        yield playwright
 
 
 @pytest.fixture

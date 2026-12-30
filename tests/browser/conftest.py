@@ -88,20 +88,24 @@ def chromium_microphone(folder: Path) -> list[str]:
 
 
 @pytest.fixture(scope="session")
-def firefox(tmp_path_factory):
+def playwright():
+    """One for all tests: a second one at the same time is refused."""
+    with sync_playwright() as playwright:
+        yield playwright
+
+
+@pytest.fixture(scope="session")
+def firefox(playwright, tmp_path_factory):
     """The browser of most tests. With KHATT_CHROMIUM=<program> it is that one: the Android app shows the page with Chromium."""
     if CHROMIUM:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=CHROMIUM, args=chromium_microphone(tmp_path_factory.mktemp("tone")))
-            yield browser
-            browser.close()
-        return
-    if not list(BROWSERS.glob("firefox-*")):
-        pytest.skip("Firefox for tests is missing; docs/DEPENDENCIES.md says how to install it")
-    with sync_playwright() as playwright:
+        options = chromium_microphone(tmp_path_factory.mktemp("tone"))
+        browser = playwright.chromium.launch(executable_path=CHROMIUM, args=options)
+    elif list(BROWSERS.glob("firefox-*")):
         browser = playwright.firefox.launch(firefox_user_prefs=FAKE_MICROPHONE)
-        yield browser
-        browser.close()
+    else:
+        pytest.skip("Firefox for tests is missing; docs/DEPENDENCIES.md says how to install it")
+    yield browser
+    browser.close()
 
 
 @pytest.fixture
