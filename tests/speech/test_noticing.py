@@ -178,6 +178,18 @@ def test_urdu_that_is_written_in_latin_letters_speaks_for_english():
     assert judge.language(sound(("en", 2)), "ur", "ur") == ("en", False)
 
 
+@pytest.mark.parametrize("seconds, urdu, arabic, chosen, expected", [
+    (1.6, -0.2, -0.7, "ar", "ur"),
+    (1.6, -0.5, -0.9, "ar", "ar"),  # Urdu is the better guess, but it does not read this well
+    (1.6, -0.3, -0.35, "ar", "ar"),  # Arabic reads it nearly as well, and this may be just a name
+    (2.4, -0.3, -0.35, "ar", "ur"),  # but not that much speech
+    (1.6, -0.5, -0.9, "ur", "ur"),  # the way back to the chosen language stays easy
+])
+def test_a_language_is_left_only_for_one_that_is_read_well(seconds, urdu, arabic, chosen, expected):
+    readers = {one: lambda _, likely=likely: [("\u0627", likely)] * 14 for one, likely in (("ar", arabic), ("en", -1.0), ("ur", urdu))}
+    assert Judge(FakeHearing(0.98), readers).language(sound(("ur", seconds)), "ar", chosen) == (expected, False)
+
+
 def test_only_as_much_sound_is_kept_as_is_needed(record):
     session, _, _ = record("ar", sound(("ar", 30)), step=1600)
     assert len(session.sound) < 2 * SAMPLE_RATE

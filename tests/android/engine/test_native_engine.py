@@ -21,6 +21,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
 BUILT = ROOT / "android" / "engine" / "build"
 SPEECH = ROOT / "testdata" / "speech"
+SAMPLES = ROOT / "web" / "engine" / "samples"
 VOCABULARY = "في البيت كبير. قال، كتب كاتب؟ من إلى هذا «الذي» ذهب… يوم".split()
 
 needs_engine = pytest.mark.skipif(not (BUILT / "khatt-engine").exists() or not (BUILT / "models").exists(),
@@ -116,16 +117,27 @@ def mixed(clips, tmp_path_factory) -> list[Path]:
     return paths
 
 
+@pytest.fixture(scope="module")
+def stuttering(tmp_path_factory) -> Path:
+    """Nine seconds of the Arabic sample with 20 ms of silence every 0.3 s, as on a busy phone. The name in its middle sounded like Urdu."""
+    sound, path = clip(SAMPLES / "ar.wav")[:9 * SAMPLE_RATE], tmp_path_factory.mktemp("stuttering") / "ar.wav"
+    size, gap = round(0.3 * SAMPLE_RATE), np.zeros(round(0.02 * SAMPLE_RATE), np.int16)
+    with wave.open(str(path), "wb") as file:
+        file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
+        file.writeframes(np.concatenate([part for place in range(0, len(sound), size) for part in (sound[place:place + size], gap)]).astype("<i2").tobytes())
+    return path
+
+
 @needs_engine
-def test_follows_the_speaker_as_python_does(mixed):
+def test_follows_the_speaker_as_python_does(mixed, stuttering):
     from khatt.speech.tinyasr import Reader, TinyEngine
 
     engine = TinyEngine()
     if not engine.notices():
         pytest.skip("not all models are installed: uv run python -m khatt.speech.setup")
     start = json.dumps({"language": "ar", "others": {"en": [], "ur": []}})
-    turned = 0
-    for path, line in zip(mixed, node("raw.mjs", start, *mixed).splitlines(), strict=True):
+    turned, paths = 0, [*mixed, stuttering]
+    for path, line in zip(paths, node("raw.mjs", start, *paths).splitlines(), strict=True):
         got = [(event["language"], round(event["start"], 3)) for answer in json.loads(line) for event in answer["events"] if event["type"] == "turn"]
         turns = []
 
@@ -140,7 +152,7 @@ def test_follows_the_speaker_as_python_does(mixed):
         session.finish()
         assert got == turns[1:]  # the first one is the start
         turned += len(got)
-    assert turned >= 3
+    assert turned >= 3 and got == [], "the last recording is all Arabic"
 
 
 # --- Expected phrases
@@ -163,7 +175,6 @@ def test_expected_phrases_are_preferred():
 
 # --- Words that were said once
 
-SAMPLES = ROOT / "web" / "engine" / "samples"
 # Language, level, bytes in each piece, silence before the sound. At these moments an earlier version wrote a word twice.
 AT_THE_END = [("en", 5, 1280, 16640), ("en", 3, 5120, 5120), ("en", 5, 3200, 2560)]  # of a sentence
 AT_A_CUT = [("ar", 4, 3200, 19200), ("ar", 1, 1280, 15360), ("ar", 4, 640, 24320)]  # of a long sentence

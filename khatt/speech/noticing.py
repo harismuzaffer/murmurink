@@ -33,6 +33,10 @@ POSSIBLE = 0.01  # languages less likely than this are not tried
 LEAVE = 3.0  # by how much another language must be better,
 COME_BACK = 2.0  # and by how much if it is the one that the user has chosen
 READS_WELL = 1.0  # what it must reach in any case: if no recogniser can read the sound, nothing is certain
+# A name between two short pauses is a phrase of its own, and easily sounds like another language. So its recogniser must
+EACH_WELL = 0.6  # be this sure of the average piece of a word (1 is certain),
+SHORT = 2.2  # and in less speech than this many seconds
+AHEAD = 1.0  # it must also read this much better than the recogniser of the present language.
 READING_WEIGHT = 0.3  # of what the recognisers say, against the small model
 ALMOST_NONE = 0.001  # keeps the logarithm finite
 
@@ -76,24 +80,30 @@ class Judge:
         allowed = self.readers if len(speech) >= samples(LEAVE_AFTER) else {present, chosen}
         if len(allowed) == 1:
             return present, False
-        scores = self.scores(speech, {one: chances[one] for one in allowed}, present)
+        tried = [one for one in self.readers if one == present or one in allowed and chances[one] > POSSIBLE]
+        fits = self.fits(speech, tried)
+        scores = {one: math.log(chances[one] + ALMOST_NONE) + READING_WEIGHT * fits[one][0] for one in tried}
         best = max(scores, key=scores.get)
         needed = scores[present] + (COME_BACK if best == chosen else LEAVE)
-        return (best if scores[best] > max(needed, READS_WELL) else present), False
+        if scores[best] <= max(needed, READS_WELL):
+            return present, False
+        (fit, each), (present_fit, _) = fits[best], fits[present]
+        is_clear = each > EACH_WELL and (len(speech) >= samples(SHORT) or fit > present_fit + AHEAD)
+        return (best if best == chosen or is_clear else present), False
 
-    def scores(self, speech: np.ndarray, chances: dict[str, float], present: str) -> dict[str, float]:
-        """How well each possible language fits, on a logarithmic scale."""
-        tried = [one for one, chance in chances.items() if one == present or chance > POSSIBLE]
-        fits = dict.fromkeys(tried, 0.0)
+    def fits(self, speech: np.ndarray, tried: list[str]) -> dict[str, tuple[float, float]]:
+        """How well the recogniser of each language reads the speech: in all, and per piece."""
+        fits = dict.fromkeys(tried, (0.0, 0.0))
         for one in tried:
             pieces = self.readers[one](speech)
             fit = sum(likely + 1 for _, likely in pieces)  # many pieces that are likely
+            each = fit / max(len(pieces), 1)
             # The Urdu recogniser can write English too. Then it speaks for English, a little less than that one itself.
             if one == "ur" and "en" in fits and is_mostly_latin(pieces):
-                fits["en"] = max(fits["en"], 0.9 * fit)
+                fits["en"] = max(fits["en"], (0.9 * fit, each))
             else:
-                fits[one] = max(fits[one], fit)
-        return {one: math.log(chances[one] + ALMOST_NONE) + READING_WEIGHT * fit for one, fit in fits.items()}
+                fits[one] = max(fits[one], (fit, each))
+        return fits
 
 
 def is_mostly_latin(pieces: list[tuple[str, float]]) -> bool:

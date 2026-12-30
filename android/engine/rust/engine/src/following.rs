@@ -27,6 +27,9 @@ const POSSIBLE: f64 = 0.01; // languages less likely than this are not tried
 const LEAVE: f64 = 3.0; // by how much another language must be better,
 const COME_BACK: f64 = 2.0; // and by how much if it is the one that the user has chosen
 const READS_WELL: f64 = 1.0; // what it must reach in any case
+const EACH_WELL: f64 = 0.6; // so sure must its recogniser be of the average piece of a word,
+const SHORT: f64 = 2.2; // and in less speech than this many seconds
+const AHEAD: f64 = 1.0; // it must also read this much better than the recogniser of the present language
 const READING_WEIGHT: f64 = 0.3; // of what the recognisers say, against the small model
 const ALMOST_NONE: f64 = 0.001; // keeps the logarithm finite
 
@@ -171,18 +174,25 @@ impl Follower {
             return Ok((present.into(), false));
         }
         let tried: Vec<&str> = allowed.into_iter().filter(|one| *one == present || chances[*one] > POSSIBLE).collect();
-        let mut fits: HashMap<&str, f64> = tried.iter().map(|one| (*one, 0.0)).collect();
+        // How well each recogniser reads the speech: in all, and per piece.
+        let mut fits: HashMap<&str, (f64, f64)> = tried.iter().map(|one| (*one, (0.0, 0.0))).collect();
         for &one in &tried {
             let pieces = shelf.pack(one)?.try_on(speech, one).map_err(|reason| Problem::new("speech_failed", reason))?;
             let fit: f64 = pieces.iter().map(|(_, likely)| *likely as f64 + 1.0).sum(); // many pieces that are likely
+            let each = fit / pieces.len().max(1) as f64;
             // The Urdu recogniser can write English too. Then it speaks for English, a little less than that one itself.
             let (whom, fit) = if one == "ur" && fits.contains_key("en") && is_mostly_latin(&pieces) { ("en", 0.9 * fit) } else { (one, fit) };
-            fits.insert(whom, fits[whom].max(fit));
+            if fit > fits[whom].0 {
+                fits.insert(whom, (fit, each));
+            }
         }
-        let score = |one: &str| (chances[one] + ALMOST_NONE).ln() + READING_WEIGHT * fits[one];
+        let score = |one: &str| (chances[one] + ALMOST_NONE).ln() + READING_WEIGHT * fits[one].0;
         let best = tried.iter().copied().reduce(|best, one| if score(one) > score(best) { one } else { best }).unwrap_or(present);
         let needed = score(present) + if best == self.chosen { COME_BACK } else { LEAVE };
-        Ok((if score(best) > needed.max(READS_WELL) { best } else { present }.into(), false))
+        let is_better = score(best) > needed.max(READS_WELL);
+        let is_ahead = speech.len() >= samples(SHORT) || fits[best].0 > fits[present].0 + AHEAD;
+        let is_clear = best == self.chosen || (fits[best].1 > EACH_WELL && is_ahead);
+        Ok((if is_better && is_clear { best } else { present }.into(), false))
     }
 
     /// How likely each language is for this speech. Together they are 1, or 0 if none of them fits.
