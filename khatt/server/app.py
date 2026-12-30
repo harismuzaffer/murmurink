@@ -253,6 +253,12 @@ async def page(request):
     return web.Response(text=text, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
+@routes.get("/service-worker.js")
+async def leave_worker(_):
+    """Frees browsers that keep the page of a server started with --on-device (khatt/server/on_device.py)."""
+    return web.FileResponse(WEB / "leave-worker.js")
+
+
 @routes.get(r"/engine-files/{file:[\w-][\w.-]*}")
 async def engine_file(request):
     """A program or model for the browser. A route and not a static folder, so that it needs the login."""

@@ -15,26 +15,31 @@ export class BrowserEngine {
   patience = SLOW;
 
   // onProgress(done, total) counts downloaded bytes. Throws a FileProblem, or an Error if the engine does not start.
-  // `threads` limits their number, for measurements.
-  static async load({ folder, language, harakat = false, onProgress, threads = Infinity }) {
+  // `threads` limits their number, for measurements. `signal` stops a download.
+  static async load({ folder, language, harakat = false, onProgress, signal, threads = Infinity }) {
     const program = chooseProgram(threads);
-    const order = { folder, language, harakat, onProgress };
+    const order = { folder, language, harakat, onProgress, signal };
     try {
       return await BrowserEngine.start(order, program);
     } catch (error) {
-      if (!program.simple || error instanceof FileProblem) throw error;
+      if (!program.simple || error instanceof FileProblem || signal?.aborted) throw error;
       console.warn("Several threads did not work, so one does it all", error);
       return BrowserEngine.start(order, { name: program.simple, helpers: 0 });
     }
   }
 
-  static async start({ folder, language, harakat, onProgress }, program) {
+  // The names of the files that speech needs.
+  static filesFor(language, program = chooseProgram()) {
+    return [program.name, "voice", language];
+  }
+
+  static async start({ folder, language, harakat, onProgress, signal }, program) {
     const engine = new BrowserEngine();
     engine.language = language;
     const files = await EngineFiles.open(folder);
-    const speech = [program.name, "voice", language];
+    const speech = BrowserEngine.filesFor(language, program);
     const marks = harakat && language === ARABIC ? ["harakat-engine", "harakat", "characters"] : [];
-    const blobs = await files.load([...speech, ...marks], onProgress);
+    const blobs = await files.load([...speech, ...marks], onProgress, signal);
     engine.isKept = files.isKept;
     engine.helpers = program.helpers;
     engine.program = program.name;

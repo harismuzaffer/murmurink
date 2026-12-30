@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <!-- Filled in by khatt/server/app.py when there are accounts; read by account.js. -->
   <meta name="khatt-account" content="">
+  <!-- Changed by khatt/server/on_device.py, where the browser does all the work; read by backend.js. -->
+  <meta name="khatt-on-device" content="no">
   <title>Murmurink</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/khatt-line.woff2" as="font" type="font/woff2" crossorigin>
@@ -118,6 +120,12 @@
       <div id="notice">
         <p id="message" role="status"></p>
         <button id="undo" class="quiet" data-t="undo" hidden></button>
+        <!-- Only without a server: getting-ready.js. -->
+        <div id="download" hidden>
+          <span id="download-size" aria-hidden="true"></span>
+          <progress max="1" value="0" aria-labelledby="message"></progress>
+        </div>
+        <button id="stop-download" class="quiet" data-t="cancel" hidden></button>
       </div>
       <div id="offer" role="status"></div>
     </div>

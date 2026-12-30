@@ -26,9 +26,11 @@ export class DeviceKhatt {
     khatt.saved = Saved.later(database);
     khatt.inker = new Inker(database);
     khatt.words = callWorker(new URL("./words-worker.js", import.meta.url));
-    khatt.speech = null; // { language, engine }: a promise of the recogniser for one language
+    khatt.speech = null; // { language, engine, signal }: a promise of the recogniser for one language; `signal` stops its download
+    khatt.hasHarakat = false; // their model is in memory
     khatt.learning = new Learning({
       learn: parts.learnHandwriting, inker: khatt.inker, save: (learned) => khatt.addHandwriting(learned),
+      makeRoom: () => khatt.makeRoom(),
     });
     khatt.api = khatt.makeApi();
     return khatt;
@@ -100,17 +102,56 @@ export class DeviceKhatt {
 
   // --- Getting ready
 
-  // Loads the recogniser of a language in the place of another one. onProgress(done, total) counts downloaded bytes.
-  useLanguage(language, { onProgress } = {}) {
-    if (this.speech?.language === language) return this.speech.engine;
+  // Bytes to download for { language, harakat }; what is in memory needs none. The app has everything.
+  async missing({ language, harakat }) {
+    if (!this.parts.missing) return 0;
+    const isLoaded = this.speech?.language === language && this.speech.isLoaded;
+    return this.parts.missing({ language: isLoaded ? null : language, harakat: harakat && !this.hasHarakat });
+  }
+
+  // Gets both ready. onProgress(done, total) counts the bytes of both together. Resolves to { isKept }: whether the browser
+  // has kept them for the next visit.
+  async getReady({ language, harakat }, { onProgress = () => {}, signal } = {}) {
+    const total = await this.missing({ language, harakat });
+    let speech = 0; // bytes
+    const engine = await this.useLanguage(language, { signal, onProgress: (done) => onProgress(speech = done, total) });
+    if (harakat && this.parts.loadHarakat) {
+      try {
+        await this.parts.loadHarakat({ signal, onProgress: (done) => onProgress(speech + done, total) });
+        this.hasHarakat = true;
+      } catch (error) { // speech works without them, and whatever adds them later tells the user about the problem
+        if (!signal?.aborted) console.warn("Harakat could not be got ready", error);
+      }
+    }
+    return { isKept: engine.isKept ?? true };
+  }
+
+  // In a browser, learning needs more memory than all the rest together, and a phone closes a page that takes too much. So the
+  // recogniser goes meanwhile, if it can come back without a download. Resolves to the function that brings it back.
+  async makeRoom() {
+    const { speech } = this;
+    const engine = this.parts.missing && (await speech?.engine.catch(() => null));
+    if (!engine?.isKept || this.speech !== speech) return () => {};
+    engine.close();
+    this.speech = null;
+    return () => {
+      if (this.speech) return; // somebody has needed one meanwhile
+      this.useLanguage(speech.language).catch((error) => console.warn("The recogniser did not come back yet", error));
+    };
+  }
+
+  // Loads the recogniser of a language in the place of another one. onProgress(done, total) counts downloaded bytes, `signal`
+  // stops the download.
+  useLanguage(language, { onProgress, signal } = {}) {
+    if (this.speech?.language === language && (this.speech.isLoaded || !this.speech.signal?.aborted)) return this.speech.engine;
     const before = this.speech?.engine;
     const load = async () => {
       (await before?.catch(() => null))?.close(); // first, because two of them take twice the memory
-      return this.parts.loadEngine({ language, onProgress });
+      return this.parts.loadEngine({ language, onProgress, signal });
     };
-    const mine = { language, engine: load() };
+    const mine = { language, engine: load(), signal, isLoaded: false };
     this.speech = mine;
-    mine.engine.catch(() => {
+    mine.engine.then(() => (mine.isLoaded = true), () => {
       if (this.speech === mine) this.speech = null; // so that the next call tries again
     });
     return mine.engine;

@@ -8,6 +8,7 @@ const KEPT = "khatt-engine";
 const MANIFEST = "manifest.json";
 const TRIES = 3; // per part: phones lose their connection now and then
 const PAUSE = 1000; // ms before the next try
+const SPARE = 20_000_000; // bytes left free for the user's handwritings: files can be downloaded again, those cannot
 
 // `code` says what went wrong: "download_failed", "file_damaged" or "browser_too_old".
 export class FileProblem extends Error {
@@ -68,9 +69,10 @@ export class EngineFiles {
   }
 
   // The files as Blobs, by name. A Blob may stay on the disk, so a large model does not fill the memory.
-  // onProgress(done, total) counts downloaded bytes.
-  async load(names, onProgress = () => {}) {
+  // onProgress(done, total) counts downloaded bytes. `signal` stops the download; what is kept by then stays.
+  async load(names, onProgress = () => {}, signal) {
     const total = await this.missing(names);
+    if (total && this.isKept) this.isKept = await this.hasRoom(names);
     let done = 0;
     onProgress(done, total);
     const files = {};
@@ -79,7 +81,7 @@ export class EngineFiles {
       for (const part of this.manifest[name]) {
         let blob = await this.kept(part);
         if (!blob) {
-          blob = await this.download(part, (bytes) => onProgress(done + bytes, total));
+          blob = await this.download(part, (bytes) => onProgress(done + bytes, total), signal);
           done += part.packed;
         }
         parts.push(blob);
@@ -88,6 +90,18 @@ export class EngineFiles {
     }
     await this.tidy();
     return files;
+  }
+
+  // Whether these files fit into what the browser gives this site. One that does not tell is just tried.
+  async hasRoom(names) {
+    let bytes = SPARE;
+    for (const part of this.parts(names)) if (!(await this.kept(part))) bytes += part.size;
+    try {
+      const { quota, usage } = await navigator.storage.estimate();
+      return quota - usage >= bytes;
+    } catch {
+      return true;
+    }
   }
 
   parts(names) {
@@ -100,20 +114,21 @@ export class EngineFiles {
     return blob?.size === part.size ? blob : null;
   }
 
-  async download(part, onBytes) {
+  async download(part, onBytes, signal) {
     for (let attempt = 1; ; attempt++) {
       try {
-        const bytes = await this.fetchPart(part, onBytes);
+        const bytes = await this.fetchPart(part, onBytes, signal);
         return await this.keep(part, bytes);
       } catch (error) {
+        signal?.throwIfAborted();
         if (attempt === TRIES) throw error instanceof FileProblem ? error : new FileProblem("download_failed", { cause: error });
         await new Promise((resolve) => setTimeout(resolve, PAUSE));
       }
     }
   }
 
-  async fetchPart(part, onBytes) {
-    const response = await fetch(this.folder + part.file, { cache: "no-store" }); // it is kept unpacked, once is enough
+  async fetchPart(part, onBytes, signal) {
+    const response = await fetch(this.folder + part.file, { cache: "no-store", signal }); // it is kept unpacked, once is enough
     if (!response.ok) throw new Error(`status ${response.status}`);
     let received = 0;
     const counter = new TransformStream({

@@ -3,10 +3,12 @@ import { DEVICE_STRINGS } from "./device-strings.js";
 import { DeviceKhatt } from "./engine/device/khatt.js";
 import { addStrings } from "./strings.js";
 
-const parts = "khattNative" in window ? await import("./engine/native-engine.js") : await import("./engine/browser-parts.js");
+const isApp = "khattNative" in window;
+const parts = isApp ? await import("./engine/native-engine.js") : await import("./engine/browser-parts.js");
+const strings = isApp ? DEVICE_STRINGS : (await import("./browser-strings.js")).BROWSER_STRINGS;
 
 export function openDevice() {
-  addStrings(DEVICE_STRINGS);
+  addStrings(strings);
   document.documentElement.dataset.device = ""; // for style.css
   window.khattBack = goBack;
   return DeviceKhatt.create({ parts });

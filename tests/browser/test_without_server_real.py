@@ -51,6 +51,8 @@ def test_from_a_photo_to_spoken_words_in_that_hand(firefox, files):
     page.locator("#speech-choices label:has([name=harakat][value=on])").click()
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
+    page.locator("#speak").click()  # the first press downloads the language and the harakat
+    expect(page.locator("#message")).to_contain_text("is ready", timeout=60_000)
     page.evaluate(PLAY)
     page.locator("#speak").click()
     for _ in range(600):

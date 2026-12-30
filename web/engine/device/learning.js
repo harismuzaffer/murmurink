@@ -6,16 +6,17 @@ import { Problem } from "../../problem.js";
 let jobs = 0;
 
 export class Learning {
-  // `learn` is learnHandwriting() of the engine in use, `save` keeps a new handwriting and gives it back.
-  constructor({ learn, inker, save }) {
-    Object.assign(this, { learn, inker, save });
+  // `learn` is learnHandwriting() of the engine in use, `save` keeps a new handwriting and gives it back. `makeRoom()` is
+  // called before learning, and resolves to what is to be done after it.
+  constructor({ learn, inker, save, makeRoom }) {
+    Object.assign(this, { learn, inker, save, makeRoom });
     this.job = null;
   }
 
   // `pages` is a list of { file, text }. The photos are only here until learning ends.
   start(pages) {
     this.discard();
-    const job = { id: `preview-${++jobs}`, state: "learning", progress: 0, error: null, pages: pages.length, stop: new AbortController() };
+    const job = { id: `preview-${++jobs}`, state: "learning", progress: 0, download: null, error: null, pages: pages.length, stop: new AbortController() };
     this.job = job;
     this.run(job, pages);
     return describe(job);
@@ -23,8 +24,14 @@ export class Learning {
 
   async run(job, pages) {
     const { signal } = job.stop;
+    const comeBack = await this.makeRoom();
     try {
-      const { profile, ink } = await this.learn(pages, { signal, onProgress: (share) => (job.progress = share) });
+      signal.throwIfAborted();
+      const { profile, ink } = await this.learn(pages, {
+        signal,
+        onDownload: (done, total) => (job.download = done < total ? { done, total } : null), // the first time only
+        onProgress: (share) => (job.progress = share),
+      });
       signal.throwIfAborted();
       await this.inker.open(job.id, { profile, ink }); // from here on its words can be drawn
       Object.assign(job, { learned: { profile, ink }, state: "ready" });
@@ -33,6 +40,8 @@ export class Learning {
       if (!(error instanceof Problem)) console.error("Learning a handwriting failed", error);
       const { code, message, page } = error instanceof Problem ? error : new Problem("learning_failed");
       Object.assign(job, { error: { code, message, page }, state: "failed" });
+    } finally {
+      comeBack();
     }
   }
 
@@ -71,4 +80,4 @@ export class Learning {
   }
 }
 
-const describe = ({ id, state, progress, error }) => ({ id, state, progress, error });
+const describe = ({ id, state, progress, download, error }) => ({ id, state, progress, download, error });

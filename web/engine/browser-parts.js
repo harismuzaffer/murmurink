@@ -1,5 +1,7 @@
 // What Khatt needs besides drawing, corrections and storage, done by this browser itself: speech, harakat and learning.
 // native-engine.js has the same four functions for the Android app, where the phone's own programs do it.
+import { Problem } from "../problem.js";
+import { canRun } from "./abilities.js";
 import { BrowserEngine } from "./browser-engine.js";
 import { callWorker } from "./calls.js";
 import { EngineFiles } from "./files.js";
@@ -21,25 +23,52 @@ export async function abilities() {
   };
 }
 
-// The recogniser for one language. onProgress(done, total) counts downloaded bytes.
-export function loadEngine({ language, onProgress }) {
-  return BrowserEngine.load({ folder: FOLDER, language, onProgress });
+// Bytes to download before `language` (or null) and, if wanted, harakat can be used.
+export async function missing({ language, harakat }) {
+  checkBrowser();
+  const files = await EngineFiles.open(FOLDER);
+  return files.missing([...(language ? BrowserEngine.filesFor(language) : []), ...(harakat ? Object.values(HARAKAT) : [])]);
+}
+
+// The recogniser for one language. onProgress(done, total) counts downloaded bytes, `signal` stops the download.
+export async function loadEngine({ language, onProgress, signal }) {
+  checkBrowser();
+  return BrowserEngine.load({ folder: FOLDER, language, onProgress, signal }).catch((error) => inPlainWords(error, signal));
+}
+
+// The user must not read what a program says about itself, such as "the worker did not start".
+function inPlainWords(error, signal) {
+  if (error instanceof Problem || error.code || signal?.aborted) throw error;
+  console.error(error);
+  throw new Problem("engine_broken");
+}
+
+// Told before anything is downloaded: such a browser could not use it.
+function checkBrowser() {
+  const needed = ["DecompressionStream", "CompressionStream", "AudioWorkletNode", "indexedDB"];
+  if (!canRun() || !needed.every((name) => name in globalThis)) throw new Problem("browser_too_old");
 }
 
 let vowels = null; // a promise of the worker: the model is loaded when it is first needed
 
 // The same words with harakat.
 export async function addHarakat(words) {
-  vowels ??= startVowels().catch((error) => {
+  return (await loadHarakat()).ask("add", words);
+}
+
+// Gets them ready before the first words. The options are those of loadEngine.
+export function loadHarakat(options) {
+  vowels ??= startVowels(options).catch((error) => {
     vowels = null; // so that the next call tries again
     throw error;
   });
-  return (await vowels).ask("add", words);
+  return vowels;
 }
 
-async function startVowels() {
-  const blobs = await (await EngineFiles.open(FOLDER)).load(Object.values(HARAKAT));
+async function startVowels({ onProgress, signal } = {}) {
+  const blobs = await (await EngineFiles.open(FOLDER)).load(Object.values(HARAKAT), onProgress, signal);
   const worker = callWorker(new URL("./device/vowels-worker.js", import.meta.url));
-  await worker.ask("load", Object.fromEntries(Object.entries(HARAKAT).map(([part, name]) => [part, blobs[name]])));
+  await worker.ask("load", Object.fromEntries(Object.entries(HARAKAT).map(([part, name]) => [part, blobs[name]])))
+    .catch(inPlainWords);
   return worker;
 }

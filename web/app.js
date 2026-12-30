@@ -1,12 +1,13 @@
 // Connects the controls, the writing area and what does the work (backend.js).
 import { account, isStillMine, watchLogin } from "./account.js";
 import { AccountMenu } from "./account-menu.js";
-import { api, isOnDevice, prepare } from "./backend.js";
+import { api, isApp } from "./backend.js";
 import { Dictation } from "./dictation.js";
 import { choiceGroup } from "./choices.js";
 import { AddDialog, ManageDialog } from "./handwritings.js";
 import { FixBubble } from "./fix-bubble.js";
 import { Fixes } from "./fixes.js";
+import { GettingReady } from "./getting-ready.js";
 import { addHarakat, removeHarakat } from "./harakat.js";
 import { KeptText } from "./kept-text.js";
 import { Layout } from "./layout.js";
@@ -30,7 +31,7 @@ const QUIET_LEVEL = 0.002; // below this a microphone is muted or not the one be
 const QUIET_SECONDS = 5;
 const LOUD_LEVEL = 0.15; // fills the ring around the button
 
-const LASTING = ["cleared", "addingHarakat", "stillWorking"]; // messages that are true for as long as they stand
+const LASTING = ["cleared", "addingHarakat", "stillWorking", "firstDownload", "downloading"]; // messages that are true for as long as they stand
 
 // On an empty page: what to do, in the language that is spoken and in its handwriting.
 const INVITATION = { ar: "تكلّم أو اكتب هنا.", en: "Speak or type here.", ur: "بولیں یا یہاں لکھیں۔" };
@@ -50,6 +51,7 @@ let message = null; // {key or problem, values}, kept so that it can be translat
 let undoClear = null;
 const keptText = new KeptText();
 let keeping = null; // timer of the next save of the text
+let languageWaits = false; // it was chosen while somebody spoke, and must be downloaded first
 let isLeaving = false; // the text in this browser is removed, and must not be stored again
 
 const paper = new Paper(find("sheet"), find("writing"), { drawInk, onChange: onEdited, onPlace: onMoved, buttons: find("writing-tools") });
@@ -69,6 +71,7 @@ const manageDialog = new ManageDialog({
   onRenamed: showRenamed,
   onRemoved: dropRemoved,
 });
+const ready = new GettingReady({ getWishes: () => options.wishes, say, complain, onChange: showTools });
 new AccountMenu({ onPasswordChanged: () => say("passwordChanged"), onLeaving: stopKeeping });
 
 // --- Messages
@@ -165,7 +168,6 @@ watchLogin((isForgotten) => {
 function setState(next) {
   state = next;
   speak.dataset.state = state;
-  speak.setAttribute("aria-disabled", state === "starting" || state === "finishing");
   if (state !== "listening") showLevel(0);
   showTools();
 }
@@ -176,6 +178,7 @@ function showLevel(level) {
 }
 
 function showTools() {
+  speak.setAttribute("aria-disabled", state === "starting" || state === "finishing" || ready.isDownloading);
   const label = t({ idle: "start", listening: "stop" }[state] ?? state);
   find("speak-label").textContent = label;
   find("speak-short").textContent = t({ idle: "start_short", listening: "stop_short" }[state] ?? "wait_short");
@@ -209,6 +212,11 @@ async function startSpeaking() {
   setState("starting");
   say(null);
   await loaded; // the button may be pressed before the page knows the chosen handwriting
+  if (await ready.mustAsk()) {
+    setState("idle");
+    ready.start({ isChosen: true });
+    return;
+  }
   dictation = newDictation();
   dictation.recording = paper.startRecording(dictation.wishes.language);
   try {
@@ -289,6 +297,11 @@ function finishSpeaking({ recording, hasEarlierWords }, problem) {
   options.follow(null);
   onTextChanged();
   setState("idle");
+  if (languageWaits) {
+    languageWaits = false;
+    ready.start({ isChosen: true });
+    return;
+  }
   if (problem && message?.problem === problem) return; // shown since it stopped; a screen reader would say it again
   if (problem) complain(problem);
   else say(recording?.length || hasEarlierWords ? "stopped" : "noSpeech");
@@ -316,6 +329,7 @@ const silence = {
 };
 
 speak.addEventListener("click", () => {
+  if (ready.isDownloading) return;
   if (state === "idle") startSpeaking();
   else if (state === "listening") dictation.stop();
 });
@@ -419,27 +433,41 @@ find("backup-file").addEventListener("change", async ({ target }) => {
 // --- How Khatt listens
 
 // Not while somebody speaks: the recogniser in use must finish its last words first.
-async function getReady() {
+async function useChosenLanguage() {
+  if (state === "listening" && (await mustDownload())) {
+    languageWaits = true; // nobody should speak on for a minute without seeing a word
+    dictation.stop();
+  } else if (state === "listening") {
+    changeLanguage();
+  } else {
+    ready.start({ isChosen: true });
+  }
+}
+
+async function mustDownload() {
   try {
-    await prepare(options.language);
+    return await ready.mustDownload();
   } catch (problem) {
-    complain(problem);
+    console.warn("It is not known what must be downloaded", problem);
+    return false; // the new recording finds out, and tells
   }
 }
 
 // In the app nobody expects a microphone that still listens behind other apps.
 document.addEventListener("visibilitychange", () => {
-  if (isOnDevice && document.hidden && state === "listening") dictation.stop();
+  if (isApp && document.hidden && state === "listening") dictation.stop();
 });
 
 async function showSpeechChoice(name, isStored) {
   if (name === "language") {
     showChoices();
-    if (state === "listening") changeLanguage();
-    else getReady();
+    useChosenLanguage();
   }
   showTools();
-  if (name === "harakat") await switchHarakat();
+  if (name === "harakat") {
+    if (options.wishes.harakat && !ready.isNeeded) await ready.start({ isChosen: true });
+    await switchHarakat();
+  }
   if (!isStored) say("speechNotKept");
 }
 
@@ -572,6 +600,7 @@ function showLanguage() {
   look.translate();
   options.translate();
   offer.translate();
+  ready.translate();
   showChoices();
   showTools();
   showMessage();
@@ -583,7 +612,7 @@ async function load() {
   paper.restore(text);
   styles.fitLines(); // the text may have Urdu in it
   showTools();
-  getReady();
+  ready.start();
   paper.redraw(); // also reads the handwriting, which takes a second, before the first word needs it
 }
 

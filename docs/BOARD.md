@@ -263,3 +263,10 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - Next: fixes from the review, one new app version, tests on the phone, then the website.
 - 29 Dec, night. **Decided by the user:** nobody else gets the app or the site, so licences do not matter now and no reader of our own is trained.
   docs/research/licences.md is there in case that changes. Order: Android app, then the website on the user's device (**O3**, running in a copy).
+- 30 Dec, morning. **Android app** version 2 is on the user's phone; 23 app tests and the speech tests pass there. Open: heat, time to add a handwriting,
+  cores after Home and back (the phone was at 4%).
+- 30 Dec, 07:45. **Website updated** (eda67e6): papers, size number, repeated sentence starts, shorter button text. Measured on a busy laptop: median
+  538 ms, 95% 1335 ms, final text 0.86 s. Too slow against the target; measure again on a quiet laptop.
+- **O3, first part merged, switched off** (`--on-device`): the website without a server's help. Being built: following the language, own words in the
+  backup, 30 s limit with an early message. Before it is switched on: a real phone browser, and the user's backup.
+- **U1** done in a copy, waits for **E1** (English); both are merged together, then the Rust engine and "Add handwriting".

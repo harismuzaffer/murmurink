@@ -167,7 +167,8 @@ export class AddDialog {
   // Show the progress until learning is over or the user leaves; returns the job as last seen.
   async follow(job, isCurrent) {
     while (job.state === "learning" && isCurrent()) {
-      this.showProgress(job.progress, "learning");
+      if (job.download) this.showProgress(job.download.done / job.download.total, "learningDownload"); // only without a server
+      else this.showProgress(job.progress, "learning");
       await new Promise((resolve) => setTimeout(resolve, POLL_EVERY));
       if (isCurrent()) job = await api.learning(job.id);
     }

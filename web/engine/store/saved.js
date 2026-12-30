@@ -133,6 +133,7 @@ export class Saved {
   async keepWords(words) {
     const cleaned = cleanWords(words);
     await this.keepSetting(WORDS, cleaned);
+    keepSafe(); // may ask the user, so nothing waits for it
     return cleaned;
   }
 

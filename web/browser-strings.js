@@ -1,0 +1,73 @@
+// Texts for the website without a server: khatt/server/on_device.py. They are added to those of strings.js, or take their
+// place where those speak of the server. Problems in the browser bring no English text of their own; those that are the
+// same on a phone come from device-strings.js.
+import { DEVICE_STRINGS } from "./device-strings.js";
+
+const { en, ar } = DEVICE_STRINGS;
+
+export const BROWSER_STRINGS = {
+  en: {
+    firstDownload: "First your browser downloads \u2068{name}\u2069 ({size}\u00a0MB), only once. Press the button, or choose another language.",
+    downloading: "Downloading \u2068{name}\u2069, only this once.",
+    downloadSize: "{done} of {total}\u00a0MB",
+    downloadStopped: "The download was stopped. Press the button to go on with it.",
+    languageReady: "\u2068{name}\u2069 is ready. Press the button and speak.",
+    readyNotKept: "\u2068{name}\u2069 is ready. Your browser has too little room to keep it, so it is downloaded again next time.",
+    stillWorking: "Writing your last words. This device is slow right now.",
+    learningDownload: "Downloading what is needed to read your page, only this once.",
+    learning: "Learning your handwriting. This can take a few minutes. Keep this page open until it is done.",
+    errors: {
+      ...en.errors,
+      storage_full: "Your browser has no room left for this. Free some space on this device, then try again.",
+      storage_refused: "Your browser does not let Murmurink keep anything. Leave the private window, or allow this site to store data.",
+      storage_failed: "Your browser could not save or open this. Reload the page and try once more.",
+      storage_old: "Murmurink was updated. Reload this page.",
+      browser_too_old: "This browser is too old, so Murmurink cannot listen here. Update it, or use another one. You can still type.",
+      download_failed: "The download did not finish. Check your internet connection, reload the page and try again.",
+      file_damaged: "A file arrived damaged. Reload the page and try again.",
+      engine_broken: "Something has stopped working. Reload the page. Your text is kept.",
+      mic_refused: "The browser blocked the microphone. Allow it for this page, next to the address, and try again.",
+      mic_missing: "No microphone was found. Connect one and try again.",
+      mic_in_use: "The microphone could not be opened. Another program may be using it.",
+      mic_failed: "The microphone could not be started. Reload the page and try again. Your text is kept.",
+      mic_lost: "The microphone was disconnected. What you said until then is written.",
+      server_down: "Something has stopped working. Reload the page. Your text is kept.",
+      bad_answer: "Something went wrong. Reload the page. Your text is kept.",
+      bad_request: "Something went wrong. Reload the page. Your text is kept.",
+      too_slow: "This device could not keep up, so Murmurink stopped listening. What you said until then is written. Close other programs before you go on.",
+      reader_missing: "A part of Murmurink is missing. Reload the page and try again.",
+    },
+  },
+  ar: {
+    firstDownload: "ينزّل متصفحك أولًا «\u2068{name}\u2069» ({size}\u00a0م.ب)، مرة واحدة فقط. اضغط الزر، أو اختر لغة أخرى.",
+    downloading: "جارٍ تنزيل «\u2068{name}\u2069»، هذه المرة فقط.",
+    downloadSize: "{done} من {total}\u00a0م.ب",
+    downloadStopped: "توقف التنزيل. اضغط الزر لمتابعته.",
+    languageReady: "«\u2068{name}\u2069» جاهزة. اضغط الزر وتكلّم.",
+    readyNotKept: "«\u2068{name}\u2069» جاهزة. لا يملك متصفحك مساحة كافية لحفظها، لذلك تُنزَّل مرة أخرى في الزيارة القادمة.",
+    stillWorking: "جارٍ كتابة كلماتك الأخيرة. جهازك بطيء الآن.",
+    learningDownload: "جارٍ تنزيل ما يلزم لقراءة صفحتك، هذه المرة فقط.",
+    learning: "جارٍ تعلّم خطك. قد يستغرق هذا بضع دقائق. أبقِ هذه الصفحة مفتوحة حتى ينتهي.",
+    errors: {
+      ...ar.errors,
+      storage_full: "لا توجد مساحة كافية في متصفحك. أفرغ بعض المساحة في جهازك ثم حاول مرة أخرى.",
+      storage_refused: "لا يسمح متصفحك بحفظ أي شيء. اخرج من النافذة الخاصة، أو اسمح لهذا الموقع بحفظ البيانات.",
+      storage_failed: "تعذّر الحفظ أو الفتح في متصفحك. أعد تحميل الصفحة ثم حاول مرة أخرى.",
+      storage_old: "تم تحديث البرنامج. أعد تحميل هذه الصفحة.",
+      browser_too_old: "هذا المتصفح قديم ولا يستطيع البرنامج الاستماع فيه. حدّثه أو استعمل متصفحًا آخر. ما زال بإمكانك الكتابة.",
+      download_failed: "لم يكتمل التنزيل. تحقّق من اتصالك بالإنترنت، وأعد تحميل الصفحة ثم حاول مرة أخرى.",
+      file_damaged: "وصل ملف تالف. أعد تحميل الصفحة ثم حاول مرة أخرى.",
+      engine_broken: "توقف جزء من البرنامج. أعد تحميل الصفحة. نصّك محفوظ.",
+      mic_refused: "منع المتصفح استعمال الميكروفون. اسمح به لهذه الصفحة بجانب العنوان، ثم حاول مرة أخرى.",
+      mic_missing: "لم يُعثر على ميكروفون. وصّل واحدًا ثم حاول مرة أخرى.",
+      mic_in_use: "تعذّر فتح الميكروفون. ربما يستعمله برنامج آخر.",
+      mic_failed: "تعذّر تشغيل الميكروفون. أعد تحميل الصفحة ثم حاول مرة أخرى. نصّك محفوظ.",
+      mic_lost: "انقطع الميكروفون. كُتب ما قلته حتى تلك اللحظة.",
+      server_down: "توقف جزء من البرنامج. أعد تحميل الصفحة. نصّك محفوظ.",
+      bad_answer: "حدث خطأ. أعد تحميل الصفحة. نصّك محفوظ.",
+      bad_request: "حدث خطأ. أعد تحميل الصفحة. نصّك محفوظ.",
+      too_slow: "لم يلحق جهازك بكلامك فتوقف الاستماع. كُتب ما قلته حتى تلك اللحظة. أغلق البرامج الأخرى قبل المتابعة.",
+      reader_missing: "جزء من البرنامج ناقص. أعد تحميل الصفحة ثم حاول مرة أخرى.",
+    },
+  },
+};

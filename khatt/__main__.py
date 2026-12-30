@@ -16,6 +16,7 @@ from aiohttp import web  # noqa: E402
 from khatt import parts  # noqa: E402
 from khatt.accounts import Accounts, BadDatabase  # noqa: E402
 from khatt.handwriting import HandwritingMethod  # noqa: E402
+from khatt.server import on_device  # noqa: E402
 from khatt.server.app import create_app  # noqa: E402
 from khatt.speech import SpeechEngine  # noqa: E402
 
@@ -26,6 +27,9 @@ def main() -> None:
     """Load the speech engine and serve the page."""
     options = read_options()
     check_port(options.port)  # before the speech model, which takes seconds to load
+    if options.on_device:
+        run(on_device.create_app(options.site), options)
+        return
     accounts = open_accounts(options)
     try:
         engine = parts.SpeechEngine()
@@ -42,7 +46,12 @@ def read_options() -> argparse.Namespace:
     parser.add_argument("--site", default="", help="public name, when an HTTPS proxy on this machine passes requests on")
     parser.add_argument("--accounts", action="store_true",
                         help="ask everybody to log in; python -m khatt.accounts makes the first link")
-    return parser.parse_args()
+    parser.add_argument("--on-device", action="store_true",
+                        help="only hand out files: speech, texts and handwritings stay in the visitor's browser (docs/tickets/O3.md)")
+    options = parser.parse_args()
+    if options.on_device and options.accounts:
+        parser.error("--on-device keeps nothing on the server, so there is nothing to log in to: leave out --accounts")
+    return options
 
 
 def open_accounts(options: argparse.Namespace) -> Accounts | None:
@@ -70,12 +79,17 @@ def check_port(port: int) -> None:
 
 def serve(engine: SpeechEngine, method: HandwritingMethod, options: argparse.Namespace,
           accounts: Accounts | None = None) -> None:
-    """Serve the page, on this computer only, until the program is stopped."""
+    """Serve the page with everything behind it."""
+    app = create_app(engine, method, options.data, options.site, parts.harakat, parts.phrases, parts.slips,
+                     accounts)
+    run(app, options)
+
+
+def run(app: web.Application, options: argparse.Namespace) -> None:
+    """Answer requests, on this computer only, until the program is stopped."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # One log line per ink picture would drown everything else.
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
-    app = create_app(engine, method, options.data, options.site, parts.harakat, parts.phrases, parts.slips,
-                     accounts)
     # shutdown_timeout: do not wait a minute for a browser tab that keeps its connection open.
     web.run_app(app, host="127.0.0.1", port=options.port, shutdown_timeout=2,
                 print=lambda _: print(f"Khatt is running. Open http://127.0.0.1:{options.port}", flush=True))
