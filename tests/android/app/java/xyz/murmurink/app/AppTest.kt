@@ -25,6 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
 import androidx.webkit.WebViewCompat
 import org.junit.Assert.assertEquals
@@ -56,7 +57,7 @@ class AppTest {
         screen.start()
         assertFalse("asked too early", device.hasObject(ALLOW))
         screen.tap("#speak")
-        touch(ALLOW)
+        answer(ALLOW)
         waitForWords(2)
         stop()
         assertEquals(engine.heard.joinToString(" "), screen.text())
@@ -139,7 +140,7 @@ class AppTest {
 
     @Test
     fun learningKeepsTheScreenOnAndSurvivesHome() {
-        startLearning(picture("a.jpg"))
+        startLearning { picture("a.jpg") }
         val before = screen.activity()
         device.pressHome()
         Thread.sleep(3000)
@@ -156,7 +157,7 @@ class AppTest {
 
     @Test
     fun cancelledLearningKeepsThePhotoForAnotherTry() {
-        startLearning(picture("large.jpg", LARGE_WIDTH, LARGE_HEIGHT))
+        startLearning { picture("large.jpg", LARGE_WIDTH, LARGE_HEIGHT) }
         screen.tap("#cancel-learning")
         screen.waitFor("the screen may go dark again") { engine.learning == null && !screen.view()!!.keepScreenOn }
         Thread.sleep(1000)
@@ -401,7 +402,7 @@ class AppTest {
 
     private fun refuse() {
         screen.tap("#speak")
-        touch(By.res(Pattern.compile(".*:id/permission_deny(_and_dont_ask_again)?_button")))
+        answer(DENY)
     }
 
     // Not through Android's setting, which belongs to the phone's owner.
@@ -430,9 +431,10 @@ class AppTest {
         screen.waitFor("one page") { screen.js(PAGES) == 1 }
     }
 
-    private fun startLearning(photo: File) {
+    // The photo is made after the start, because the app deletes old ones then.
+    private fun startLearning(photo: () -> File) {
         screen.start()
-        choosePhoto(photo)
+        choosePhoto(photo())
         screen.tap("#learn")
         screen.waitFor("the handwriting is learned") { ::engine.isInitialized && engine.learning != null }
         screen.waitFor("the screen stays on") { screen.view()!!.keepScreenOn }
@@ -462,12 +464,29 @@ class AppTest {
 
     private fun find(what: BySelector) = device.wait(Until.findObject(what), 20_000) ?: throw AssertionError("Not on the screen: $what")
 
-    private fun touch(what: BySelector) = find(what).click()
+    private fun touch(what: BySelector) = try {
+        find(what).click()
+    } catch (_: StaleObjectException) { // a dialog that was still moving into its place
+        find(what).click()
+    }
+
+    /** Android's question ignores a touch that comes while it is still opening, so touches until it is gone. */
+    private fun answer(what: BySelector) {
+        find(what)
+        screen.waitFor("Android's question is gone") {
+            try {
+                device.findObject(what)?.click()
+            } catch (_: StaleObjectException) { // it is moving
+            }
+            device.wait(Until.gone(what), 1500) == true
+        }
+    }
 
     private fun button(text: String) = By.text(Pattern.compile(text, Pattern.CASE_INSENSITIVE)).clickable(true)
 
     private companion object {
         val ALLOW: BySelector = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
+        val DENY: BySelector = By.res(Pattern.compile(".*:id/permission_deny(_and_dont_ask_again)?_button"))
         val OPEN_SETTINGS: Pattern = Pattern.compile("open settings", Pattern.CASE_INSENSITIVE)
         const val INK = "document.querySelectorAll('#writing .word img').length"
         const val PAGES = "document.querySelectorAll('#pages li').length"

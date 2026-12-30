@@ -62,6 +62,17 @@ def test_room_for_the_text(page, phone):
         phone.stop()
 
 
+
+def test_waiting_for_the_microphone_fits_the_button(page, phone):
+    page.evaluate("() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}) }")  # as while Android asks
+    page.locator("#speak").click()
+    expect(page.locator("#speak")).to_have_attribute("data-state", "starting")
+    for width, height, _ in SIZES:
+        resize(page, width, height)
+        assert page.evaluate("(one => one.scrollWidth <= one.clientWidth + 1)(document.getElementById('speak'))"), (width, height)
+        assert not overlap(*page.evaluate(BOXES, ["#speak svg", "#speak .short"])), (width, height)
+
+
 def test_writing_tools_above_the_sheet_and_the_speak_button_below(page, phone):
     for width, height in [(375, 720), (320, 568), (720, 360), (1000, 800), (1366, 640), (1920, 990)]:
         resize(page, width, height)

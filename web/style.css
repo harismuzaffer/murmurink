@@ -622,6 +622,9 @@ progress { width: 100%; height: 8px; accent-color: var(--chosen); }
   #speaking { width: min(264px, 100vw - 112px); height: 54px; }
   #speak { gap: 6px; padding: 0 8px !important; font-size: 1rem; }
   #speak svg { width: 24px; height: 24px; }
+  /* "Opening the microphone…" is too long for this button. */
+  #speak[aria-disabled="true"] #speak-label { display: none; }
+  #speak[aria-disabled="true"] #speak-short { display: inline; }
   #speech-settings { width: 96px; padding: 0 8px; }
 
   .menu, [dir="rtl"] .menu, #speech-menu, [dir="rtl"] #speech-menu {
