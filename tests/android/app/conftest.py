@@ -1,4 +1,5 @@
 """What the tests of the Android app share: the device, and starting one test there."""
+import functools
 import io
 import json
 import os
@@ -14,6 +15,7 @@ sys.path.insert(0, str(ROOT / "tests" / "engine"))
 CODE = "xyz.murmurink.app"
 APP = "xyz.murmurink.app.check"  # beside the user's own Murmurink, which these tests never touch
 DEVICE = os.environ.get("KHATT_DEVICE", "")
+BUILT_APP = ROOT / "android/app/build/outputs/apk/check/app-check.apk"
 MICROPHONE = "android.permission.RECORD_AUDIO"
 SDK = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android" / "Sdk"))
 
@@ -44,16 +46,39 @@ def device():
     adb("shell", "am", "force-stop", APP)
 
 
+@functools.cache
+def may_manage() -> bool:
+    """Some makers, such as OnePlus, let the cable neither delete an app's data nor give it a permission."""
+    try:
+        return "Success" in adb("shell", "pm", "clear", APP)
+    except AssertionError as refusal:
+        if "SecurityException" not in str(refusal):
+            raise
+        return False
+
+
+def reinstall(*options: str) -> None:
+    """The app for the tests, never the user's own, as if it had not been there before."""
+    adb("uninstall", APP)
+    adb("install", *options, str(BUILT_APP))
+
+
 @pytest.fixture
 def fresh():
     """The app as after its installation."""
+    if not may_manage():
+        reinstall()
+        return
     assert "Success" in adb("shell", "pm", "clear", APP)
 
 
 @pytest.fixture
 def allowed(fresh):
     """The same, but the microphone is allowed already."""
-    adb("shell", "pm", "grant", APP, MICROPHONE)
+    if may_manage():
+        adb("shell", "pm", "grant", APP, MICROPHONE)
+    else:
+        reinstall("-g")  # with all permissions that the app asks for
 
 
 def put_backup(folder: Path) -> None:

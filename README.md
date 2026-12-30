@@ -30,7 +30,7 @@ what the page says. No written page yet? The same window has a text to copy that
   ended only the learned ink is left. Handwritings from older versions still have their photos in their folder, `page_1.png` and so on.
 - **Handwriting** at the top also has ready-made styles for each language. Murmurink learns Arabic letters only, so English and Urdu
   are always written in one of these. Each language remembers its own style.
-- **Paper** at the top changes the writing size, line spacing, lines, paper colour and ink. The browser remembers it, and
+- **Paper** at the top changes the kind of paper, the writing size, the paper colour and the ink. The browser remembers it, and
   **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
 - A saved handwriting does not change. For a better one, add a new handwriting from more or better photos, then delete the old one.
 - Click a word to correct it, or click anywhere and type. This also works while you speak; only the lighter words are locked.

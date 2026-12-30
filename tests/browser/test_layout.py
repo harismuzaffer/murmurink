@@ -285,7 +285,7 @@ def test_everything_stands_on_the_ruled_lines(page, look):
     expect(page.locator("#writing .word img")).to_have_count(page.locator("#writing .word").count())
     places = page.evaluate(ON_LINES)
     print(places)
-    assert all(abs(place - round(place)) < 0.01 for place in places)
+    assert all(abs(place - round(place)) < 0.02 for place in places)  # Chromium rounds to whole pixels, half of one is 0.017
     rows = sorted({round(place) for place in places})
     assert rows[0] == 1 and rows[1] == 3  # each line of a title takes two ruled lines
 

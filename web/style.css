@@ -645,7 +645,8 @@ progress { width: 100%; height: 8px; accent-color: var(--chosen); }
   #more > * + * { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   #more button, #more #page-tools > button { display: flex; flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 0 8px; border: none; background: none; font-size: 1rem; }
   /* Side by side at the top, away from the thumb that has just opened the menu: "Clear" is not to be hit by accident. */
-  #more #page-tools:has(:enabled) { display: flex; gap: 10px; }
+  /* The whole width: Chromium also follows `justify-self` from above here, outside a grid. */
+  #more #page-tools:has(:enabled) { display: flex; justify-self: stretch; gap: 10px; }
   #more #page-tools:not(:has(:enabled)) { display: none; }
   #more #page-tools:not(:has(:enabled)) + * { margin-top: 0; padding-top: 0; border-top: none; }
   #more #page-tools > button { flex: 1; width: auto; justify-content: center; border: 1px solid var(--edge); }

@@ -80,5 +80,6 @@ To build: JDK 21, Android SDK, NDK 30.0.16248370, Gradle 9.7.1, Rust with the ta
 
 Install that Firefox once, from the project folder (no system packages):
 `PLAYWRIGHT_BROWSERS_PATH=$PWD/tests/browser/.browsers uv run playwright install firefox`
+To test the page as the Android app shows it: `KHATT_CHROMIUM=<a Chromium program> uv run pytest tests/browser/test_phone.py`.
 
 The packages for judging the results (`evaluation/`) are listed in `docs/tickets/R3.md`.

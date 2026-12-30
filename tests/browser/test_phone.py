@@ -73,6 +73,18 @@ def test_waiting_for_the_microphone_fits_the_button(page, phone):
         assert not overlap(*page.evaluate(BOXES, ["#speak svg", "#speak .short"])), (width, height)
 
 
+
+def test_save_and_clear_share_the_whole_row(page, phone):
+    """Chromium once pushed them to the right edge and cut the text; Firefox did not."""
+    write(page, "hello")
+    page.locator("#open-more").click()
+    menu, save, clear = boxes(page, "#hand-settings", "#save-picture", "#clear")
+    first, last = sorted([save, clear])
+    assert first[0] == pytest.approx(menu[0], abs=1) and last[2] == pytest.approx(menu[2], abs=1)
+    assert first[2] - first[0] == pytest.approx(last[2] - last[0], abs=1)
+    assert page.evaluate("[...document.querySelectorAll('#more button')].every((one) => one.scrollWidth <= one.clientWidth + 1)")
+
+
 def test_writing_tools_above_the_sheet_and_the_speak_button_below(page, phone):
     for width, height in [(375, 720), (320, 568), (720, 360), (1000, 800), (1366, 640), (1920, 990)]:
         resize(page, width, height)

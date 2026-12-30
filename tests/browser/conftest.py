@@ -3,12 +3,15 @@
 Firefox's fake microphone plays a steady tone through the normal getUserMedia path. That is
 enough for the stand-in speech engine, which only checks how loud the sound is.
 """
+import array
+import math
 import os
 import socket
 import subprocess
 import sys
 import time
 import urllib.request
+import wave
 from pathlib import Path
 
 import pytest
@@ -27,6 +30,7 @@ FAKE_MICROPHONE = {
     "media.navigator.audio.fake_frequency": 440,
     "media.navigator.permission.disabled": True,  # no permission question
 }
+CHROMIUM = os.environ.get("KHATT_CHROMIUM")
 
 
 class Server:
@@ -72,8 +76,26 @@ def server(tmp_path, request):
     server.stop()
 
 
+def chromium_microphone(folder: Path) -> list[str]:
+    """Options for the same tone as in Firefox: Chromium's own fake microphone only beeps now and then."""
+    file = folder / "tone.wav"
+    rate = 16000
+    samples = array.array("h", (round(12000 * math.sin(2 * math.pi * 440 * i / rate)) for i in range(rate)))  # one second, repeated
+    with wave.open(str(file), "wb") as sound:
+        sound.setparams((1, 2, rate, 0, "NONE", None))
+        sound.writeframes(samples.tobytes())
+    return ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", f"--use-file-for-fake-audio-capture={file}"]
+
+
 @pytest.fixture(scope="session")
-def firefox():
+def firefox(tmp_path_factory):
+    """The browser of most tests. With KHATT_CHROMIUM=<program> it is that one: the Android app shows the page with Chromium."""
+    if CHROMIUM:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=CHROMIUM, args=chromium_microphone(tmp_path_factory.mktemp("tone")))
+            yield browser
+            browser.close()
+        return
     if not list(BROWSERS.glob("firefox-*")):
         pytest.skip("Firefox for tests is missing; docs/DEPENDENCIES.md says how to install it")
     with sync_playwright() as playwright:
@@ -90,7 +112,9 @@ def page(firefox, server):
     page.set_default_timeout(8000)
     page.errors = []
     page.on("pageerror", lambda error: page.errors.append(str(error)))
-    page.on("console", lambda line: page.errors.append(line.text) if line.type == "error" else None)
+    # Chromium also logs each request that fails, even where a test wants that.
+    page.on("console", lambda line: page.errors.append(line.text)
+            if line.type == "error" and not line.text.startswith("Failed to load resource") else None)
     page.goto(server.address)
     yield page
     context.close()
