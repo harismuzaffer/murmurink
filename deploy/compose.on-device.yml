@@ -1,6 +1,0 @@
-# NOT IN USE: a proposal, see docs/tickets/O3.md. Added to compose.yml it starts the app without a server's help:
-#   docker compose -f compose.yml -f compose.on-device.yml up -d
-# The app opens neither /data nor the speech model then. /data stays mounted, so that going back is only leaving this file out.
-services:
-  khatt:
-    command: ["--port", "8765", "--data", "/data", "--site", "murmurink.xyz", "--on-device"]

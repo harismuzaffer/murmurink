@@ -4,7 +4,9 @@ services:
     restart: unless-stopped
     # The app listens on 127.0.0.1 only, so it shares the host's network: Caddy can reach it, the internet cannot.
     network_mode: host
-    command: ["--port", "8765", "--data", "/data", "--site", "murmurink.xyz"]
+    # --on-device: the server only hands out files, each browser does the work and keeps the handwritings. Without it the
+    # server does the work again, with the handwritings that are still in ./data; what browsers keep is not seen then.
+    command: ["--port", "8765", "--data", "/data", "--site", "murmurink.xyz", "--on-device"]
     volumes:
       - ./data:/data
     # The machine also runs mail and other sites: Khatt must not starve them.

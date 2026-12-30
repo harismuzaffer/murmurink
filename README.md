@@ -64,6 +64,9 @@ This was only run on the computer Murmurink was built on. A fresh install is not
 `deploy/ship.sh` uploads this folder to the server and restarts Murmurink there. `deploy/murmurink.caddy` is the Caddy part:
 it needs a password hash from `caddy hash-password`. The data on the server is kept in `~/khatt/data`.
 
+The server only hands out files (`--on-device` in `deploy/compose.yml`): each browser downloads the models once, does all the work
+and keeps the handwritings itself. "Save everything" and "Open a backup" carry them to another browser. See `docs/tickets/O3.md`.
+
 Murmurink can also ask everybody to log in with an account of their own (`--accounts`). This is built but switched off, and not released:
 `docs/tickets/L1.md` says how to use it and what is left to do. Until then the shared password of Caddy protects the server.
 
