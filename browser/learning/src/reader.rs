@@ -1,20 +1,25 @@
-//! Tells where each letter of a known text is, and how readable it is: khatt/handwriting/reader.py and urdu_reader.py once
-//! more.
+//! Tells where each letter of a known text is, and how readable it is: khatt/handwriting/reader.py, urdu_reader.py and
+//! english/reader.py once more.
 use crate::grid::Grid;
 use crate::letters::{Language, order_on_paper};
 use crate::network::Network;
-use crate::numbers::round;
+use crate::numbers::{round, sum};
 use crate::vision::{enlarge_cubic, resize_by_area};
 use std::collections::HashMap;
 
 const HEIGHT: usize = 96;
 const STRETCH: f64 = 1.5; // the model was trained on lines widened by this much
 const MIN_WIDTH: usize = 384;
-const STEP: usize = 4; // columns of a scaled line for each row of the scores, in both languages
+const STEP: usize = 4; // columns of a scaled line for each row of the scores, in Arabic and Urdu
 // For Urdu
 const URDU_HEIGHT: usize = 80;
 const WIDEST: usize = 2048; // it was trained on lines up to this width
 const ROOM: f64 = 0.2; // empty paper above and below, by the height of the line
+// For English
+const ENGLISH_HEIGHT: usize = 48;
+const ENGLISH_STRETCH: f64 = 1.6; // joined writing is cut best when it is widened by this much
+const ENGLISH_STEP: usize = 8; // columns of a scaled line for each row of the scores
+
 const FLATTEST: usize = 28; // width of a line by its height; a flatter strip would become a huge picture
 
 /// Where one character was found. `certainty` is a log-probability: 0 is sure, below -2.5 is lost.
@@ -33,19 +38,23 @@ pub struct Reader {
     network: Network,
     letters: Vec<Option<char>>, // by the number that the network knows them by
     ids: HashMap<char, usize>,
+    pub word_list: String, // for English: what english/words.rs unpacks
 }
 
 impl Reader {
-    /// `letters` holds the characters by their number, from 1 on. None if they are not those of the network.
+    /// `letters` holds the characters by their number, from 1 on; the second line, for English, is the word list. None if they are
+    /// not those of the network.
     pub fn new(language: Language, network: Network, letters: &str) -> Option<Reader> {
+        // Only for English: a line break is one of the characters that the Arabic reader knows.
+        let (letters, word_list) = match language { Language::English => letters.split_once('\n')?, _ => (letters, "") };
         let ids: HashMap<char, usize> = letters.chars().enumerate().map(|(i, c)| (c, i + 1)).collect();
         let letters: Vec<Option<char>> = std::iter::once(None).chain(letters.chars().map(Some)).collect();
-        (letters.len() == network.classes && ids.contains_key(&' ')).then_some(Reader { language, network, letters, ids })
+        let fits = letters.len() == network.classes && ids.contains_key(&' ');
+        fits.then(|| Reader { language, network, letters, ids, word_list: word_list.into() })
     }
 
     /// The scores of a line, and picture columns per step.
     pub fn scores(&self, ink: &Grid<f32>) -> (Scores, f64) {
-        // The reader for English gets its own way to prepare a line here.
         match self.language {
             Language::Arabic => {
                 let line = scale_line(ink);
@@ -60,6 +69,18 @@ impl Reader {
                 let scores = self.read_scaled(line, width);
                 let step = ink.width as f64 / scores.height as f64;
                 (scores, step)
+            }
+            Language::English => {
+                let (line, columns) = scale_english_line(ink);
+                let width = line.width;
+                let mut scores = self.read_scaled(line, width);
+                // Only letters that English uses were kept, so what is left must add up to one again.
+                for row in scores.data.chunks_exact_mut(self.network.classes) {
+                    row.iter_mut().for_each(|v| *v = v.exp().max(1e-7));
+                    let all = sum(row);
+                    row.iter_mut().for_each(|v| *v = (*v / all).ln());
+                }
+                (scores, (ENGLISH_STEP * ink.width) as f64 / columns as f64)
             }
         }
     }
@@ -125,6 +146,17 @@ fn scale_line(ink: &Grid<f32>) -> Grid<f32> {
     };
     let width = round((ink.width * HEIGHT) as f64 / ink.height as f64 * STRETCH) as usize;
     resized(ink, HEIGHT, width.max(MIN_WIDTH))
+}
+
+/// The same for the English model, which wants paper as 1 and ink as -1. Also returns the columns that are not padding.
+fn scale_english_line(ink: &Grid<f32>) -> (Grid<f32>, usize) {
+    let missing = (ink.width / FLATTEST).saturating_sub(ink.height);
+    let ink = ink.padded(missing / 2, missing - missing / 2, 0, 0);
+    let width = round((ink.width * ENGLISH_HEIGHT) as f64 / ink.height as f64 * ENGLISH_STRETCH) as usize;
+    let columns = width.max(ENGLISH_HEIGHT);
+    let mut line = resized(&ink, ENGLISH_HEIGHT, columns).padded(0, 0, 0, columns.next_multiple_of(ENGLISH_STEP) - columns);
+    line.data.iter_mut().for_each(|v| *v = 1.0 - 2.0 * *v);
+    (line, columns)
 }
 
 /// The same for the Urdu model, which wants paper as 1 and ink as -1.
@@ -196,7 +228,7 @@ pub fn best_path(rows: &[&[f32]], ids: &[usize]) -> (Vec<(usize, usize)>, Vec<f3
 }
 
 /// How well each character was read, counting unexpected extra ink around it.
-fn certainties(rows: &[&[f32]], ids: &[usize], spans: &[(usize, usize)], path: &[f32]) -> Vec<f64> {
+pub fn certainties(rows: &[&[f32]], ids: &[usize], spans: &[(usize, usize)], path: &[f32]) -> Vec<f64> {
     let middles: Vec<usize> = spans.iter().map(|(start, end)| (start + end) / 2).collect();
     let mut edges = vec![0];
     edges.extend(middles.windows(2).map(|pair| (pair[0] + pair[1]) / 2));

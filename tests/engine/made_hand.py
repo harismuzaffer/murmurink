@@ -5,12 +5,17 @@ import cv2
 import numpy as np
 
 from khatt.handwriting.drawing import draw_word
+from khatt.handwriting.english import samples as english
+from khatt.handwriting.english.drawing import draw_word as draw_english
+from khatt.handwriting.english.profile import EnglishProfile
+from khatt.handwriting.english.reader import LETTERS as ENGLISH_LETTERS
 from khatt.handwriting.imitation import ImitatedHand
 from khatt.handwriting.letters import every_form
 from khatt.handwriting.samples import Hand, Repair, Sample
 
 RUNS = "محمد سلام كتاب بيت على لا الشمس يكتب صديق جميل ثم نحن في الله ينتظر مدرسة تفاحة".split()
 URDU_RUNS = "پاکستان ہے گھر ٹوپی چھوٹی لڑکی میں نہیں بہت کتابیں یہ گاڑی".split()
+ENGLISH_RUNS = "th the he ing er qu an it ed ly ch ou".split()
 
 
 def made_hand(number: int, language: str = "ar") -> ImitatedHand:
@@ -29,6 +34,30 @@ def made_hand(number: int, language: str = "ar") -> ImitatedHand:
     hand.repairs["محمد"] = Repair(own[:3], [own[4].letters[0]])
     hand.repairs["في"] = Repair(chance.sample(own, 20), [letter for sample in chance.sample(own, 9) for letter in sample.letters])
     return ImitatedHand(hand)
+
+
+def made_english_hand(number: int) -> EnglishProfile:
+    """The same for English: letters and runs of its own, joints that do not fit, and samples to avoid."""
+    chance = random.Random(number)
+    gaps = {"letter": [chance.gauss(3, 4) for _ in range(chance.choice([2, 40]))],
+            "word": [chance.gauss(22, 9) for _ in range(chance.choice([3, 60]))]}
+
+    def empty() -> english.EnglishHand:
+        return english.EnglishHand(stroke, 90, chance.uniform(40, 130), chance.choice([-0.2, 0, 0.35, 0.8]), x_height, gaps,
+                                   chance.uniform(0, 1), chance.uniform(0, 5))
+    stroke, x_height = chance.uniform(2.5, 7), chance.uniform(18, 45)
+    hand, tidy = empty(), empty()
+    own = [change(hand.font_sample(letter), chance) for letter in chance.choices(ENGLISH_LETTERS, k=120)]
+    for run in ENGLISH_RUNS * 2:
+        drawing = draw_english(tidy, run, chance.randrange(9))
+        height, width = drawing.ink.shape
+        run_sample = Sample(tuple(run), drawing.ink, float(drawing.base), *(chance.choice([None, (height / 2, height / 2 + stroke)]) for _ in "ab"),
+                            right_pad=chance.choice([0, 2]), left_pad=chance.choice([0, 3]))
+        own.append(change(run_sample, chance))
+    for sample in own:
+        hand.samples.setdefault("".join(sample.letters), []).append(sample)
+    hand.repairs["the"] = Repair([sample for sample in own if "".join(sample.letters) in ("th", "the", "h")])
+    return EnglishProfile(hand)
 
 
 def as_run(hand: Hand, word: str) -> Sample | None:

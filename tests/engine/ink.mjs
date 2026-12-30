@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { BaseLetters } from "../../web/engine/ink/base-letters.js";
-import { clean, isAlnum, isWritable, orderOnPaper } from "../../web/engine/ink/letters.js";
+import { EnglishWriter } from "../../web/engine/ink/english.js";
+import { clean, cleanEnglish, isAlnum, isWritable, orderOnPaper } from "../../web/engine/ink/letters.js";
 import * as shapes from "../../web/engine/ink/shapes.js";
 import { Writer } from "../../web/engine/ink/writer.js";
 import { toPng } from "../../web/engine/ink/png.js";
@@ -20,7 +21,7 @@ const font = new BaseLetters(JSON.parse(gunzipSync(readFileSync(new URL("../../w
 const modes = {
   async draw(folder) {
     const profile = await readProfile(readFileSync(`${folder}/profile.json`), readFileSync(`${folder}/ink.npz`));
-    const writer = new Writer(profile, font);
+    const writer = new (profile.language === "en" ? EnglishWriter : Writer)(profile, font);
     const answers = [];
     for (const [word, seed] of given()) {
       const drawn = writer.draw(word, seed);
@@ -52,7 +53,7 @@ const modes = {
   },
 
   characters() {
-    const found = { space: [], alnum: [], writable: [], writableInUrdu: [], unseen: [], leftToRight: [], cleaned: [], cleanedInUrdu: [] };
+    const found = { space: [], alnum: [], writable: [], writableInUrdu: [], writableInEnglish: [], unseen: [], leftToRight: [], cleaned: [], cleanedInUrdu: [], cleanedInEnglish: [] };
     for (let code = 0; code < 0x110000; code++) {
       if (code >= 0xd800 && code < 0xe000) continue;
       const c = String.fromCodePoint(code);
@@ -60,10 +61,12 @@ const modes = {
       if (isAlnum(c)) found.alnum.push(code);
       if (isWritable(c)) found.writable.push(code);
       if (isWritable(c, "ur")) found.writableInUrdu.push(code);
+      if (isWritable(c, "en")) found.writableInEnglish.push(code);
       if (tidy(`a${c}b`) === "ab") found.unseen.push(code);
       if (!/\p{L}/u.test(c) && orderOnPaper([c, c], font.runsLeftToRight)[0] === 1) found.leftToRight.push(code);
       if (clean(c) !== c) found.cleaned.push([code, clean(c)]);
       if (clean(c, "ur") !== c) found.cleanedInUrdu.push([code, clean(c, "ur")]);
+      if (cleanEnglish(c) !== c) found.cleanedInEnglish.push([code, cleanEnglish(c)]);
     }
     return found;
   },

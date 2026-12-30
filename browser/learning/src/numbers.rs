@@ -65,6 +65,12 @@ pub fn sum(values: &[f32]) -> f32 {
 
 /// The polynomial of this degree that lies closest to the points, at each place from 0 to `count` - 1.
 pub fn fitted_curve(at: &[f64], values: &[f64], degree: usize, count: usize) -> Vec<f64> {
+    let factors = fitted_polynomial(at, values, degree);
+    (0..count).map(|x| factors.iter().fold(0.0, |y, f| y * x as f64 + f)).collect()
+}
+
+/// Its factors, that of the highest power first.
+pub fn fitted_polynomial(at: &[f64], values: &[f64], degree: usize) -> Vec<f64> {
     let (rows, columns) = (at.len(), degree + 1);
     // Householder's method on the powers of the places, each scaled to length 1; the highest power comes first.
     let mut table: Vec<Vec<f64>> = (0..columns).map(|c| at.iter().map(|x| x.powi((degree - c) as i32)).collect()).collect();
@@ -89,7 +95,7 @@ pub fn fitted_curve(at: &[f64], values: &[f64], degree: usize, count: usize) -> 
         factors[k] = (wanted[k] - known) / table[k][k];
     }
     factors.iter_mut().zip(&lengths).for_each(|(f, length)| *f /= length);
-    (0..count).map(|x| factors.iter().fold(0.0, |y, f| y * x as f64 + f)).collect()
+    factors
 }
 
 fn length(values: &[f64]) -> f64 {

@@ -28,7 +28,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "browser"), str(ROOT / "browser" / "learni
 BUILT = HERE / "build"
 WORK = BUILT / "work"
 CRATES = WORK / "crates"
-WORDS = [Path("khatt/handwriting/common_words.txt"), Path("khatt/handwriting/common_words_urdu.txt")]
+WORDS = [Path("khatt/handwriting") / name for name in ("common_words.txt", "common_words_urdu.txt", "english/common_words.txt")]
 SOURCES = BUILT / "sources.txt"
 ANDROID = 29  # the oldest version that the app runs on
 PLATFORMS = {"arm64-v8a": "aarch64-linux-android"}  # an emulator would also need "x86_64": "x86_64-linux-android"
@@ -66,7 +66,7 @@ def put_together() -> None:
     apply(HERE / "learning.patch", CRATES / "learning")
     # The crates here replace the browser's lib.rs and threads.rs.
     shutil.copytree(HERE / "rust", CRATES, dirs_exist_ok=True)
-    # Where browser/learning/src/learning.rs and urdu.rs look for them, seen from CRATES/learning/src.
+    # Where learning.rs, urdu.rs and english/learning.rs in browser/learning/src look for them, seen from CRATES/learning/src.
     for words in WORDS:
         target = (CRATES / "learning" / "src" / "../../.." / words).resolve()
         target.parent.mkdir(parents=True, exist_ok=True)

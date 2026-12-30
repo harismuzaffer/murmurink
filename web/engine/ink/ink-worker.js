@@ -6,12 +6,14 @@ import { readProfile } from "../store/profile.js";
 import { Saved } from "../store/saved.js";
 import { Problem } from "../../problem.js";
 import { BaseLetters } from "./base-letters.js";
+import { EnglishWriter } from "./english.js";
 import { toPng } from "./png.js";
 import { Writer } from "./writer.js";
 
 const MOST_WRITERS = 3; // handwritings held ready, one for each language; one takes 5 to 10 MB
-const WARM_UP = "مُحَمَّدٌ"; // the first word takes much longer than all others, so it should not be one of the user's
-const TEST = ["سَلَامٌ", "محمد", "٢٠٢٦،", "الشَّيْخُ"];
+// Words that every handwriting can write. The first word takes much longer than all others, so it should not be one of the user's.
+const ARABIC_WORDS = ["مُحَمَّدٌ", "سَلَامٌ", "محمد", "٢٠٢٦،", "الشَّيْخُ"]; // for Urdu too
+const ENGLISH_WORDS = ["Handwriting", "quick,", "\"Jumps\"", "2026."];
 
 const font = readData("letters").then((content) => new BaseLetters(content));
 const storage = new Map(); // by the name of the database
@@ -42,7 +44,7 @@ answerCalls({
   // Whether these files are a handwriting that can write. Resolves to its language, throws if not.
   async check({ profile, ink }) {
     const writer = await makeWriter({ profile, ink });
-    for (const word of TEST) {
+    for (const word of wordsFor(writer)) {
       const { baseline, advance } = writer.draw(word, 0);
       if (!Number.isFinite(baseline + advance)) throw new Error("words have no place on the line");
     }
@@ -75,14 +77,17 @@ async function writerOf(handwriting, database) {
 async function readWriter(handwriting, database) {
   if (!storage.has(database)) storage.set(database, await Saved.open(database));
   const writer = await makeWriter(await storage.get(database).files(handwriting));
-  writer.draw(WARM_UP, 0);
+  writer.draw(wordsFor(writer)[0], 0);
   if (!isPreparing) prepare(writer);
   return writer;
 }
 
 async function makeWriter({ profile, ink }) {
-  return new Writer(await readProfile(profile, ink), await font);
+  const saved = await readProfile(profile, ink);
+  return new (saved.language === "en" ? EnglishWriter : Writer)(saved, await font);
 }
+
+const wordsFor = ({ hand }) => (hand.language === "en" ? ENGLISH_WORDS : ARABIC_WORDS);
 
 // Draw the letters of the base font one by one, whenever there is nothing else to do.
 function prepare(writer) {

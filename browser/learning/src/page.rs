@@ -7,12 +7,13 @@ use crate::vision::*;
 
 pub const LONG_SIDE: usize = 2800;
 const SOLID: f32 = 0.5; // ink level that is certainly inside a stroke
-const PALE: f32 = 0.3; // ink level of the soft edge of a stroke
+pub const PALE: f32 = 0.3; // ink level of the soft edge of a stroke
 const TABLE: f32 = 0.55;
 const PAPER_SCALE: usize = 4;
 const SEARCH_STEP: usize = 4;
 const FOLLOW_STEP: usize = 2;
 const MIN_CONTRAST: f64 = 0.12;
+const MARGIN: usize = 2; // paper around a line
 
 /// A straightened page without its paper.
 pub struct InkPage {
@@ -646,13 +647,9 @@ pub fn line_centres(ink: &Grid<f32>, count: usize) -> Vec<usize> {
 
 /// One cropped ink picture per written line, top to bottom. `centres` are the rows of the lines.
 pub fn split_lines(ink: &Grid<f32>, centres: &[usize]) -> Vec<Sparse<f32>> {
-    const MARGIN: usize = 2;
     let count = centres.len();
     if count == 1 {
-        let Some([top, bottom, left, right]) = ink.bounds(|v| v > PALE) else { return vec![Sparse::pack(&ink.part(0, 1, 0, 1))] };
-        let line = ink.part(top.saturating_sub(MARGIN), (bottom + MARGIN).min(ink.height),
-                            left.saturating_sub(MARGIN), (right + MARGIN).min(ink.width));
-        return vec![Sparse::pack(&line)];
+        return vec![Sparse::pack(&crop(ink))];
     }
     let seams = seams_between(ink, centres);
     // Calls `each` with the place of every pixel that has ink, and the line whose seams it lies between.
@@ -700,6 +697,12 @@ pub fn split_lines(ink: &Grid<f32>, centres: &[usize]) -> Vec<Sparse<f32>> {
         }
         (picture.height.min(picture.width) >= 10).then(|| Sparse::pack(&picture))
     }).collect()
+}
+
+/// The part of a picture that has ink, with a little paper around it.
+pub fn crop(ink: &Grid<f32>) -> Grid<f32> {
+    let Some([top, bottom, left, right]) = ink.bounds(|v| v > PALE) else { return ink.part(0, 1, 0, 1) };
+    ink.part(top.saturating_sub(MARGIN), (bottom + MARGIN).min(ink.height), left.saturating_sub(MARGIN), (right + MARGIN).min(ink.width))
 }
 
 /// Between each two lines, the path from the left edge to the right that crosses as little ink as possible.

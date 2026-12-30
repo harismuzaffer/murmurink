@@ -2,9 +2,11 @@
 
 mod cutting;
 mod drawing;
+mod english;
 mod font;
 mod grid;
 mod kernel;
+mod learner;
 mod learning;
 mod letters;
 mod network;
@@ -18,7 +20,7 @@ mod urdu;
 mod vision;
 
 use font::BaseFont;
-use learning::Learner;
+use learner::Learner;
 use letters::Language;
 use network::Network;
 use page::Intake;
@@ -60,7 +62,7 @@ impl Photo {
 
 /// A network and the letters that it reads, as browser/learning/build.py wrote them.
 pub struct ReaderFiles {
-    pub language: String, // "ar" or "ur"
+    pub language: String, // "ar", "ur" or "en"
     pub weights: Vec<u16>,
     pub letters: String,
 }
@@ -81,7 +83,6 @@ impl Learning {
             // is dropped first and never leaves this struct.
             let lent: &'static [u16] = unsafe { std::slice::from_raw_parts(files.weights.as_ptr(), files.weights.len()) };
             kept.push(files.weights);
-            // The learning of English will begin here: `language` tells which kind it is.
             Reader::new(Language::named(&files.language)?, Network::new(lent)?, &files.letters)
         };
         let reader = open(pages)?;
@@ -96,8 +97,7 @@ impl Learning {
 
     /// Makes the hand after the last page. `report` gets the share that is done.
     pub fn finish(&mut self, report: &mut dyn FnMut(f64)) -> Result<Profile, Problem> {
-        let mut hand = self.learner.finish(report)?;
-        Ok(profile::write(&mut hand, &self.learner.font))
+        self.learner.finish(report)
     }
 }
 

@@ -1,4 +1,5 @@
-// Reads what a learned handwriting is saved as: profile.json and ink.npz, written by khatt/handwriting/imitation.py.
+// Reads what a learned handwriting is saved as: profile.json and ink.npz, written by khatt/handwriting/imitation.py and, for
+// English, by khatt/handwriting/english/profile.py.
 //
 // Such files may be damaged, or come from somebody else as a backup. So everything is checked here, before it is stored
 // and again before anything is drawn. The limits are far above what a real handwriting has (five pages by ten writers:
@@ -6,7 +7,7 @@
 import { length } from "../like-python.js";
 import { readZip } from "./zip.js";
 
-const VERSION = 2; // of the saved form
+const VERSIONS = { ar: 2, ur: 2, en: 1 }; // of the saved form, by the languages that web/engine/ink/ can write
 export const LARGEST_PROFILE = 8 * 1024 * 1024; // bytes of profile.json
 export const LARGEST_INK = 40 * 1024 * 1024; // bytes of ink.npz
 const LARGEST_UNPACKED = 80 * 1024 * 1024;
@@ -16,40 +17,47 @@ const LONGEST_RUN = 60; // letters in one sample
 const MOST_REPAIRS = 10_000;
 const MOST_GAPS = 20_000;
 const FAR = 10_000; // pixels
-const LANGUAGES = ["ar", "ur"]; // that web/engine/ink/ can write; a handwriting for English is saved in another form
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-// The checked profile: { language, stroke, lineHeight, darkness, fontSize, gaps, sway, samples, repairs }. Each sample
-// that is not from the base font has `pixels` (bytes), `width` and `height`. Throws an Error that says what is wrong.
+// The checked profile: { language, stroke, lineHeight, darkness, fontSize, gaps, sway, samples, repairs }; for English
+// { slant, xHeight, joined } instead of fontSize, and letters that are plain characters. Each sample that is not from the base
+// font has `pixels` (bytes), `width` and `height`. Throws an Error that says what is wrong.
 export async function readProfile(profileBytes, inkBytes) {
   check(profileBytes.length <= LARGEST_PROFILE && inkBytes.length <= LARGEST_INK, "a file is too large");
   const saved = JSON.parse(decoder.decode(profileBytes));
-  check(isObject(saved) && saved.version === VERSION, `the form is not ${VERSION}`);
+  check(isObject(saved), "it is not a list of facts");
   const { language = "ar" } = saved; // files from before there were others do not name it
-  check(LANGUAGES.includes(language), "its language is unknown");
+  check(Object.hasOwn(VERSIONS, language), "its language is unknown");
+  check(saved.version === VERSIONS[language], `the form is not ${VERSIONS[language]}`);
+  const isEnglish = language === "en";
   check(isObject(saved.gaps) && isObject(saved.repairs), "gaps or repairs are missing");
   check(isList(saved.samples, MOST_SAMPLES), "the samples are missing or too many");
   const inks = await readZip(inkBytes, { most: MOST_SAMPLES, largest: LARGEST_UNPACKED });
-  const samples = saved.samples.map((sample, i) => readSample(sample, inks.get(`${i}.npy`)));
+  const samples = saved.samples.map((sample, i) => readSample(sample, inks.get(`${i}.npy`), isEnglish));
   return {
     language,
     stroke: number(saved.stroke, 0.3, 100),
     lineHeight: number(saved.line_height, 5, 5000),
     darkness: number(saved.darkness, 0, 255),
-    fontSize: numbers(saved.font_size, 2, 0.01, 4, 2),
+    ...(isEnglish
+      ? { slant: number(saved.slant, -2, 2), xHeight: number(saved.x_height, 1, 1000), joined: number(saved.joined, 0, 1) }
+      : { fontSize: numbers(saved.font_size, 2, 0.01, 4, 2) }),
     gaps: { letter: numbers(saved.gaps.letter, MOST_GAPS, -FAR, FAR), word: numbers(saved.gaps.word, MOST_GAPS, -FAR, FAR) },
     sway: number(saved.sway, 0, 1000),
     samples,
-    repairs: readRepairs(saved.repairs, samples),
+    repairs: readRepairs(saved.repairs, samples, isEnglish),
   };
 }
 
-function readSample(sample, ink) {
-  check(isObject(sample) && isList(sample.letters, LONGEST_RUN) && sample.letters.length, "a sample has no letters");
-  const letters = sample.letters.map(readLetter);
+function readSample(sample, ink, isEnglish) {
+  check(isObject(sample), "a sample is damaged");
+  if (isEnglish) check(typeof sample.letters === "string", "a sample has no letters");
+  const listed = isEnglish ? Array.from(sample.letters) : sample.letters;
+  check(isList(listed, LONGEST_RUN) && listed.length, "a sample has no letters");
+  const letters = isEnglish ? listed : listed.map(readLetter);
   const cost = number(sample.cost, -1000, 1000);
-  if (sample.from_font === true) {
+  if (!isEnglish && sample.from_font === true) {
     check(letters.length === 1, "a run of letters from the font");
     return { letters, cost, isFromFont: true };
   }
@@ -79,10 +87,12 @@ function readEdge(edge, height) {
   return [top, bottom];
 }
 
-function readRepairs(repairs, samples) {
+// An English repair is only the list of samples to avoid.
+function readRepairs(repairs, samples, isEnglish) {
   const entries = Object.entries(repairs);
   check(entries.length <= MOST_REPAIRS, "too many repairs");
-  return new Map(entries.map(([word, repair]) => {
+  return new Map(entries.map(([word, saved]) => {
+    const repair = isEnglish ? { samples: saved, letters: [] } : saved;
     check(isObject(repair) && isList(repair.samples, MOST_SAMPLES) && isList(repair.letters, MOST_SAMPLES), "a repair is damaged");
     check(repair.samples.every((i) => Number.isInteger(i) && i >= 0 && i < samples.length), "a repair is damaged");
     return [word, { samples: repair.samples, letters: repair.letters.map(readLetter) }];

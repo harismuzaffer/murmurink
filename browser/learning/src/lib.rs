@@ -3,9 +3,11 @@
 
 mod cutting;
 mod drawing;
+mod english;
 mod font;
 mod grid;
 mod kernel;
+mod learner;
 mod learning;
 mod letters;
 mod network;
@@ -22,7 +24,7 @@ mod vision;
 compile_error!("This program is for the browser: build it with browser/learning/build.py");
 
 use font::BaseFont;
-use learning::Learner;
+use learner::Learner;
 use letters::Language;
 use network::Network;
 use page::Intake;
@@ -88,7 +90,6 @@ pub unsafe extern "C" fn learning_reader(session: &mut Session, language: *const
                                          letters: *const u8, letters_size: usize) -> bool {
     let load = || {
         let text = |start, size| std::str::from_utf8(unsafe { from_raw_parts(start, size) }).ok();
-        // The program for English will need its own kind of session from here on.
         let language = Language::named(text(language, 2)?)?;
         let network = Network::new(unsafe { from_raw_parts(weights, weight_count) })?;
         Reader::new(language, network, text(letters, letters_size)?)
@@ -123,10 +124,7 @@ pub unsafe extern "C" fn learning_read(session: &mut Session, text: *const u8, s
 /// Makes the hand after the last page. False if there is a problem.
 #[unsafe(no_mangle)]
 pub extern "C" fn learning_finish(session: &mut Session) -> bool {
-    session.profile = session.keep(|learner| {
-        let mut hand = learner.finish(&mut report)?;
-        Ok(profile::write(&mut hand, &learner.font))
-    });
+    session.profile = session.keep(|learner| learner.finish(&mut report));
     session.profile.is_some()
 }
 

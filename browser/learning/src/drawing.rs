@@ -12,7 +12,7 @@ const SIZE_CHANGE: f64 = 0.03; // share of the size
 const SLANT_CHANGE: f64 = 0.035; // sideways shift per pixel of height, about 2 degrees
 const NARROW: f64 = 8.0; // letters up to this many pen widths, such as an alef with its foot
 const FAINT: f32 = 0.02; // paler ink cannot be seen
-const KEPT_PATHS: usize = 6; // cheapest beginnings that are followed while choosing samples
+pub const KEPT_PATHS: usize = 6; // cheapest beginnings that are followed while choosing samples
 
 /// A piece of drawn ink, its writing line, and the samples it was made of in drawing order.
 pub struct Drawing {
@@ -99,7 +99,7 @@ fn choose_samples(hand: &mut Hand, font: &BaseFont, letters: &[Letter], chance: 
 }
 
 /// Change size and slant a little, so that the same letters do not look like copies.
-fn vary(ink: Grid<f32>, base: f64, chance: &mut Random) -> (Grid<f32>, f64) {
+pub fn vary(ink: Grid<f32>, base: f64, chance: &mut Random) -> (Grid<f32>, f64) {
     let wide = 1.0 + chance.uniform(-SIZE_CHANGE, SIZE_CHANGE);
     let tall = 1.0 + chance.uniform(-SIZE_CHANGE, SIZE_CHANGE);
     let slant = chance.uniform(-SLANT_CHANGE, SLANT_CHANGE);
@@ -116,7 +116,7 @@ fn vary(ink: Grid<f32>, base: f64, chance: &mut Random) -> (Grid<f32>, f64) {
 }
 
 /// How badly two joining strokes fit: difference in height and in thickness.
-fn joint_cost(right: Option<&Sample>, left: &Sample, stroke: f64) -> f64 {
+pub fn joint_cost(right: Option<&Sample>, left: &Sample, stroke: f64) -> f64 {
     let Some((right, exit)) = right.and_then(|right| Some((right, right.exit?))) else { return 0.0 };
     let Some(entry) = left.entry else { return 0.0 };
     let rise = ((exit.0 + exit.1) / 2.0 - right.base) - ((entry.0 + entry.1) / 2.0 - left.base);

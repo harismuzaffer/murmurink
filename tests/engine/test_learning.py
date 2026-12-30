@@ -16,6 +16,8 @@ from PIL import Image, ImageDraw, ImageFont
 from khatt.handwriting import PageProblem, imitation
 from khatt.server.uploads import decode_page
 from test_learning_browser import FILES, learning_page
+from tests.handwriting.make_english_page import TEXT as ENGLISH_TEXT
+from tests.handwriting.make_english_page import make_page as make_english_page
 from tests.handwriting.make_page import TEXT, make_page, rule_page
 from tests.handwriting.test_urdu import TEXT as URDU_TEXT
 from tests.handwriting.test_urdu import urdu_hand
@@ -29,6 +31,9 @@ OTHER_TEXT = """كتب الطالب درسا طويلا في المدرسة
 OTHER_URDU_TEXT = """میری چھوٹی بہن روز سکول جاتی ہے
 اس کے پاس ٹوپی اور ژاکٹ بھی ہے
 پھر ہم گاڑی میں بازار سے نکلے"""
+OTHER_ENGLISH_TEXT = """My brother has a very old clock
+that he found under the kitchen
+table when we moved last year."""
 SIDEWAYS = 6  # the EXIF number of a photo that must be turned by a quarter to the right
 MINUTE = 60_000  # ms
 GREY_LEVELS = 2  # of 255: resizing a photo is rounded a little differently
@@ -55,12 +60,20 @@ def read(folder) -> tuple[dict, dict]:
         return json.loads((folder / "profile.json").read_text("utf-8")), dict(inks)
 
 
-@pytest.mark.parametrize("language", ["ar", "ur"])
-async def test_the_same_hand_as_python(tmp_path, language):
+def two_pages(language: str) -> tuple[list[np.ndarray], str]:
+    """Two pages, the first with ruled lines, and the text of the first."""
+    if language == "en":
+        return [rule_page(make_english_page()), make_english_page(OTHER_ENGLISH_TEXT)], ENGLISH_TEXT
     text, other, printed = (TEXT, OTHER_TEXT, None) if language == "ar" else (URDU_TEXT, OTHER_URDU_TEXT, urdu_hand())
-    if language == "ur" and "learning-reader-ur" not in json.loads((FILES / "manifest.json").read_text("utf-8")):
-        pytest.skip("the reader for Urdu was not installed when these files were built")
-    pages = [photo(rule_page(make_page(text, hand=printed)), sideways=True), photo(make_page(other, hand=printed), "WEBP")]
+    return [rule_page(make_page(text, hand=printed)), make_page(other, hand=printed)], text
+
+
+@pytest.mark.parametrize("language", ["ar", "ur", "en"])
+async def test_the_same_hand_as_python(tmp_path, language):
+    if language != "ar" and f"learning-reader-{language}" not in json.loads((FILES / "manifest.json").read_text("utf-8")):
+        pytest.skip("the reader for this language was not installed when these files were built")
+    (first, second), text = two_pages(language)
+    pages = [photo(first, sideways=True), photo(second, "WEBP")]
     texts = [text, ""]  # the app reads the second page by itself
     async with learning_page() as page:
         # The recogniser's files are in the same browser, and must survive.
@@ -81,10 +94,12 @@ async def test_the_same_hand_as_python(tmp_path, language):
     learned_by_python(pages, texts, theirs, language)
     (got, ink), (expected, expected_ink) = read(mine), read(theirs)
     assert got.get("language") == expected.get("language")
-    for name in ("version", "stroke", "line_height", "darkness", "font_size", "gaps", "sway"):
-        assert got[name] == (expected[name] if name == "gaps" else pytest.approx(expected[name])), name
+    for name in expected.keys() - {"language", "samples", "repairs"}:
+        # Firefox and Pillow unpack a photo a little differently, which the small sway of an English page shows.
+        digits = 0.01 if language == "en" and name == "sway" else None
+        assert got[name] == (expected[name] if name == "gaps" else pytest.approx(expected[name], rel=digits)), name
     samples, left = samples_of(got, ink), samples_of(expected, expected_ink)
-    if language == "ur":  # 8-bit weights change what the reader likes, so costs and repairs differ, but hardly any ink
+    if language != "ar":  # the rounded weights change what the reader likes, so costs and repairs differ, but hardly any ink
         alone = [sample for sample in samples if not any(has_same_ink(sample, other) for other in left)]
         assert abs(len(samples) - len(left)) <= 0.05 * len(left) and len(alone) <= 0.05 * len(left), [what for what, *_ in alone]
         return
@@ -143,7 +158,7 @@ async def test_problems_have_the_codes_of_the_server():
 
 
 async def test_an_english_page_is_refused_early():
-    """The reader knows Latin letters, but only Arabic ones can be learned. The server does not have this check yet."""
+    """The usual mistake of somebody who has not chosen the language of the page."""
     font = Path(__file__).parents[2] / "web" / "fonts" / "caveat.woff2"
     page = Image.new("L", (1500, 900), 235)
     text = "Dear grandmother, thank you for the lovely\n" * 7

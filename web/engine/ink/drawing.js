@@ -10,7 +10,7 @@ import { FAINT, INK, Shape, lean, moveRows } from "./shapes.js";
 const SIZE_CHANGE = 0.03; // share of the size
 const SLANT_CHANGE = 0.035; // sideways shift per pixel of height, about 2 degrees
 const NARROW = 8; // letters up to this many pen widths, such as an alef with its foot
-const KEPT_PATHS = 6; // cheapest beginnings that are followed while choosing samples
+export const KEPT_PATHS = 6; // cheapest beginnings that are followed while choosing samples
 const LARGEST = 16_000_000; // pixels. Only a damaged handwriting comes near, and it must not fill the memory.
 const NO_REPAIR = { samples: new Set(), letters: new Set() };
 
@@ -53,7 +53,7 @@ function after([a, b, c, d, e, f], [p, q, r, s, t, u]) {
 }
 
 // Room between two groups of letters, as this writer leaves it.
-function gap(hand, chance) {
+export function gap(hand, chance) {
   const values = hand.gaps.letter;
   if (values.length < 4) return hand.stroke;
   return chance.uniform(percentile(values, 35), percentile(values, 65));
@@ -86,7 +86,7 @@ function chooseSamples(hand, letters, chance, repair) {
 }
 
 // How badly two joining strokes fit: difference in height and in thickness.
-function jointCost(right, left, stroke) {
+export function jointCost(right, left, stroke) {
   if (!right?.exit || !left.entry) return 0;
   const rise = middle(right.exit) - right.base - (middle(left.entry) - left.base);
   const thickness = right.exit[1] - right.exit[0] - (left.entry[1] - left.entry[0]);
@@ -96,7 +96,7 @@ function jointCost(right, left, stroke) {
 const middle = ([top, bottom]) => (top + bottom) / 2;
 
 // Change size and slant a little, so that the same letters do not look like copies.
-function vary(ink, base, chance) {
+export function vary(ink, base, chance) {
   const exactWide = 1 + chance.uniform(-SIZE_CHANGE, SIZE_CHANGE);
   const exactTall = 1 + chance.uniform(-SIZE_CHANGE, SIZE_CHANGE);
   const exactSlant = chance.uniform(-SLANT_CHANGE, SLANT_CHANGE);
@@ -113,7 +113,7 @@ function vary(ink, base, chance) {
 }
 
 // Draw samples as one connected group, from right to left.
-function join(samples, stroke) {
+export function join(samples, stroke) {
   const placed = [];
   let [x, before] = [0, null];
   for (const sample of samples) {
@@ -160,7 +160,7 @@ function bendTo(before, sample, stroke) {
 }
 
 // Column for `ink` so that it sits `room` pixels to the left of the shape before it.
-function leftOf(before, ink, base, room, stroke) {
+export function leftOf(before, ink, base, room, stroke) {
   const top = Math.trunc(Math.max(before.base, base)) + 1;
   const height = top + Math.trunc(Math.max(before.ink.height - before.base, ink.height - base)) + 2;
   const distance = sideGap(before.ink, Math.trunc(top - before.base), ink, Math.trunc(top - base), height, stroke);
@@ -202,7 +202,7 @@ function corners(placed) {
 }
 
 // Merge shapes on one writing line into one picture.
-function paste(placed) {
+export function paste(placed) {
   const left = Math.min(...placed.map(({ x }) => x));
   const right = Math.max(...placed.map(({ x, ink }) => x + ink.width));
   const base = Math.max(...placed.map((one) => round(one.base)));

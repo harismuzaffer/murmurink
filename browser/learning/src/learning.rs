@@ -30,6 +30,9 @@ const TIE: f64 = 0.005; // a smaller difference says nothing
 const MISSED_LETTERS: f64 = 0.05; // doubt added for missed letters
 const UNREADABLE: f64 = 0.30;
 const FEWEST_LETTERS: usize = 30;
+const ONLY_URDU: &str = "ٹڈڑںےۓگچپھژ"; // not ہ, ک and ی, which the reader also sees in Arabic words
+const URDU_SHARE: f64 = 0.07; // of all letters
+const GUESSWORK: f64 = -2.0; // usual certainty (a logarithm) of its letters
 const FIRST_LINES: usize = 5; // from all over the page, to see whether it is in Latin letters
 const MOSTLY: usize = 4; // so many times more Latin letters than Arabic ones: not an Arabic page
 // Shares of the progress on one page
@@ -84,7 +87,11 @@ impl Learner {
         } else {
             find_layout(grey, text.lines().filter(|line| !line.trim().is_empty()).count(), &written, &self.reader, progress)?
         };
-        let vowel_marks = has_vowel_marks(&layout.read(&self.reader).concat());
+        let read = layout.read(&self.reader).concat();
+        if self.language == Language::Urdu && written.is_empty() && !looks_urdu(&read) {
+            return Err("unreadable_page");
+        }
+        let vowel_marks = has_vowel_marks(&read);
         let mut lines = Vec::new();
         for ((ink, words), read) in layout.lines.iter().zip(&layout.texts).zip(&layout.scores) {
             if !words.is_empty() {
@@ -94,7 +101,7 @@ impl Learner {
                 lines.push(cut_line(ink.unpack(), words, &found, page.stroke, &self.font, hints));
             }
         }
-        if lines.iter().all(|line| line.groups.is_empty()) {
+        if lines.iter().all(|line| line.groups.is_empty()) || written.is_empty() && is_guesswork(&lines) {
             return Err(if written.is_empty() { "unreadable_page" } else { "text_mismatch" });
         }
         self.lines.append(&mut lines);
@@ -132,7 +139,7 @@ impl Layout {
 }
 
 /// Splits one page into different numbers of lines and reads them. A line that was read before is not read again.
-struct Splitter<'a> {
+pub struct Splitter<'a> {
     reader: &'a Reader,
     known: Vec<(u64, Reading)>, // the oldest one first
     progress: &'a mut dyn FnMut(f64),
@@ -141,16 +148,21 @@ struct Splitter<'a> {
 }
 
 impl<'a> Splitter<'a> {
-    fn new(reader: &'a Reader, progress: &'a mut dyn FnMut(f64)) -> Splitter<'a> {
+    pub fn new(reader: &'a Reader, progress: &'a mut dyn FnMut(f64)) -> Splitter<'a> {
         progress(CLEANED);
         Splitter { reader, known: Vec::new(), progress, expected: 0, done: CLEANED }
+    }
+
+    /// So many lines will be read at least, which only the progress needs to know.
+    pub fn expect(&mut self, lines: usize) {
+        self.expected = self.expected.max(lines);
     }
 
     /// Whether the page is clearly in Latin letters. The reader knows them, but only Arabic ones can be learned, and without
     /// this check it would try every direction and many line counts. A few lines tell; they need not be read again.
     fn is_latin(&mut self, ink: &Grid<f32>, count: usize) -> bool {
         let lines = split_lines(ink, &line_centres(ink, count));
-        self.expected = self.expected.max(lines.len());
+        self.expect(lines.len());
         let first = lines.len().min(FIRST_LINES);
         let (mut latin, mut arabic) = (0, 0);
         for i in 0..first {
@@ -174,7 +186,7 @@ impl<'a> Splitter<'a> {
         Layout { lines, scores, pitch, texts: Vec::new() }
     }
 
-    fn read(&mut self, line: &Sparse<f32>) -> Reading {
+    pub fn read(&mut self, line: &Sparse<f32>) -> Reading {
         let ink = line.unpack();
         let mut hasher = DefaultHasher::new();
         (ink.height, ink.width).hash(&mut hasher);
@@ -196,6 +208,24 @@ impl<'a> Splitter<'a> {
     }
 }
 
+/// Whether a page has enough of the letters that Arabic lacks. The reader for Urdu can read an Arabic page quite clearly.
+fn looks_urdu(read: &str) -> bool {
+    let count = |kind: fn(char) -> bool| read.chars().filter(|&c| kind(c)).count() as f64;
+    count(|c| ONLY_URDU.contains(c)) >= URDU_SHARE * count(is_letter)
+}
+
+/// Whether hardly any letter can be found again where it was read, as on a page in Latin letters.
+fn is_guesswork(lines: &[Line]) -> bool {
+    let sure: Vec<f64> = lines.iter().flat_map(|line| &line.groups).flat_map(|group| &group.pieces).map(|piece| piece.certainty).collect();
+    sure.iter().sum::<f64>() / (sure.len() as f64) < GUESSWORK
+}
+
+/// Whether most letters are Latin. The readers know those too, and see hardly any in Arabic and Urdu, even sideways.
+fn is_latin(texts: &[Vec<char>]) -> bool {
+    let letters: Vec<char> = texts.iter().flatten().copied().filter(|&c| is_letter(c)).collect();
+    letters.iter().filter(|c| c.is_ascii()).count() as f64 > letters.len() as f64 / 2.0
+}
+
 /// Whether the page is written with harakat, judged by what the reader sees.
 fn has_vowel_marks(read: &str) -> bool {
     let count = |kind: fn(char) -> bool| read.chars().filter(|&c| kind(c)).count() as f64;
@@ -203,7 +233,7 @@ fn has_vowel_marks(read: &str) -> bool {
 }
 
 /// The ink of a page. Refuses pictures that cannot be handwriting before spending time on them.
-fn clean_page(grey: Grid<u8>) -> Result<InkPage, Problem> {
+pub fn clean_page(grey: Grid<u8>) -> Result<InkPage, Problem> {
     let page = read_page(grey).ok_or("blank_page")?;
     let inked = page.ink.data.iter().filter(|&&v| v > INK).count();
     if inked as f64 / page.ink.data.len() as f64 > MAX_INK_SHARE {
@@ -216,7 +246,7 @@ fn clean_page(grey: Grid<u8>) -> Result<InkPage, Problem> {
 }
 
 /// Numbers without repetition, in the same order.
-fn once(counts: &[usize]) -> Vec<usize> {
+pub fn once(counts: &[usize]) -> Vec<usize> {
     let mut seen = Vec::new();
     for &count in counts {
         if !seen.contains(&count) {
@@ -274,6 +304,9 @@ fn read_layout(grey: Grid<u8>, reader: &Reader, progress: &mut dyn FnMut(f64)) -
             return Err("unreadable_page");
         }
         let found = read_with_counts(&ink, quarter_turns, around(guess), &mut splitter);
+        if found.as_ref().is_some_and(|found| found.doubt < UNREADABLE && is_latin(&found.layout.texts)) {
+            return Err("unreadable_page"); // at once: trying other line counts on it took minutes
+        }
         doubts.push((quarter_turns, found.as_ref().map_or(f64::INFINITY, |found| found.doubt)));
         best = clearer(best, found);
         if best.as_ref().is_some_and(|best| best.doubt < CLEAR_PAGE) {
@@ -374,7 +407,7 @@ fn doubt_of(scores: &[Reading]) -> f64 {
 /// Try line counts and keep the one whose lines read most like the text. Also returns the share of misread letters.
 fn lay_out(ink: &Grid<f32>, text: &[Vec<char>], splitter: &mut Splitter, counts: &[usize]) -> Option<(Layout, f64)> {
     let wanted = text.concat();
-    let good = match splitter.reader.language { Language::Arabic => GOOD_READING, Language::Urdu => GOOD_URDU_READING };
+    let good = match splitter.reader.language { Language::Urdu => GOOD_URDU_READING, _ => GOOD_READING };
     let mut best: Option<(Layout, f64)> = None;
     for &count in counts {
         let layout = splitter.split(ink, count);
@@ -391,7 +424,7 @@ fn lay_out(ink: &Grid<f32>, text: &[Vec<char>], splitter: &mut Splitter, counts:
 }
 
 /// Fewest letters to add, drop or change to turn one text into the other.
-fn edit_distance(first: &[char], second: &[char]) -> usize {
+pub fn edit_distance(first: &[char], second: &[char]) -> usize {
     let mut row: Vec<usize> = (0..=second.len()).collect();
     for (count, letter) in first.iter().enumerate() {
         let mut diagonal = std::mem::replace(&mut row[0], count + 1);
@@ -899,7 +932,7 @@ fn fill_in(hand: &mut Hand, bodies: ByLetters, marks: &[(Kind, Vec<Mark>)], font
 /// looks like a lam.
 fn practise(hand: &mut Hand, reader: &Reader, font: &BaseFont, progress: &mut dyn FnMut(f64)) {
     let mut chance = Random::new(1);
-    let lines = match hand.language { Language::Arabic => PRACTICE_LINES, Language::Urdu => urdu::PRACTICE_LINES };
+    let lines = match hand.language { Language::Urdu => urdu::PRACTICE_LINES, _ => PRACTICE_LINES };
     for number in 0..lines {
         progress(number as f64 / lines as f64);
         let is_untested = |key: &&Vec<Letter>| hand.options[*key].iter().any(|&s| hand.samples[s].tests.is_empty());
@@ -978,8 +1011,8 @@ fn word_around(letters: &[Letter], chance: &mut Random) -> Vec<char> {
 
 fn random_word(chance: &mut Random, language: Language) -> Vec<char> {
     let (letters, endings) = match language {
-        Language::Arabic => (PRACTICE_LETTERS, &PRACTICE_ENDINGS[..]),
         Language::Urdu => (urdu::PRACTICE_LETTERS, &urdu::PRACTICE_ENDINGS[..]),
+        _ => (PRACTICE_LETTERS, &PRACTICE_ENDINGS[..]),
     };
     let length = 3 + chance.below(3);
     let mut word: Vec<char> = (0..length).map(|_| pick(chance, letters)).collect();
@@ -990,7 +1023,7 @@ fn random_word(chance: &mut Random, language: Language) -> Vec<char> {
 /// Read common words back and note for each what must be avoided, until every letter is there.
 fn repair_words(hand: &mut Hand, reader: &Reader, font: &BaseFont, progress: &mut dyn FnMut(f64)) {
     struct Word { letters: Vec<char>, repair: Repair, best: Option<(f64, Repair)>, is_open: bool }
-    let common_words = match hand.language { Language::Arabic => COMMON_WORDS, Language::Urdu => urdu::COMMON_WORDS };
+    let common_words = match hand.language { Language::Urdu => urdu::COMMON_WORDS, _ => COMMON_WORDS };
     let mut seen = HashSet::new();
     let mut all: Vec<Word> = words(common_words).into_iter().filter(|word| seen.insert(word.clone()))
         .map(|letters| Word { letters, repair: Repair::default(), best: None, is_open: true }).collect();

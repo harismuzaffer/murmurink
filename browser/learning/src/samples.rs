@@ -118,7 +118,7 @@ impl Hand {
                 left_pad = cut;
             }
         }
-        let cost = match self.language { Language::Arabic => FONT_COST, Language::Urdu => URDU_FONT_COST };
+        let cost = match self.language { Language::Urdu => URDU_FONT_COST, _ => FONT_COST };
         Sample { letters: vec![letter], ink, base, entry, exit, right_pad, left_pad, cost, from_font: true, tests: Vec::new() }
     }
 }

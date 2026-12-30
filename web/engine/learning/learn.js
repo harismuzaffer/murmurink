@@ -13,7 +13,7 @@ const MOST_PAGES = 5;
 // number of the page, or with the reason of `signal`.
 //
 // `language` is that of the pages. `writes` is what the hand will write, if it is another one: an Arabic page also gives a
-// hand for Urdu. The languages are "ar" and "ur".
+// hand for Urdu. The languages are "ar", "ur" and "en"; a page in English gives a hand for English only.
 //
 // onProgress(share) goes from 0 to 1. onDownload(done, total) counts bytes, the first time only. `threads` is for tests.
 export async function learnHandwriting(pages, { language = "ar", writes = language, folder = "/learning-files/", onProgress, onDownload, signal, threads } = {}) {

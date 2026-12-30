@@ -564,17 +564,26 @@ pub fn distance_inside(solid: &Grid<u8>) -> Grid<f32> {
     const STRAIGHT: f32 = 1.0;
     const SLANTED: f32 = 1.4;
     const KNIGHT: f32 = 2.1969;
+    distance_by_steps(solid, [(-1, 0, STRAIGHT), (0, -1, STRAIGHT), (-1, -1, SLANTED), (-1, 1, SLANTED),
+                              (-2, -1, KNIGHT), (-2, 1, KNIGHT), (-1, -2, KNIGHT), (-1, 2, KNIGHT)])
+}
+
+/// The same with fewer steps, and less exact (DIST_L2 with a 3 x 3 mask).
+pub fn distance_inside_roughly(solid: &Grid<u8>) -> Grid<f32> {
+    const STRAIGHT: f32 = 0.955;
+    const SLANTED: f32 = 1.3693;
+    distance_by_steps(solid, [(-1, 0, STRAIGHT), (0, -1, STRAIGHT), (-1, -1, SLANTED), (-1, 1, SLANTED)])
+}
+
+/// The shortest way in steps of these kinds: rows, columns and length. The opposite steps are allowed too.
+fn distance_by_steps<const N: usize>(solid: &Grid<u8>, kinds: [(isize, isize, f32); N]) -> Grid<f32> {
     const FAR: f32 = 1e6;
     // Two rows and columns of room on each side, so that no neighbour is missing.
     let width = solid.width + 4;
     let mut far = Grid::filled(solid.height + 4, width, FAR);
-    let steps = |sign: isize| {
-        let w = width as isize * sign;
-        [(-w, STRAIGHT), (-sign, STRAIGHT), (-w - 1, SLANTED), (-w + 1, SLANTED),
-         (-2 * w - 1, KNIGHT), (-2 * w + 1, KNIGHT), (-w - 2, KNIGHT), (-w + 2, KNIGHT)]
-    };
+    let steps = |sign: isize| kinds.map(|(down, along, length)| (sign * (down * width as isize + along), length));
     let place = |y: usize, x: usize| (y + 2) * width + x + 2;
-    let relax = |far: &mut [f32], at: usize, steps: &[(isize, f32); 8]| {
+    let relax = |far: &mut [f32], at: usize, steps: &[(isize, f32); N]| {
         far[at] = steps.iter().fold(far[at], |best, &(step, length)| {
             let other = far[at.wrapping_add_signed(step)] + length;
             if other < best { other } else { best }
@@ -631,6 +640,25 @@ pub fn warp(ink: &Grid<f32>, [a, b, c, d, e, f]: [f64; 6], height: usize, width:
         let (row_x, row_y) = (ib as f32 * y as f32 + ic as f32, ie as f32 * y as f32 + iff as f32);
         for (x, out) in out.row_mut(y).iter_mut().enumerate() {
             *out = value_between(ink, id as f32 * x as f32 + row_y, ia as f32 * x as f32 + row_x);
+        }
+    }
+    out
+}
+
+/// Moves each row to the right by `slant` columns for each row upwards, and all of them by `start`, as cv2.warpAffine does with
+/// the same numbers. Exact also where a new pixel lies in the middle between two old ones, which `warp` is not.
+pub fn shear(ink: &Grid<f32>, slant: f64, start: f64, width: usize) -> Grid<f32> {
+    let mut out = Grid::new(ink.height, width);
+    for y in 0..ink.height {
+        let from = slant * y as f64 - start; // column of the old picture where the row begins
+        let (whole, share) = (from.floor(), (from - from.floor()) as f32 as f64);
+        let row = ink.row(y);
+        let at = |x: i64| if x >= 0 && x < row.len() as i64 { row[x as usize] } else { 0.0 };
+        let mut left = at(whole as i64);
+        for (x, out) in out.row_mut(y).iter_mut().enumerate() {
+            let right = at(whole as i64 + x as i64 + 1);
+            *out = (left as f64 + share * (right - left) as f64) as f32;
+            left = right;
         }
     }
     out

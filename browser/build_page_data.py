@@ -6,7 +6,7 @@ fails until then. They are gzip files named .bin, because servers treat the endi
 
     web/engine/data/fixes.bin     {"phrases": text of the file, "commonWords": text of the file}
     web/engine/data/letters.bin   {"letters": {"<text>|<joined right>|<joined left>": [width, height, baseline, bones]},
-                                   "leftToRight": [first, last, first, last, ...]}
+                                   "leftToRight": [first, last, first, last, ...], "xHeight": rows of a small x}
 
 A letter comes as its centre line ("bones", a list of row, column, row, column ...), not as an outline: that is what the
 base font is reduced to before it is drawn with the writer's pen. So the browser needs neither HarfBuzz nor the font.
@@ -42,8 +42,14 @@ def letter_forms() -> list[Letter]:
     return forms
 
 
+def latin_letters() -> list[Letter]:
+    """The letters of English and its loanwords, as LATIN in web/engine/ink/letters.js. The font has 300 more, which would make
+    the file twice as large."""
+    return [Letter(chr(code), False, False) for code in range(256) if chr(code).isalpha() and clean(chr(code)) == chr(code)]
+
+
 def signs(font: BaseFont) -> list[Letter]:
-    """Digits and punctuation of the base font. Foreign letters are left out: no handwriting is asked to draw them."""
+    """Digits and punctuation of the base font. Other letters are left out: no handwriting is asked to draw them."""
     candidates = (Letter(c, False, False) for c in EVERY_CHARACTER
                   if unicodedata.category(c)[0] in "MNPSZ" and clean(c) == c)
     return [letter for letter in candidates if font.outline(letter)]
@@ -72,8 +78,8 @@ def letters_file() -> dict:
     """What the browser knows about the base font."""
     font = BaseFont()
     return {"letters": {f"{one.text}|{one.joined_right:d}|{one.joined_left:d}": describe(one, font)
-                        for one in letter_forms() + signs(font)},
-            "leftToRight": left_to_right()}
+                        for one in letter_forms() + latin_letters() + signs(font)},
+            "leftToRight": left_to_right(), "xHeight": font.body(Letter("x", False, False))[1]}
 
 
 def fixes_file() -> dict:

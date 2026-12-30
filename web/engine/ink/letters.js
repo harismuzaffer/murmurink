@@ -1,9 +1,10 @@
-// Facts about Arabic and Urdu writing. A port of the part of khatt/handwriting/letters.py that drawing needs, and of is_writable
-// in khatt/server/inker.py; tests/engine/test_ink.py compares them: change both together.
+// Facts about Arabic, Urdu and English writing. A port of the part of khatt/handwriting/letters.py that drawing needs, of clean
+// in khatt/handwriting/english/drawing.py and of is_writable in khatt/server/inker.py; tests/engine/test_ink.py compares them: change both together.
+import { split } from "../like-python.js";
 
 const NON_JOINING = new Set("اأإآٱدذرزوؤةىءڈڑژںےۓۂۃ"); // letters that never connect to the letter after them
 const ALEFS = new Set("اأإآٱ");
-// By the language that a hand writes. One for English has its own way of drawing, so its letters will not come here.
+// By the language that a hand writes. English has its own way of drawing, in english.js.
 const LETTERS = {
   ar: new Set("ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىيٱ"),
   ur: new Set("ءآأؤئابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓ"),
@@ -16,11 +17,20 @@ const DOTS_ABOVE = new Set("تثنخذزشضظغفقةأؤئآٹڈڑژۓۂۃ"); 
 const DOTS_BELOW = new Set("بيجإپچ");
 const DOTS_BELOW_JOINED = new Set("یہ"); // only where the next letter joins; the second has a hook
 
+// The letters of English and of its loanwords. The server also draws the rarer ones of the base font, such as those of Polish,
+// which would double what every browser downloads; here such a word is shown in a ready-made style.
+const LATIN = /^[A-Za-zÀ-ÿ]*$/;
+// What people do not write differently by hand.
+const PLAIN = new Map([..."’‘“”–—"].map((c, i) => [c, "''\"\"--"[i]]));
+
 const [FARSI_KAF, FARSI_YA, TATWEEL] = "کیـ";
 const NOT_DRAWN = /[\p{Mn}\p{Cf}ـ]/gu; // vowel signs and other marks
+const NOT_DRAWN_IN_ENGLISH = /[\p{Mn}\p{Cf}]/gu;
 const NOT_LETTERS = /[\P{L}ـ]/gu;
 const DIGIT = /\p{Nd}/u;
 const IS_LETTER_OR_NUMBER = /^[\p{L}\p{N}]/u;
+
+export const LONGEST_WORD = 60; // as in khatt/server/inker.py
 
 export const isAlnum = (text) => IS_LETTER_OR_NUMBER.test(text);
 
@@ -45,6 +55,7 @@ export function letter(text, joinedRight, joinedLeft) {
 // words; one for Urdu can write most Arabic words.
 export function isWritable(word, language = "ar") {
   const letters = Array.from(word.normalize("NFKC").replace(NOT_LETTERS, ""));
+  if (language === "en") return LATIN.test(letters.join(""));
   if (language === "ur") return Array.from(clean(letters.join(""), "ur")).every((c) => LETTERS.ur.has(c));
   if (letters.at(-1) === FARSI_YA) return false;
   return letters.every((c) => LETTERS.ar.has(c) || c === FARSI_KAF || c === FARSI_YA);
@@ -56,6 +67,11 @@ export function clean(text, language = "ar") {
   if (language === "ur") return unfolded.replace(/[كيىهةإٱ]/g, (c) => TYPED_IN_URDU.get(c)).replace(NOT_DRAWN, "");
   // Farsi ya and kaf look the same in the forms that are drawn.
   return unfolded.replaceAll(FARSI_YA, "ي").replaceAll(FARSI_KAF, "ك").replace(NOT_DRAWN, "");
+}
+
+// The same for an English word: without marks and spaces, and with the plain quotes and dashes of the samples.
+export function cleanEnglish(text) {
+  return split(text.normalize("NFKC").replace(/[’‘“”–—]/g, (c) => PLAIN.get(c)).replace(NOT_DRAWN_IN_ENGLISH, "")).join("");
 }
 
 // The connected groups of letters of a word, each a list of letters. Takes a list of characters.

@@ -13,9 +13,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 from khatt.handwriting import PageProblem, imitation
 from khatt.server.uploads import decode_page
+from tests.handwriting.make_english_page import TEXT as ENGLISH_TEXT
+from tests.handwriting.make_english_page import make_page as make_english_page
 from tests.handwriting.make_page import TEXT, make_page, rule_page
 from tests.handwriting.test_urdu import TEXT as URDU_TEXT
 from tests.handwriting.test_urdu import urdu_hand
+from tests.handwriting.test_wrong_language import PAGES
 
 HERE = Path(__file__).parent
 BUILT = HERE.parents[2] / "android" / "engine" / "build"
@@ -28,6 +31,9 @@ OTHER_TEXT = """كتب الطالب درسا طويلا في المدرسة
 OTHER_URDU_TEXT = """میری چھوٹی بہن روز سکول جاتی ہے
 اس کے پاس ٹوپی اور ژاکٹ بھی ہے
 پھر ہم گاڑی میں بازار سے نکلے"""
+OTHER_ENGLISH_TEXT = """My brother has a very old clock
+that he found under the kitchen
+table when we moved last year."""
 GREY_LEVELS, COST = 2, 0.05  # as in tests/engine/test_learning.py, where the reasons are
 
 
@@ -77,14 +83,16 @@ def is_same(sample: tuple, other: tuple) -> bool:
 
 def pages_in(language: str) -> tuple[list[np.ndarray], list[str]]:
     """Two pages and their texts; the second one is read without knowing its text."""
+    if language == "en":
+        return [rule_page(make_english_page()).astype(np.uint8), make_english_page(OTHER_ENGLISH_TEXT)], [ENGLISH_TEXT, ""]
     text, other, hand = (TEXT, OTHER_TEXT, None) if language == "ar" else (URDU_TEXT, OTHER_URDU_TEXT, urdu_hand())
     return [rule_page(make_page(text, hand=hand)).astype(np.uint8), make_page(other, hand=hand).astype(np.uint8)], [text, ""]
 
 
-@pytest.mark.parametrize(("language", "writes"), [("ar", "ar"), ("ur", "ur"), ("ar", "ur")])
+@pytest.mark.parametrize(("language", "writes"), [("ar", "ar"), ("ur", "ur"), ("ar", "ur"), ("en", "en")])
 def test_the_same_hand_as_python(tmp_path, language, writes):
-    if "ur" in (language, writes) and not (BUILT / "models" / "learning-reader-ur.bin").exists():
-        pytest.skip("the reader for Urdu is not installed")
+    if writes != "ar" and not (BUILT / "models" / f"learning-reader-{writes}.bin").exists():
+        pytest.skip("the reader for this language is not installed")
     pages, texts = pages_in(language)
     mine, theirs = tmp_path / "native", tmp_path / "python"
     mine.mkdir()
@@ -94,10 +102,10 @@ def test_the_same_hand_as_python(tmp_path, language, writes):
     assert result["progress"] == sorted(result["progress"]) and result["progress"][-1] == 1
     imitation.learn([decode_page(photo(page), 1) for page in pages], texts, lambda _: None, language, writes).save(theirs)
     (got, samples), (expected, left) = samples_of(mine), samples_of(theirs)
-    for name in ("version", "stroke", "line_height", "darkness", "font_size", "sway"):
+    for name in expected.keys() - {"language", "gaps", "samples", "repairs"}:
         assert got[name] == pytest.approx(expected[name]), name
     assert got["gaps"] == expected["gaps"] and got.get("language") == expected.get("language")
-    if "ur" in (language, writes):  # 8-bit weights change what the reader likes, so costs and repairs differ, but hardly any ink
+    if writes != "ar":  # the rounded weights change what the reader likes, so costs and repairs differ, but hardly any ink
         alone = [sample for sample in samples if not any(has_same_ink(sample, other) for other in left)]
         assert abs(len(samples) - len(left)) <= 0.05 * len(left) and len(alone) <= 0.05 * len(left), [what for what, *_ in alone]
         return
@@ -140,7 +148,7 @@ def english_page(font: str = "caveat", turns: int = 0) -> np.ndarray:
 
 @pytest.mark.parametrize(("font", "turns"), [("caveat", 0), ("mynerve", 0), ("homemade-apple", 1)])
 def test_an_english_page_is_refused_early(tmp_path, font, turns):
-    """The reader knows Latin letters, but only Arabic ones can be learned."""
+    """The usual mistake of somebody who has not chosen the language of the page."""
     result = learn(tmp_path, [english_page(font, turns)], [""])
     assert (result["problem"], result["page"]) == ("unreadable_page", 1)
     assert result["progress"] == sorted(result["progress"])
@@ -150,11 +158,24 @@ def test_an_english_page_is_refused_early(tmp_path, font, turns):
 
 
 def test_arabic_with_some_english_is_still_accepted(tmp_path):
-    """A page of both, half of its lines each: as many Latin letters as Arabic ones are no reason to refuse it."""
-    arabic, english = make_page().astype(np.uint8), english_page()[:320]
+    """One English line below six Arabic ones. With one below three, Python refuses the page too."""
+    arabic, english = make_page(TEXT + "\n" + OTHER_TEXT).astype(np.uint8), english_page()[:150]
     page = np.vstack([arabic, english])
     result = learn(tmp_path, [page], [""])
     assert "problem" not in result, result
+
+
+@pytest.mark.parametrize("text", ["", "given"])
+@pytest.mark.parametrize(("written", "chosen"), [("en", "ar"), ("en", "ur"), ("ar", "en"), ("ar", "ur"), ("ur", "en")])
+def test_a_page_in_another_language_is_refused(tmp_path, written, chosen, text):
+    """As tests/handwriting/test_wrong_language.py, and quickly. With a text it may also be the text that does not match."""
+    if any(not (BUILT / "models" / f"learning-reader-{one}.bin").exists() for one in ("ur", "en")):
+        pytest.skip("not all readers are installed")
+    given = {"ar": TEXT, "ur": URDU_TEXT, "en": ENGLISH_TEXT}[chosen] if text else ""
+    result = learn(tmp_path, [np.asarray(PAGES[written]()).astype(np.uint8)], [given], language=chosen, writes=chosen)
+    assert result["problem"] in ({"unreadable_page", "text_mismatch"} if text else {"unreadable_page"}), result
+    assert result["page"] == 1
+    print(f"{written} as {chosen}: {result['problem']} after {result['ms'] / 1000:.1f} s")
 
 
 @pytest.mark.parametrize("share", ["0.001", "0.02", "0.32"])

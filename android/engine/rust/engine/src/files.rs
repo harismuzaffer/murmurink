@@ -14,10 +14,11 @@ pub const VOICE: &str = "silero_vad.onnx";
 pub const DETECTOR: &str = "tinylid.bin";
 pub const HARAKAT: &str = "harakat.bin";
 pub const CHARACTERS: &str = "characters.json";
-/// Languages whose handwriting can be learned, and the reader of each with its letters. English will come here.
-const READERS: [(&str, &str, &str); 2] = [
+/// Languages whose handwriting can be learned, and the reader of each with its letters.
+const READERS: [(&str, &str, &str); 3] = [
     ("ar", "learning-reader.bin", "learning-letters.txt"),
     ("ur", "learning-reader-ur.bin", "learning-letters-ur.txt"),
+    ("en", "learning-reader-en.bin", "learning-letters-en.txt"), // with a word list
 ];
 pub const FONT: &str = "learning-font.bin";
 

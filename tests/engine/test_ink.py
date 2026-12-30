@@ -14,9 +14,10 @@ import numpy as np
 import pytest
 
 from khatt.handwriting import imitation
+from khatt.handwriting.english.drawing import clean as clean_english
 from khatt.handwriting.letters import clean, runs_left_to_right
 from khatt.server.inker import MAX_WORD, is_writable
-from made_hand import made_hand
+from made_hand import made_english_hand, made_hand
 
 HERE = Path(__file__).parent
 PROJECT = HERE.parents[1]
@@ -26,6 +27,10 @@ import build_page_data  # noqa: E402  (found by the line above)
 MARKS = "\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652"
 LETTERS = "ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئٱ"
 URDU_LETTERS = "ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓءأآؤئكيىهةإٱ"  # with those that Arabic keys type
+ENGLISH_LETTERS = "etaoinshrdlucmfwypvbgkjqxzETAOINSHR"
+ENGLISH_WORDS = [
+    "", " ", "a", "Khatt", "the", "The", "thing", "queen", "don't", "don’t", "“Well,”", "2026", "12:30", "(brackets)", "a—b", "café", "naïve", "ﬁne", "½",
+    "e\u0301", "x\u00a0y", "\u200d", "😀", "ok😀", "محمد", "aم", "...", "-", "a" * 60, "a" * 61, "&", "£5", "Straße", "µ", "ª"]
 ODD_WORDS = [
     "", " ", "a", "Khatt", "محمدx", "😀", "٢٠٢٦ً", "(نَصٌّ)", "«نصّ»،", "كـــتَاب", "َكتب", "هَٰذَا", "ﷲِ", "ﷺ", "ءَ", "ىً", "12:30", "٣٫١٤", "1.5.",
     "ا" * 60, "ا" * 61, "لَلَلَلَلَلَلَ", "شَّ" * 20, "پاکستان", "کتاب", "علی", "ﻼ", "بّّّ", "بًٌٍَُِّْ", "!!!", "...", "-", "كِتَابًا", "هُدًى", "ّ", "\u200d", "½", "②",
@@ -42,6 +47,8 @@ def node(script: str, *arguments: str, given=None):
 def made_up_words(chance: random.Random, count: int, letters_known: str = LETTERS) -> list[str]:
     """Words of any letters, half of them with harakat."""
     words = []
+    if letters_known == ENGLISH_LETTERS:
+        return ["".join(chance.choices(letters_known, k=chance.randint(1, 9))) + chance.choice(["", "", ",", ".", "!", "7"]) for _ in range(count)]
     for number in range(count):
         letters = chance.choices(letters_known, k=chance.randint(1, 9))
         if number % 2:
@@ -64,12 +71,15 @@ def by_python(hand, word: str, seed: int, language: str = "ar"):
         return None
 
 
-@pytest.mark.parametrize(("number", "language"), [(0, "ar"), (1, "ar"), (2, "ar"), (3, "ar"), (4, "ur"), (5, "ur"), (6, "ur")])
+@pytest.mark.parametrize(("number", "language"), [(0, "ar"), (1, "ar"), (2, "ar"), (3, "ar"), (4, "ur"), (5, "ur"), (6, "ur"),
+                                                  (7, "en"), (8, "en"), (9, "en"), (10, "en")])
 def test_the_same_ink(tmp_path, number, language):
-    made_hand(number, language).save(tmp_path)
+    (made_english_hand(number) if language == "en" else made_hand(number, language)).save(tmp_path)
     hand = imitation.load(tmp_path)
     chance = random.Random(number)
-    jobs = [(word, chance.randrange(4)) for word in made_up_words(chance, 120, LETTERS if language == "ar" else URDU_LETTERS) + ODD_WORDS + ["محمد", "في"]]
+    letters = {"ar": LETTERS, "ur": URDU_LETTERS, "en": ENGLISH_LETTERS}[language]
+    odd = ENGLISH_WORDS if language == "en" else ODD_WORDS + ["محمد", "في"]
+    jobs = [(word, chance.randrange(4)) for word in made_up_words(chance, 120, letters) + odd]
     pixels = different = 0
     for (word, seed), got in zip(jobs, node("ink.mjs", "draw", str(tmp_path), given=jobs), strict=True):
         ink = by_python(hand, word, seed, language)
@@ -116,12 +126,14 @@ def test_characters_like_python():
     same("alnum", str.isalnum)
     same("writable", is_writable)
     same("writableInUrdu", lambda c: is_writable(c, "ur"))
+    # The server also writes the Latin letters of other languages, which the browser does not have.
+    same("writableInEnglish", lambda c: is_writable(c, "en") and all(ord(k) < 256 or k == "ـ" or not k.isalpha() for k in unicodedata.normalize("NFKC", c)))
     same("unseen", lambda c: not c.isprintable() and not c.isspace())
     same("leftToRight", lambda c: runs_left_to_right(c) and not c.isalpha())
     changed = {0x1171E}  # an Ahom sign that newer versions of Unicode count as another kind
-    for name, language in (("cleaned", "ar"), ("cleanedInUrdu", "ur")):
+    for name, as_drawn in (("cleaned", clean), ("cleanedInUrdu", lambda c: clean(c, "ur")), ("cleanedInEnglish", clean_english)):
         cleaned = {code: text for code, text in got[name] if code in codes}
-        wanted = {ord(c): clean(c, language) for c in known if clean(c, language) != c}
+        wanted = {ord(c): as_drawn(c) for c in known if as_drawn(c) != c}
         assert cleaned.items() ^ wanted.items() <= {(code, "") for code in changed}
 
 

@@ -176,8 +176,8 @@ pub fn cut_line(ink: Grid<f32>, text: &[char], found: &[Found], stroke: f64, fon
     }
     cutter.give_marks(&dots, pen, dot_size);
     match language {
-        Language::Arabic => cutter.attach_upper_strokes(&small, vowel_marks),
         Language::Urdu => cutter.attach_arms(),
+        _ => cutter.attach_upper_strokes(&small, vowel_marks),
     }
     let Cutter { labels, stats, baseline, mut groups, .. } = cutter;
     groups.retain(|group| !group.labels.is_empty());

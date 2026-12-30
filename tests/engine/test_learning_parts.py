@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from khatt.handwriting.english.drawing import clean as clean_english
 from khatt.handwriting.letters import clean
 from khatt.server.problems import Problem
 from khatt.server.uploads import check_text, decode_page
@@ -23,20 +24,22 @@ def node(what: str, given: bytes) -> bytes:
 
 
 TEXTS = ["", " \n\t\n", "ذهب  نوح\r\n\r\n مع\u00a0صديق \u2028ثم", "abc", "١٢٣", "كَتَبَ عـــلى", "علی کتاب", "كيف هٰذه ایک گھڑی ٱلله ﷲ", "ﻻ ﷺ", "ا" * 5000,
-         "ا" * 5001, "ا\n" * 2500, "😀 بيت", "بيت\x1cكبير\x85جدا"]
+         "ا" * 5001, "ا\n" * 2500, "😀 بيت", "بيت\x1cكبير\x85جدا", "Don’t  stop —\nshe said “now”.", "naïve ﬁne\u200d", "ٹ گ", "— 5"]
 
 
 def by_python(text: str, language: str) -> list:
     """The text as learning gets it, or the code of the problem."""
     try:
-        tidy = check_text(text, 3)
+        tidy = check_text(text, 3, language)
     except Problem as problem:
         return [problem.code, problem.page]
+    if language == "en":  # with the plain quotes and dashes that the reader knows
+        return ["\n".join(" ".join(" ".join(map(clean_english, line.split())).split()) for line in tidy.splitlines())]
     return ["\n".join(" ".join(clean(line, language).split()) for line in tidy.splitlines())]
 
 
 def test_texts_are_checked_like_on_the_server():
-    given = [(text, language) for text in TEXTS for language in ("ar", "ur")]
+    given = [(text, language) for text in TEXTS for language in ("ar", "ur", "en")]
     assert json.loads(node("texts", json.dumps(given).encode())) == [by_python(*one) for one in given]
 
 

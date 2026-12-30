@@ -10,19 +10,19 @@ const ARABIC_IN_ORDER: &str = "ابتثجحخدذرزسشصضطظعغفقكلم�
 const URDU_IN_ORDER: &str = "ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓءأآؤئ";
 const MIRRORED: [(char, char); 5] = [('(', ')'), ('[', ']'), ('{', '}'), ('«', '»'), ('<', '>')];
 
-/// What a page is written in, or what a hand writes. English does not follow the rules of this file: its letters, cuts and
-/// drawings belong into files of their own, as in khatt/handwriting/english/, and `learning::Learner` chooses between them.
+/// What a page is written in, or what a hand writes. English does not follow the rules of this file and most others: see
+/// english/. learner.rs chooses between the two ways.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Language { Arabic, Urdu }
+pub enum Language { Arabic, Urdu, English }
 
 impl Language {
     /// By the name that the page uses.
     pub fn named(name: &str) -> Option<Language> {
-        match name { "ar" => Some(Language::Arabic), "ur" => Some(Language::Urdu), _ => None }
+        match name { "ar" => Some(Language::Arabic), "ur" => Some(Language::Urdu), "en" => Some(Language::English), _ => None }
     }
 
     fn letters(self) -> &'static str {
-        match self { Language::Arabic => ARABIC, Language::Urdu => URDU }
+        match self { Language::Urdu => URDU, _ => ARABIC }
     }
 }
 
@@ -331,8 +331,8 @@ fn unfold(c: char) -> &'static str {
 pub fn every_form(language: Language) -> Vec<Letter> {
     let mut forms: Vec<Letter> = Vec::new();
     let (singles, pairs) = match language {
-        Language::Arabic => (ARABIC_IN_ORDER, "لا لأ لإ لآ"),
         Language::Urdu => (URDU_IN_ORDER, "لا لأ لآ"),
+        _ => (ARABIC_IN_ORDER, "لا لأ لإ لآ"),
     };
     for text in singles.chars().map(|c| vec![c]).chain(words(pairs)) {
         for (before, after) in [(false, false), (true, false), (false, true), (true, true)] {

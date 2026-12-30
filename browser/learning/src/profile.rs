@@ -32,8 +32,8 @@ pub fn write(hand: &mut Hand, font: &BaseFont) -> Profile {
     }).collect::<Vec<_>>().join(", ");
     let numbers = |some: &[f64]| list(some.iter().map(|v| format!("{v:?}")));
     let language = match hand.language {
-        Language::Arabic => "", // as before there were others
         Language::Urdu => ", \"language\": \"ur\"",
+        _ => "", // as before there were others
     };
     let mut text = String::new();
     let _ = write!(text, "{{\"version\": {VERSION}, \"stroke\": {:?}, \"line_height\": {:?}, \"darkness\": {:?}, \
@@ -44,21 +44,24 @@ pub fn write(hand: &mut Hand, font: &BaseFont) -> Profile {
 }
 
 fn sample(s: &Sample) -> String {
-    let edge = |edge: Option<Edge>| edge.map_or("null".into(), |(top, bottom)| format!("[{top:?}, {bottom:?}]"));
     format!("{{\"letters\": {}, \"base\": {:?}, \"entry\": {}, \"exit\": {}, \"right_pad\": {}, \"left_pad\": {}, \
         \"cost\": {:?}, \"from_font\": {}}}", letters(&s.letters), s.base, edge(s.entry), edge(s.exit), s.right_pad,
         s.left_pad, s.cost, s.from_font)
+}
+
+pub fn edge(edge: Option<Edge>) -> String {
+    edge.map_or("null".into(), |(top, bottom)| format!("[{top:?}, {bottom:?}]"))
 }
 
 fn letters(some: &[Letter]) -> String {
     list(some.iter().map(|one| format!("[{}, {}, {}]", quoted(&one.text()), one.joined_right, one.joined_left)))
 }
 
-fn list(some: impl Iterator<Item = String>) -> String {
+pub fn list(some: impl Iterator<Item = String>) -> String {
     format!("[{}]", some.collect::<Vec<_>>().join(", "))
 }
 
-fn quoted(text: &str) -> String {
+pub fn quoted(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {

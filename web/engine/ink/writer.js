@@ -1,11 +1,10 @@
-// One person's handwriting, ready to write any word: a port of ImitatedHand in khatt/handwriting/imitation.py.
+// One person's Arabic or Urdu handwriting, ready to write any word: a port of ImitatedHand in khatt/handwriting/imitation.py.
 import { PythonRandom, clip, crc32, hasSpace, length, percentile } from "../like-python.js";
 import { CannotDraw, drawWord, trim } from "./drawing.js";
 import { Hand } from "./hand.js";
-import { isWritable, letter } from "./letters.js";
+import { LONGEST_WORD, isWritable, letter } from "./letters.js";
 import { HarakatPen, hasHarakat, withoutHarakat } from "./marks.js";
 
-const LONGEST_WORD = 60; // as in khatt/server/inker.py
 const PREPARED = "0123456789٠١٢٣٤٥٦٧٨٩.،؟!:؛()\"-";
 
 export class Writer {

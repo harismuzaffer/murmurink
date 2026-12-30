@@ -273,5 +273,6 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - 30 Dec, evening. **O3:** murmurink.xyz runs with `--on-device`: the browser does speech, harakat, ink and learning, the server only
   hands out files. In Firefox on the laptop half of the words show within 0.19 s and 95% within 0.64 s (goal 0.5 s, still missed).
 - 30 Dec, evening. **E1, U1 merged:** English and Urdu handwriting can be learned in Python; Urdu also in the browser and the phone engine.
-  Each language of a recording is drawn in its own handwriting. English in Rust is being written (docs/tickets/O2.md).
+  Each language of a recording is drawn in its own handwriting. English in the browser and the phone engine followed the same evening
+  (docs/tickets/O2.md).
   Known gap: an Urdu page that is learned as Arabic is not refused.

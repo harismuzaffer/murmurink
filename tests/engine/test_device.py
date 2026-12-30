@@ -13,7 +13,7 @@ import pytest
 from aiohttp import web
 
 from khatt.handwriting import imitation
-from made_hand import made_hand
+from made_hand import made_english_hand, made_hand
 from page_server import BUILT, PageServer
 from test_ink import by_python, made_up_words, picture
 
@@ -119,6 +119,35 @@ async def test_an_urdu_handwriting_says_so_and_writes_urdu(page, tmp_path):
     assert added["language"] == "ur"
     inks = await page.evaluate("(id) => khatt.api.draw(id, ['گھر', 'ٹوپی', 'Khatt'].map((text) => ({ text, seed: 1 })))", added["id"])
     assert [ink is None for ink in inks] == [False, False, True]
+
+
+async def test_an_english_handwriting_writes_english_and_comes_back_from_a_backup(page, tmp_path):
+    made_english_hand(8).save(tmp_path)
+    added = await page.evaluate(ADD, files(tmp_path))
+    assert added["language"] == "en"
+    hand, words = imitation.load(tmp_path), ["the", "Queen", "don’t", "£5,"]
+    draw = "([id, words]) => khatt.api.draw(id, words.map((text) => ({ text, seed: 1 })))"
+    for word, got in zip(words, await page.evaluate(draw, [added["id"], words]), strict=True):
+        check_ink(got, hand.draw_word(word, 1), hand.line_height)
+    assert await page.evaluate(draw, [added["id"], ["محمد", "😀"]]) == [None, None]
+
+    file = await page.evaluate("async (id) => text((await khatt.exportHandwriting(id)).file)", added["id"])
+    unpacked = tmp_path / "backup"
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(file))) as archive:
+        archive.extractall(unpacked)  # our own file
+    assert json.loads((unpacked / "meta.json").read_text())["language"] == "en"
+    assert imitation.load(unpacked).draw_word("the", 2) == hand.draw_word("the", 2)
+    back = await page.evaluate(IMPORT, file)
+    assert back["id"] != added["id"] and back | {"id": 0} == added | {"id": 0}
+
+    profile, ink = json.loads((tmp_path / "profile.json").read_text()), (tmp_path / "ink.npz").read_bytes()
+    first, *others = profile["samples"]
+    meta = json.dumps({"format": "khatt-handwriting", "version": 1, "name": "x", "created": 5, "pages": 1, "language": "en"})
+    for changes in ({"version": 2}, {"x_height": 0}, {"slant": "0.3"}, {"joined": 2}, {"repairs": {"the": [len(others) + 1]}},
+                    {"repairs": {"the": {"samples": [], "letters": []}}}, {"samples": [first | {"letters": ""}, *others]},
+                    {"samples": [first | {"letters": [["a", False, False]]}, *others]}, {"language": "xx"}):
+        spoiled = zipped({"meta.json": meta, "profile.json": json.dumps(profile | changes), "ink.npz": ink})
+        assert (await page.evaluate(IMPORT, as_text(spoiled))).get("problem") == "bad_backup", changes
 
 
 async def test_a_handwriting_from_saving_to_removing(page, saved_hand):

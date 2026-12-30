@@ -31,16 +31,8 @@ export class Hand {
   readSample(saved) {
     const letters = saved.letters.map(intern);
     if (saved.isFromFont) return { letters, cost: saved.cost, isFromFont: true, isDrawn: false };
-    const { pixels, width, height, base, entry, exit, rightPad, leftPad, cost } = saved;
-    return {
-      letters, base, entry, exit, rightPad, leftPad, cost, isFromFont: false,
-      // Kept as bytes, a quarter of the size; a word needs only a few of them.
-      get ink() {
-        const ink = new Shape(width, height);
-        for (let place = 0; place < pixels.length; place++) ink.data[place] = LEVELS[pixels[place]];
-        return ink;
-      },
-    };
+    // Not a copy with "...", which would unpack the ink of every sample.
+    return Object.assign(withInk(saved), { letters, isFromFont: false });
   }
 
   // Samples for exactly these letters. A single letter always has at least the base font's.
@@ -83,6 +75,18 @@ export class Hand {
     }
     return sample;
   }
+}
+
+// A saved sample with its ink. Kept as bytes, a quarter of the size; a word needs only a few of them.
+export function withInk({ pixels, width, height, base, entry, exit, rightPad, leftPad, cost }) {
+  return {
+    base, entry, exit, rightPad, leftPad, cost,
+    get ink() {
+      const ink = new Shape(width, height);
+      for (let place = 0; place < pixels.length; place++) ink.data[place] = LEVELS[pixels[place]];
+      return ink;
+    },
+  };
 }
 
 const intern = ({ text, joinedRight, joinedLeft }) => letter(text, joinedRight, joinedLeft);

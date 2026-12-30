@@ -9,8 +9,9 @@ const MISSING = [1, 1, 0, []]; // what the font gives for a character that it do
 const LETTER = /\p{L}/u;
 
 export class BaseLetters {
-  constructor({ letters, leftToRight }) {
+  constructor({ letters, leftToRight, xHeight }) {
     this.letters = letters;
+    this.xHeight = xHeight; // rows of a small Latin x in the font
     this.ranges = leftToRight;
     this.runsLeftToRight = this.runsLeftToRight.bind(this);
   }

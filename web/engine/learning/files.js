@@ -2,7 +2,7 @@
 import { EngineFiles, FileProblem } from "../files.js";
 
 const KEPT = "khatt-learning"; // name of the browser's cache
-const LANGUAGES = ["ar", "ur"]; // English will come here with files of its own
+const LANGUAGES = ["ar", "ur", "en"];
 
 // The names of the reader for a language and of its letters. The files for Arabic were there before all others.
 export function readerFiles(language) {
