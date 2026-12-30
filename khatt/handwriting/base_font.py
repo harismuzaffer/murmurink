@@ -74,7 +74,7 @@ class BaseFont:
         """The letter's shape and its baseline row. A letter the font lacks gives a single empty pixel."""
         if letter not in self.masks:
             shape = self.fill(self.outline(letter))
-            if letter.text in "ىيئ" and letter.joined_right and not letter.joined_left:
+            if letter.text in "ىيئی" and letter.joined_right and not letter.joined_left:
                 shape = with_final_ya(*shape)
             self.masks[letter] = shape
         return self.masks[letter]

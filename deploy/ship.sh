@@ -20,10 +20,14 @@ if [ ! -f $reader/reader.onnx ]; then
     echo "The handwriting reader is missing. Run once: uv run python -m khatt.handwriting.download" >&2
     exit 1
 fi
+# Without these only Arabic handwriting can be learned.
+english= urdu=
+if [ -d models/handwriting/english-reader ]; then english=models/handwriting/english-reader; fi
+if [ -d models/handwriting/urdu-reader ]; then urdu=models/handwriting/urdu-reader; fi
 # --relative keeps the folders; only what the app needs to run is sent, never local handwritings or test data.
 # The reader's original weights stay here: the server reads the converted file. --delete-excluded removes them there.
 rsync -az --relative --delete --delete-excluded --exclude __pycache__ --exclude source \
     --include "/$reader/reader.onnx" --include "/$reader/vocab.json" --exclude "/$reader/*" \
-    khatt web models/speech/tinyasr $detector $reader $harakat $browser pyproject.toml uv.lock "$SERVER:khatt/"
+    khatt web models/speech/tinyasr $detector $reader $english $urdu $harakat $browser pyproject.toml uv.lock "$SERVER:khatt/"
 rsync -az deploy/Dockerfile deploy/compose.yml deploy/murmurink.caddy "$SERVER:khatt/"
 ssh "$SERVER" 'cd khatt && docker compose up -d --build'

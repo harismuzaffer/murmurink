@@ -3,10 +3,10 @@
 //! The page sends `learn`, then for each photo `page` and its rows (`rows`, each followed by an ArrayBuffer), then `read`.
 
 use crate::base64;
-use crate::files::{FONT, Files, LETTERS, READER, damaged};
+use crate::files::{FONT, Files, damaged, reader_of};
 use crate::log::log;
-use crate::messages::{Problem, Reply, call_of, count_of, failed, guarded, texts_of};
-use khatt_learning::{Learning, Photo, Stopped, with_threads};
+use crate::messages::{Problem, Reply, call_of, count_of, failed, guarded, text_of, texts_of};
+use khatt_learning::{Learning, Photo, ReaderFiles, Stopped, with_threads};
 use serde_json::{Value, json};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::Arc;
@@ -31,6 +31,8 @@ pub struct Learner {
 
 struct Job {
     call: Option<u64>,
+    language: String, // of the pages
+    writes: String, // what the hand will write
     texts: Vec<String>, // what each page says, or ""
     photos: Vec<Photo>,
 }
@@ -48,7 +50,13 @@ impl Learner {
                 if texts.is_empty() || texts.len() > MOST_PAGES {
                     return Err(Problem::bad("one to five pages can be learned"));
                 }
-                self.job = Some(Job { call: call_of(message), texts, photos: Vec::new() });
+                // Without a language it is Arabic, as in the pages from before there were others.
+                let language = message.get("language").map_or(Ok("ar"), |_| text_of(message, "language"))?.to_owned();
+                let writes = message.get("writes").map_or(Ok(&*language), |_| text_of(message, "writes"))?.to_owned();
+                if reader_of(&language).is_none() || reader_of(&writes).is_none() {
+                    return Err(Problem::bad("no handwriting can be learned in this language"));
+                }
+                self.job = Some(Job { call: call_of(message), language, writes, texts, photos: Vec::new() });
             }
             Some("page") => {
                 let (height, width) = (count_of(message, "height")?, count_of(message, "width")?);
@@ -85,7 +93,7 @@ impl Learner {
         let (files, reply, call) = (self.files.clone(), self.reply.clone(), job.call);
         let stop = Arc::<AtomicBool>::default();
         self.stop = stop.clone();
-        log(&format!("learning: started, {} pages, {} with a text", job.texts.len(), job.texts.iter().filter(|text| !text.is_empty()).count()));
+        log(&format!("learning: started, {} for {}, {} pages, {} with a text", job.language, job.writes, job.texts.len(), job.texts.iter().filter(|text| !text.is_empty()).count()));
         let work = move || {
             let began = Instant::now();
             let report = |share: f64| reply.send(json!({ "type": "progress", "call": call, "share": share }));
@@ -119,11 +127,17 @@ fn nothing() -> Problem {
     Problem::bad("nothing is being learned")
 }
 
+fn reader_files(files: &Files, language: &str) -> Result<ReaderFiles, Problem> {
+    let (reader, letters) = reader_of(language).ok_or_else(|| Problem::bad("this language has no reader"))?;
+    Ok(ReaderFiles { language: language.to_owned(), weights: files.read_numbers(reader)?, letters: files.read_text(letters)? })
+}
+
 fn learn(files: &Files, job: Job, report: &dyn Fn(f64)) -> Result<Value, Problem> {
     let mut phase = Phase(Instant::now());
     let font: Vec<i16> = files.read_numbers(FONT)?.into_iter().map(|number| number as i16).collect();
-    let learning = Learning::new(files.read_numbers(READER)?, &files.read_text(LETTERS)?, &font);
-    let mut learning = learning.ok_or_else(|| damaged(READER, "does not fit this program"))?;
+    let pages = reader_files(files, &job.language)?;
+    let writes = if job.writes == job.language { None } else { Some(reader_files(files, &job.writes)?) };
+    let mut learning = Learning::new(pages, writes, &font).ok_or_else(|| damaged("the reader", "does not fit this program"))?;
     report(READY);
     phase.ends("files read");
     let share_of_a_page = (READ - READY) / job.photos.len() as f64;

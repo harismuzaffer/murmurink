@@ -14,6 +14,8 @@ from PIL import Image, ImageDraw, ImageFont
 from khatt.handwriting import PageProblem, imitation
 from khatt.server.uploads import decode_page
 from tests.handwriting.make_page import TEXT, make_page, rule_page
+from tests.handwriting.test_urdu import TEXT as URDU_TEXT
+from tests.handwriting.test_urdu import urdu_hand
 
 HERE = Path(__file__).parent
 BUILT = HERE.parents[2] / "android" / "engine" / "build"
@@ -23,6 +25,9 @@ pytestmark = pytest.mark.skipif(not (BUILT / "khatt-engine").exists() or not (BU
 OTHER_TEXT = """كتب الطالب درسا طويلا في المدرسة
 ثم شرب قهوة ساخنة مع خبز ولبن
 وعاد إلى البيت قبل غروب الشمس"""
+OTHER_URDU_TEXT = """میری چھوٹی بہن روز سکول جاتی ہے
+اس کے پاس ٹوپی اور ژاکٹ بھی ہے
+پھر ہم گاڑی میں بازار سے نکلے"""
 GREY_LEVELS, COST = 2, 0.05  # as in tests/engine/test_learning.py, where the reasons are
 
 
@@ -33,7 +38,7 @@ def photo(grey: np.ndarray) -> bytes:
     return out.getvalue()
 
 
-def learn(folder: Path, pages: list[np.ndarray], texts: list[str], *stop: str) -> dict:
+def learn(folder: Path, pages: list[np.ndarray], texts: list[str], *stop: str, language: str = "ar", writes: str = "ar") -> dict:
     """Learn with the native engine; its files are then in `folder`."""
     given = []
     for number, (grey, text) in enumerate(zip(pages, texts, strict=True)):
@@ -41,7 +46,8 @@ def learn(folder: Path, pages: list[np.ndarray], texts: list[str], *stop: str) -
         file.write_bytes(photo(grey))
         rows.write_bytes(decode_page(file.read_bytes(), number + 1).tobytes())
         given.append({"file": str(file), "grey": str(rows), "height": grey.shape[0], "width": grey.shape[1], "text": text})
-    result = subprocess.run(["node", str(HERE / "learn.mjs"), str(folder), *stop], input=json.dumps(given), capture_output=True, text=True)
+    result = subprocess.run(["node", str(HERE / "learn.mjs"), str(folder), *stop], capture_output=True, text=True,
+                            input=json.dumps({"pages": given, "language": language, "writes": writes}))
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -54,25 +60,47 @@ def samples_of(folder: Path) -> tuple[dict, list[tuple]]:
                      for i, sample in enumerate(profile["samples"])]
 
 
-def is_same(sample: tuple, other: tuple) -> bool:
-    (what, ink, cost), (other_what, other_ink, other_cost) = sample, other
-    return (what == other_what and ink.shape == other_ink.shape and abs(cost - other_cost) <= COST
+def is_same_edge(edge: list | None, other: list | None) -> bool:
+    """Equal but for the last digit, which differs where letters are built by adding."""
+    return edge == other or edge is not None and other is not None and edge == pytest.approx(other)
+
+
+def has_same_ink(sample: tuple, other: tuple) -> bool:
+    (what, ink, _), (other_what, other_ink, _) = sample, other
+    return (what[0] == other_what[0] and all(map(is_same_edge, what[1:], other_what[1:])) and ink.shape == other_ink.shape
             and np.abs(ink.astype(int) - other_ink).max(initial=0) <= GREY_LEVELS)
 
 
-def test_the_same_hand_as_python(tmp_path):
-    pages, texts = [rule_page(make_page()).astype(np.uint8), make_page(OTHER_TEXT).astype(np.uint8)], [TEXT, ""]
+def is_same(sample: tuple, other: tuple) -> bool:
+    return has_same_ink(sample, other) and abs(sample[2] - other[2]) <= COST
+
+
+def pages_in(language: str) -> tuple[list[np.ndarray], list[str]]:
+    """Two pages and their texts; the second one is read without knowing its text."""
+    text, other, hand = (TEXT, OTHER_TEXT, None) if language == "ar" else (URDU_TEXT, OTHER_URDU_TEXT, urdu_hand())
+    return [rule_page(make_page(text, hand=hand)).astype(np.uint8), make_page(other, hand=hand).astype(np.uint8)], [text, ""]
+
+
+@pytest.mark.parametrize(("language", "writes"), [("ar", "ar"), ("ur", "ur"), ("ar", "ur")])
+def test_the_same_hand_as_python(tmp_path, language, writes):
+    if "ur" in (language, writes) and not (BUILT / "models" / "learning-reader-ur.bin").exists():
+        pytest.skip("the reader for Urdu is not installed")
+    pages, texts = pages_in(language)
     mine, theirs = tmp_path / "native", tmp_path / "python"
     mine.mkdir()
     theirs.mkdir()
-    result = learn(mine, pages, texts)
+    result = learn(mine, pages, texts, language=language, writes=writes)
     assert "problem" not in result, result
     assert result["progress"] == sorted(result["progress"]) and result["progress"][-1] == 1
-    imitation.learn([decode_page(photo(page), 1) for page in pages], texts, lambda _: None).save(theirs)
+    imitation.learn([decode_page(photo(page), 1) for page in pages], texts, lambda _: None, language, writes).save(theirs)
     (got, samples), (expected, left) = samples_of(mine), samples_of(theirs)
     for name in ("version", "stroke", "line_height", "darkness", "font_size", "sway"):
         assert got[name] == pytest.approx(expected[name]), name
-    assert got["gaps"] == expected["gaps"]
+    assert got["gaps"] == expected["gaps"] and got.get("language") == expected.get("language")
+    if "ur" in (language, writes):  # 8-bit weights change what the reader likes, so costs and repairs differ, but hardly any ink
+        alone = [sample for sample in samples if not any(has_same_ink(sample, other) for other in left)]
+        assert abs(len(samples) - len(left)) <= 0.05 * len(left) and len(alone) <= 0.05 * len(left), [what for what, *_ in alone]
+        return
     assert len(samples) == len(left)
     for sample in samples:
         twin = next((other for other in left if is_same(sample, other)), None)

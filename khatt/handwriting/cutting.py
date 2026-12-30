@@ -11,7 +11,7 @@ from khatt.handwriting.letters import Letter, order_on_paper, split_groups
 INK = 0.35  # ink level that counts as "the pen touched here"
 MARK_ABOVE, MARK_BELOW = 3.2, 1.6  # how far from the writing line dots can be, in letter widths
 MAX_DOT = 3.0  # longest side of a dot in pen widths; harakat are longer
-LOOSE_STROKES = "كطظ"  # letters whose upper stroke is often not connected to the rest
+LOOSE_STROKES = "كطظکگ"  # letters whose upper stroke is often not connected to the rest
 
 
 @dataclass
@@ -123,7 +123,7 @@ class Line:
 
 
 def cut_line(ink: np.ndarray, text: str, found: list[Found], stroke: float, font: BaseFont,
-             vowel_marks: bool = False) -> Line:
+             vowel_marks: bool = False, language: str = "ar") -> Line:
     """Match the strokes of a line with its letters, and cut connected letters apart.
 
     `vowel_marks` tells that the line has harakat, which are not in the text and must not be learned.
@@ -133,13 +133,15 @@ def cut_line(ink: np.ndarray, text: str, found: list[Found], stroke: float, font
     # Dirt far from the writing must not make the letters seem wider.
     width = min(ink.shape[1], 1.15 * (max(f.right for f in found) - min(f.left for f in found)))
     pitch = width / max(1.0, sum(c != " " for c in text) + 0.7 * (text.count(" ") + 1))
-    line = Line(ink, labels, stats, find_baseline(ink, pitch), pitch, stroke, groups_on_paper(text, found))
+    line = Line(ink, labels, stats, find_baseline(ink, pitch), pitch, stroke, groups_on_paper(text, found, language))
     # Thin pens draw dots as dashes that are wide compared with the stroke.
     pen = max(stroke, 0.12 * pitch)
     speck, small = small_strokes(line, pen)
     if vowel_marks:
         small |= floating_strokes(line, pen)
     match_strokes(line, small)
+    if language == "ur":
+        release_arms(line, small)
     leave_out_neighbours(line)
     release_loose_strokes(line, small, vowel_marks)
     dots = small & ~speck
@@ -148,18 +150,21 @@ def cut_line(ink: np.ndarray, text: str, found: list[Found], stroke: float, font
         if group.labels:
             cut_group(line, group, font)
     give_marks(line, dots, pen, dot_size)
-    attach_upper_strokes(line, small, near=vowel_marks)
+    if language == "ur":
+        attach_arms(line)
+    else:
+        attach_upper_strokes(line, small, near=vowel_marks)
     line.groups = [group for group in line.groups if group.labels]
     return line
 
 
-def groups_on_paper(text: str, found: list[Found]) -> list[Group]:
+def groups_on_paper(text: str, found: list[Found], language: str = "ar") -> list[Group]:
     """The connected groups of the text, from the right edge of the paper to the left."""
     groups, start = [], 0
     for number, word in enumerate(text.split(" ")):
         rank = {place: i for i, place in enumerate(order_on_paper(word))}
         placed, position = [], 0
-        for letters in split_groups(word):
+        for letters in split_groups(word, language):
             first, pieces = position, []
             for letter in letters:
                 own = found[start + position:start + position + len(letter.text)]
@@ -317,16 +322,32 @@ def release_loose_strokes(line: Line, small: np.ndarray, vowel_marks: bool) -> N
                 group.labels.remove(c)
 
 
+def release_arms(line: Line, small: np.ndarray) -> None:
+    """Take the loose arm of an Urdu kaf or gaf out of the group beside it, which it often leans over."""
+    for group in line.groups:
+        if len(group.labels) < 2 or any(p.letter.text in LOOSE_STROKES for p in group.pieces):
+            continue
+        main = max(group.labels, key=lambda c: line.stats[c, 3])
+        for c in [c for c in group.labels if c != main]:
+            x, y, width, height, _ = line.stats[c]
+            if y + height < line.baseline_at(x + width / 2) - 0.6 * line.pitch and max(width, height) < 1.5 * line.pitch:
+                small[c] = True
+                group.labels.remove(c)
+
+
 # ---------- cutting a group ----------
 def cut_group(line: Line, group: Group, font: BaseFont) -> None:
     """Choose the columns where the pen joins one letter to the next (dynamic programming)."""
-    mask = np.isin(line.labels, group.labels)
+    whole = mask = np.isin(line.labels, group.labels)
+    tail = tail_below(whole, line.stroke) if group.pieces[-1].letter.turns_back else None
+    if tail is not None:
+        mask = whole & ~tail  # a cut from top to bottom would give the tail to the letters above it
     columns = np.flatnonzero(mask.any(0))
     left, right = int(columns[0]), int(columns[-1]) + 1
     pieces = group.pieces
     pieces[0].right, pieces[-1].left = right, left
     if len(pieces) == 1:
-        group.owner = mask.astype(np.uint8)
+        group.owner = whole.astype(np.uint8)
         return
     xs = np.arange(left, right)
     ink_cost = cost_of_cutting(mask[:, left:right], line.baseline[left:right], line.stroke)
@@ -361,7 +382,36 @@ def cut_group(line: Line, group: Group, font: BaseFont) -> None:
         pieces[k].left_cost = pieces[k + 1].right_cost = float(ink_cost[x])
         if k:
             x = int(back[k - 1][x])
-    group.owner = share_strokes(mask, pieces, line.baseline)
+    owner = share_strokes(mask, pieces, line.baseline)
+    if tail is not None:
+        owner[tail] = len(pieces)
+    group.owner = owner
+
+
+def tail_below(mask: np.ndarray, stroke: float) -> np.ndarray | None:
+    """The stroke of a last ے that runs back under its word, or None if it does not run apart from the other ink."""
+    columns = np.flatnonzero(mask.any(0))
+    lowest = [runs_of(np.flatnonzero(mask[:, x])) if mask[:, x].any() else [] for x in range(columns[0], columns[-1] + 1)]
+    best, start = [], 0
+    while start < len(lowest):
+        path = []
+        if len(lowest[start]) > 1:
+            for runs in lowest[start:]:
+                run = runs[-1] if runs else None
+                if run is None or len(run) > 2.5 * stroke:
+                    break
+                if path and (run[0] > path[-1][-1] + 1 or run[-1] < path[-1][0] - 1):
+                    break
+                path.append(run)
+        if len(path) > len(best):
+            best, first = path, start
+        start += max(1, len(path))
+    if len(best) < 3 * stroke:
+        return None
+    tail = np.zeros_like(mask)
+    for x, run in enumerate(best, start=columns[0] + first):
+        tail[run, x] = True
+    return tail
 
 
 def cost_of_cutting(body: np.ndarray, baseline: np.ndarray, stroke: float) -> np.ndarray:
@@ -437,7 +487,7 @@ def give_marks(line: Line, dots: np.ndarray, pen: float, dot_size: float | None 
 
     With `dot_size`, for lines with harakat, a longer stroke is not taken for dots written as a dash.
     """
-    limits = {"1": 1, "2": 2, "3": 3, "hamza": 1, "madda": 2}
+    limits = {"1": 1, "2": 2, "3": 3, "hamza": 1, "madda": 2, "tah": 2, "hook": 1}
     owners = [(g, k) for g in line.groups if g.labels for k, p in enumerate(g.pieces) if p.letter.mark]
     pieces = [g.pieces[k] for g, k in owners]
     spans = [span(g.owner == k + 1) for g, k in owners] if dot_size else []
@@ -502,6 +552,32 @@ def marks_are_complete(line: Line, piece: Piece, pen: float) -> bool:
 def has_arm(letter: Letter) -> bool:
     """A kaf at the end of a word is written without the long arm."""
     return letter.text in LOOSE_STROKES and (letter.text != "ك" or letter.joined_left)
+
+
+def attach_arms(line: Line) -> None:
+    """Give each free slanted stroke above the writing to the kaf, gaf or tah whose top is nearest to its lower end.
+
+    Urdu has many more of them than Arabic, and they often start well to the right of their letter.
+    """
+    claimed = {c for g in line.groups for c in g.labels} | {c for g in line.groups for p in g.pieces for c in p.marks}
+    tops = []
+    for group in line.groups:
+        for k, piece in enumerate(group.pieces):
+            rows, columns = np.nonzero(group.owner == k + 1)
+            if piece.letter.text in LOOSE_STROKES and len(rows):
+                tops.append((group, k, rows.min(), columns[rows.argmin()]))
+    for c in range(1, len(line.stats)):
+        x, y, width, height, _ = line.stats[c]
+        if c in claimed or not 2.5 * line.stroke <= max(width, height) < 2 * line.pitch or not tops:
+            continue
+
+        def distance(top, x=x, bottom=y + height):
+            return np.hypot(top[3] - x, top[2] - bottom)
+
+        group, k, row, _ = nearest = min(tops, key=distance)
+        if distance(nearest) < 0.8 * line.pitch and y < row + line.stroke:
+            group.owner = np.where(line.labels == c, k + 1, group.owner)
+            group.labels.append(c)
 
 
 def attach_upper_strokes(line: Line, small: np.ndarray, near: bool = False) -> None:

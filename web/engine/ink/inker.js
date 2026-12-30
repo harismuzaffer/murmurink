@@ -20,7 +20,7 @@ export class Inker {
     return this.worker.ask("open", { handwriting, database: this.database, files });
   }
 
-  // Throws an Error if these files are no handwriting that can write.
+  // The language of these files, or an Error if they are no handwriting that can write.
   check(files) {
     return this.worker.ask("check", files);
   }

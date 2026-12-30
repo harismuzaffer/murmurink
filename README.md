@@ -15,21 +15,22 @@ Lighter words may still change. Press Ctrl+C in the terminal to stop Murmurink.
 
 ## Add your handwriting
 
-1. Take a photo of any Arabic page you have written: dark pen, plain paper, flat, in even light, filling the picture.
+1. Take a photo of any Arabic, English or Urdu page you have written: dark pen, plain paper, flat, in even light, filling the picture.
    JPG, PNG or WebP; iPhone HEIC is not supported. Two pages give a closer result than one; five is the most.
 2. Open **Handwriting** at the top (on a phone in **More**), click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about half a minute for three photos, once.
 3. Check the preview, name it and save it. It is then in use.
 
 Murmurink reads the page itself. If the preview has wrong letters, choose **Something else** under *This page says* and type
-what the page says. No written page yet? The same window has a text to copy that contains every form of every letter.
+what the page says. No written page yet? The same window has a text to copy that contains
+every form of every letter. For English or Urdu choose the language in that window first; each has its own text to copy.
 
 ## Good to know
 
 - Your text stays in Firefox on this computer, unencrypted, until you press **Clear**.
 - Handwritings are stored in `data/handwritings/`. **Manage my handwritings** in the menu **Handwriting** changes them. Your photos are not kept: once learning has
   ended only the learned ink is left. Handwritings from older versions still have their photos in their folder, `page_1.png` and so on.
-- **Handwriting** at the top also has ready-made styles for each language. Murmurink learns Arabic letters only, so English and Urdu
-  are always written in one of these. Each language remembers its own style.
+- **Handwriting** at the top also has ready-made styles for each language. Murmurink learns Arabic, English and Urdu
+  handwriting, each from pages in that language. Each language remembers its own style or handwriting.
 - **Paper** at the top changes the kind of paper, the writing size, the paper colour and the ink. The browser remembers it, and
   **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
 - A saved handwriting does not change. For a better one, add a new handwriting from more or better photos, then delete the old one.

@@ -79,7 +79,7 @@ export class Paper {
 
   hear(recording, index, { text, ink, settled, language = recording.language }) {
     const word = (recording[index] ??= new Word(text));
-    word.drawnFor = this.handwriting;
+    Object.assign(word, { drawnFor: this.handwriting, drawnIn: language });
     if (word.onPage) {
       // Its text is final. An answer without the harakat that came since would take them away again.
       return word.text === text && ink ? word.update({ ink }) : Promise.resolve();
@@ -305,16 +305,14 @@ export class Paper {
   // Ask for the ink of all words that have none in this handwriting, except one that is being typed.
   async drawMissing(typed = null) {
     const { handwriting } = this;
-    const inFont = new Set(this.wordsByLine().filter(isUrdu).flat());
-    for (const word of inFont) {
-      word.drawnFor = null; // so that it is drawn if its line becomes Arabic
-      if (word.ink) word.update({ ink: null });
-    }
-    const missing = this.numbered().filter((word) => word.drawnFor !== handwriting && word !== typed && !inFont.has(word));
+    const languages = this.languagesOfWords();
+    // A line becomes Urdu, or Arabic again, by its words. All of them then need the other handwriting.
+    const isInOther = (word) => (word.drawnIn === "ur") !== (languages.get(word) === "ur");
+    const missing = this.numbered().filter((word) => word !== typed && (word.drawnFor !== handwriting || isInOther(word)));
     if (!missing.length && this.hasRead === handwriting) return;
     this.hasRead = handwriting;
-    missing.forEach((word) => (word.drawnFor = handwriting));
-    const wanted = this.inViewFirst(missing).map((word) => ({ word, text: word.text, seed: word.seed }));
+    missing.forEach((word) => Object.assign(word, { drawnFor: handwriting, drawnIn: languages.get(word) }));
+    const wanted = this.inViewFirst(missing).map((word) => ({ word, text: word.text, seed: word.seed, language: languages.get(word) }));
     // At least one request: without words it only gets the handwriting ready.
     for (let i = 0, count = FIRST_WORDS; i === 0 || i < wanted.length; i += count, count = MOST_WORDS) {
       const part = wanted.slice(i, i + count);
@@ -324,6 +322,17 @@ export class Paper {
         if (word.text === text) word.update({ ink: inks[k] }).then(() => this.onDrawn());
       });
     }
+  }
+
+  // The language of each word, whose handwriting it gets. A number or a mark belongs to its line.
+  languagesOfWords() {
+    const languages = new Map();
+    for (const words of this.wordsByLine()) {
+      const line = directionOf(words) ?? this.blankDirection;
+      const rightToLeft = isUrdu(words) ? "ur" : "ar";
+      for (const word of words) languages.set(word, (directionOf([word]) ?? line) === "ltr" ? "en" : rightToLeft);
+    }
+    return languages;
   }
 
   // Repeated words get different seeds, so that they do not look like copies.
@@ -402,11 +411,11 @@ export class Paper {
 // Take away the harakat that Khatt added; without a note of them (after a reload) all of them.
 export const plainText = (word) => word.plain ?? withoutHarakat(word.text);
 
-// A handwriting has only some of the Urdu letters, so an Urdu line is shown in a ready-made style as a whole.
-// A single such letter in a long line is more likely a slip in an Arabic text.
+// Whether a line is Urdu. It is written as a whole in the Urdu handwriting or style, because one for Arabic has only some
+// of the letters. A single Urdu letter in a long line is more likely a slip in an Arabic text.
 export function isUrdu(words) {
   const start = words.slice(0, 40);
-  return start.filter((word) => URDU.test(word.text)).length * 8 > start.length;
+  return start.filter((word) => word.language === "ur" || URDU.test(word.text)).length * 8 > start.length;
 }
 
 function showLine(line, words, blankDirection) {
@@ -421,14 +430,14 @@ function showLine(line, words, blankDirection) {
 
 // An Arabic word is a box of its own, in which the browser sees no letters, and so is every word in ink. In a line of
 // the other direction such words need invisible marks, or several of them would stand in the wrong order. A number
-// belongs to the words before it. English words are plain text and need none.
+// belongs to the words before it. English words use the marks only while they are in ink, see Word.putMarks().
 function putInReadingOrder(words, lineDirection) {
   let before = lineDirection;
   for (const word of words) {
     if (!word.text) continue;
     const own = directionOf([word]);
     const wanted = own ?? (/\p{N}/u.test(word.text) ? before : lineDirection);
-    word.setMarks(wanted === lineDirection || own === "ltr" ? "" : MARKS[wanted]);
+    word.setMarks(wanted === lineDirection ? "" : MARKS[wanted]);
     before = own ?? before;
   }
 }

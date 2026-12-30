@@ -9,7 +9,7 @@ import { BaseLetters } from "./base-letters.js";
 import { toPng } from "./png.js";
 import { Writer } from "./writer.js";
 
-const MOST_WRITERS = 2; // handwritings held ready; one takes 5 to 10 MB
+const MOST_WRITERS = 3; // handwritings held ready, one for each language; one takes 5 to 10 MB
 const WARM_UP = "مُحَمَّدٌ"; // the first word takes much longer than all others, so it should not be one of the user's
 const TEST = ["سَلَامٌ", "محمد", "٢٠٢٦،", "الشَّيْخُ"];
 
@@ -39,13 +39,14 @@ answerCalls({
     };
   },
 
-  // Whether these files are a handwriting that can write. Throws if not.
+  // Whether these files are a handwriting that can write. Resolves to its language, throws if not.
   async check({ profile, ink }) {
     const writer = await makeWriter({ profile, ink });
     for (const word of TEST) {
       const { baseline, advance } = writer.draw(word, 0);
       if (!Number.isFinite(baseline + advance)) throw new Error("words have no place on the line");
     }
+    return writer.hand.language;
   },
 
   forget({ handwriting }) {

@@ -27,15 +27,18 @@ const PARTS = ["meta.json", "profile.json", "ink.npz"];
 
 const asJson = (value) => new TextEncoder().encode(JSON.stringify(value));
 
-const partsOf = ({ name, created, pages }, { profile, ink }) =>
-  ({ "meta.json": asJson({ format: FORMAT, version: VERSION, name, created, pages }), "profile.json": profile, "ink.npz": ink });
+// One without a language is Arabic, as in profile.json.
+function partsOf({ name, created, pages, language = "ar" }, { profile, ink }) {
+  const meta = { format: FORMAT, version: VERSION, name, created, pages, ...(language !== "ar" && { language }) };
+  return { "meta.json": asJson(meta), "profile.json": profile, "ink.npz": ink };
+}
 
 // Returns { file, name }: a Blob and a good name for it.
 export function pack(handwriting, files) {
   return { file: writeZip(partsOf(handwriting, files)), name: backupName(handwriting.name) };
 }
 
-// The same with everything. `handwritings`: [{ name, created, pages, profile, ink }]
+// The same with everything. `handwritings`: [{ name, created, pages, language, profile, ink }]
 export function packAll(handwritings, words) {
   const files = { "meta.json": asJson({ format: EVERYTHING, version: VERSION }), "words.json": asJson({ words }) };
   handwritings.forEach((one, i) => {
@@ -47,7 +50,7 @@ export function packAll(handwritings, words) {
 }
 
 // What a file of either kind holds: { handwritings: [{ name, created, pages, profile, ink }], words, isEverything }, or a
-// Problem. The caller checks the handwritings themselves.
+// Problem. The caller checks the handwritings themselves, which also tells their languages.
 export async function unpack(file) {
   if (file.size > LARGEST_OF_ALL) throw problem("backup_too_big");
   try {

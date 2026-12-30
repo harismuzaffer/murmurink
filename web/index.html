@@ -58,7 +58,7 @@
       <div id="own-hands">
         <h3 data-t="ownHands"></h3>
         <div class="choices"></div>
-        <p id="arabic-only" data-t="arabicOnly"></p>
+        <p id="not-learned" data-t="notLearned"></p>
         <button id="add" class="row">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span data-t="addHandwriting"></span>
@@ -194,14 +194,14 @@
 
     <form id="pages-step" novalidate>
       <div id="hand-language"></div>
-      <p data-t="photoHelp"></p>
+      <p id="photo-help"></p>
       <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="unseen">
       <label for="photos" class="button" data-t="choosePhotos"></label>
       <ol id="pages"></ol>
       <details>
         <summary data-t="noPage"></summary>
-        <p data-t="writeHelp"></p>
-        <div id="passage" dir="rtl" lang="ar" role="group" data-t-label="suggestedText"></div>
+        <p id="write-help"></p>
+        <div id="passage" role="group" data-t-label="suggestedText"></div>
       </details>
       <div class="actions"><button class="primary" id="learn" data-t="learn"></button></div>
     </form>
@@ -215,7 +215,7 @@
 
     <form id="preview-step" novalidate hidden>
       <h3 id="preview-title" data-t="previewTitle"></h3>
-      <div id="sample" class="ink-sample" dir="rtl" lang="ar"></div>
+      <div id="sample" class="ink-sample"></div>
       <div id="naming">
         <label for="new-name" data-t="nameLabel"></label>
         <input id="new-name" maxlength="40" autocomplete="off" dir="auto">

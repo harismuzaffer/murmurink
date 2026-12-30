@@ -74,8 +74,9 @@ export const api = {
   },
 
   // pages: a list of {file, text}
-  startLearning(pages) {
+  startLearning(pages, language) {
     const form = new FormData();
+    form.append("language", language);
     for (const { file, text } of pages) {
       form.append("page", file);
       form.append("text", text);

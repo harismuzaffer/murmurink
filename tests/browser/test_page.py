@@ -328,8 +328,7 @@ def test_adding_a_handwriting_asks_for_the_language_of_the_page(page, spoken):
     page.keyboard.press("Escape")
     add_button(page).click()
     question = page.get_by_role("group", name="Which language is on your page?")
-    expect(question.get_by_role("radio", name="العربية")).to_be_checked()
-    for language in ("English", "اردو"):
-        expect(question.get_by_role("radio", name=language)).to_be_disabled()
-    expect(question.get_by_text("not yet")).to_have_count(2)
+    expect(question.locator(f"[value={spoken}]")).to_be_checked()
+    expect(question.get_by_role("radio", name="اردو")).to_be_enabled()
+    expect(question.get_by_text("not yet")).to_have_count(0)
     shoot(page, f"add_language_{spoken}")

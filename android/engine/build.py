@@ -8,6 +8,7 @@ Everything goes to android/engine/build/:
     jniLibs/<abi>/libkhatt_engine.so   for the app
     models/                            for the app: the folder that NativeEngine gets
     khatt-engine                       the same engine as a program for this computer, for the tests
+    khatt-network                      runs a network that reads handwriting, for the tests
     khatt-speed, arm64/khatt-speed     times the recogniser, here and on a phone: phone-speed.sh
     work/                              the sources put together, and what cargo keeps
     sources.txt                        a checksum of the sources of khatt-engine; the tests refuse an old one
@@ -27,7 +28,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "browser"), str(ROOT / "browser" / "learni
 BUILT = HERE / "build"
 WORK = BUILT / "work"
 CRATES = WORK / "crates"
-WORDS = Path("khatt/handwriting/common_words.txt")
+WORDS = [Path("khatt/handwriting/common_words.txt"), Path("khatt/handwriting/common_words_urdu.txt")]
 SOURCES = BUILT / "sources.txt"
 ANDROID = 29  # the oldest version that the app runs on
 PLATFORMS = {"arm64-v8a": "aarch64-linux-android"}  # an emulator would also need "x86_64": "x86_64-linux-android"
@@ -46,7 +47,7 @@ def fingerprint() -> str:
     """A checksum of all that the programs are made of."""
     folders = [ROOT / "models" / "speech" / "tinyasr" / "source", ROOT / "browser" / "harakat" / "src", ROOT / "browser" / "learning" / "src", HERE / "rust"]
     files = [path for folder in folders for path in folder.rglob("*") if path.is_file() and "target" not in path.relative_to(folder).parts]
-    files += [ROOT / "browser" / "browser.patch", HERE / "tinyasr.patch", HERE / "learning.patch", ROOT / WORDS, Path(__file__).resolve()]
+    files += [ROOT / "browser" / "browser.patch", HERE / "tinyasr.patch", HERE / "learning.patch", *(ROOT / words for words in WORDS), Path(__file__).resolve()]
     checksum = hashlib.sha256()
     for file in sorted(files):
         checksum.update(f"{file.relative_to(ROOT)}\n{hashlib.sha256(file.read_bytes()).hexdigest()}\n".encode())
@@ -65,10 +66,11 @@ def put_together() -> None:
     apply(HERE / "learning.patch", CRATES / "learning")
     # The crates here replace the browser's lib.rs and threads.rs.
     shutil.copytree(HERE / "rust", CRATES, dirs_exist_ok=True)
-    # Where browser/learning/src/letters.rs looks for it, seen from CRATES/learning/src.
-    target = (CRATES / "learning" / "src" / "../../.." / WORDS).resolve()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(ROOT / WORDS, target)
+    # Where browser/learning/src/learning.rs and urdu.rs look for them, seen from CRATES/learning/src.
+    for words in WORDS:
+        target = (CRATES / "learning" / "src" / "../../.." / words).resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / words, target)
 
 
 def apply(patch: Path, folder: Path) -> None:
@@ -89,7 +91,7 @@ def build_host() -> None:
     """The program for the tests."""
     made_of = fingerprint()
     built = cargo("--bins", "--lib") / "release"
-    for file in ("khatt-engine", "khatt-speed", "libkhatt_engine.so"):
+    for file in ("khatt-engine", "khatt-speed", "khatt-network", "libkhatt_engine.so"):
         shutil.copy(built / file, BUILT)
     SOURCES.write_text(made_of)
 
@@ -133,9 +135,8 @@ def build_models() -> None:
         (fresh / "harakat.bin").write_bytes(browser.harakat_weights())
         shutil.copy(browser.harakat.FOLDER / browser.harakat.CHARACTERS, fresh / "characters.json")
     if (learning.READER / "model.safetensors").exists():
-        names = {"learning-reader": "learning-reader.bin", "learning-letters": "learning-letters.txt", "learning-font": "learning-font.bin"}
         for name, content in learning.data().items():
-            (fresh / names[name]).write_bytes(content)
+            (fresh / f"{name}.{'txt' if 'letters' in name else 'bin'}").write_bytes(content)
     shutil.rmtree(BUILT / "models", ignore_errors=True)
     fresh.rename(BUILT / "models")
 

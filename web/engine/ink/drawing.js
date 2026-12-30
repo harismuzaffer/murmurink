@@ -18,11 +18,11 @@ const NO_REPAIR = { samples: new Set(), letters: new Set() };
 export class CannotDraw extends Error {}
 
 export function drawWord(hand, word, seed) {
-  const text = clean(word);
+  const text = clean(word, hand.language);
   const chance = new PythonRandom(crc32(`${text}|${seed}`));
   const repair = hand.repairs.get(text) ?? NO_REPAIR;
   const [placed, used, moves] = [[], [], []];
-  for (const letters of splitGroups(asDrawn(Array.from(text), hand.font.runsLeftToRight))) {
+  for (const letters of splitGroups(asDrawn(Array.from(text), hand.font.runsLeftToRight), hand.language)) {
     const samples = chooseSamples(hand, letters, chance, repair);
     used.push(...samples);
     const group = join(samples, hand.stroke);

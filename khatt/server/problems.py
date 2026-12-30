@@ -28,8 +28,8 @@ MESSAGES = {
     "picture_too_small": "This picture is too small to see the pen strokes. Use one at least 800 pixels long.",
     "blank_page": "No handwriting was found on this page. Use a dark pen, good light and a page that fills the picture.",
     "not_handwriting": "This picture does not look like a handwritten page.",
-    "text_mismatch": "The writing on this page does not match its text. Check that the text is complete and in the same order.",
-    "unreadable_page": "Murmurink could not read this page. Use a sharp, well-lit photo of a page in Arabic, or type what it says.",
+    "text_mismatch": "The writing on this page does not match its text. Check that the page is in {language}, and that the text is complete and in the same order.",
+    "unreadable_page": "Murmurink could not read this page as {language}. Choose a page written in {language}, or choose another language. If the language is right, use a sharp, well-lit photo, or type what the page says.",
     "listening_now": "Murmurink is listening in another tab. Stop it there first, then try again.",
     "reader_missing": "The handwriting reader is not installed. Run once: uv run python -m khatt.handwriting.download",
     "learning_failed": "Murmurink could not learn from these pages. Try a sharper, well-lit photo.",
@@ -45,6 +45,9 @@ MESSAGES = {
     "bad_word": "This word is too long, or has letters that a handwriting does not have.",
     "storage_failed": "Murmurink could not write to its data folder. Check that the disk is not full.",
 }
+
+# Of the pages, for the messages that name it.
+LANGUAGE_NAMES = {"ar": "Arabic", "en": "English", "ur": "Urdu"}
 
 
 class Problem(Exception):

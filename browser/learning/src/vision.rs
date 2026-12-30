@@ -4,6 +4,40 @@ use crate::grid::Grid;
 use crate::numbers::round;
 use std::ops::Range;
 
+// ---------- thinning ----------
+/// Peels a shape until lines of one pixel remain (Zhang and Suen), and returns their rows and columns. This one is not from
+/// OpenCV but from khatt/handwriting/base_font.py.
+pub fn thin(shape: &Grid<u8>) -> Vec<(i64, i64)> {
+    // The eight neighbours, clockwise from the one above.
+    const AROUND: [(i64, i64); 8] = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)];
+    let mut left: Vec<(i64, i64)> = (0..shape.height).flat_map(|y| (0..shape.width).map(move |x| (y, x)))
+        .filter(|&place| shape[place] > 0).map(|(y, x)| (y as i64, x as i64)).collect();
+    let mut image = shape.clone();
+    loop {
+        let before = left.len();
+        for first in [true, false] {
+            let is_edge = |&(y, x): &(i64, i64)| {
+                let near = AROUND.map(|(down, along)| {
+                    let (y, x) = (y + down, x + along);
+                    let is_inside = (0..image.height as i64).contains(&y) && (0..image.width as i64).contains(&x);
+                    is_inside && image[(y as usize, x as usize)] > 0
+                });
+                let turns = (0..8).filter(|&i| !near[i] && near[(i + 1) % 8]).count();
+                let [north, _, east, _, south, _, west, _] = near;
+                let is_open = if first { !(north && east && south) && !(east && south && west) }
+                    else { !(north && east && west) && !(north && south && west) };
+                (2..=6).contains(&near.iter().filter(|&&v| v).count()) && turns == 1 && is_open
+            };
+            let (gone, kept): (Vec<_>, Vec<_>) = left.into_iter().partition(is_edge);
+            gone.into_iter().for_each(|(y, x)| image[(y as usize, x as usize)] = 0);
+            left = kept;
+        }
+        if left.len() == before {
+            return left;
+        }
+    }
+}
+
 // ---------- resizing ----------
 /// For each new pixel: which old ones it covers, and the share of each.
 struct Cover {

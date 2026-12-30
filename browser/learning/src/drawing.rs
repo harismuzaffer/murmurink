@@ -32,7 +32,7 @@ pub fn draw_word(hand: &mut Hand, font: &BaseFont, word: &[char], seed: usize, r
     let text: String = word.iter().collect();
     let mut chance = Random::new(crc32(format!("{text}|{seed}").as_bytes()));
     let (mut placed, mut used) = (Vec::<Placed>::new(), Vec::new());
-    for letters in split_groups(&as_drawn(word)) {
+    for letters in split_groups(&as_drawn(word), hand.language) {
         let samples = choose_samples(hand, font, &letters, &mut chance, repair, practising);
         let (ink, base) = join(samples.iter().map(|&s| &hand.samples[s]), hand.stroke);
         used.extend(samples);
@@ -125,7 +125,7 @@ fn joint_cost(right: Option<&Sample>, left: &Sample, stroke: f64) -> f64 {
 }
 
 /// Draw samples as one connected group, from right to left.
-fn join<'a>(samples: impl Iterator<Item = &'a Sample>, stroke: f64) -> (Grid<f32>, f64) {
+pub fn join<'a>(samples: impl Iterator<Item = &'a Sample>, stroke: f64) -> (Grid<f32>, f64) {
     let (mut placed, mut x, mut before) = (Vec::new(), 0, None);
     for sample in samples {
         let (ink, base) = bend_to(before, sample, stroke);

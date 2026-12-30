@@ -114,7 +114,7 @@ class Handwritings:
 
     def add(self, handwriting: str, name: str, profile: Profile, pages: int) -> dict:
         """Save a profile that was learned from this many pages."""
-        details = {"name": clean_name(name), "created": time.time(), "pages": pages}
+        details = {"name": clean_name(name), "created": time.time(), "pages": pages, "language": profile.language}
         self.check_room()
         unfinished = self.folder / f".{handwriting}"
         try:
@@ -181,7 +181,8 @@ def read_details(folder: Path) -> dict:
 def describe(folder: Path, details: dict) -> dict:
     """What the page needs to know about a handwriting."""
     count = details.get("pages", len(details.get("texts", [])))  # older ones hold the texts of their pages
-    return {"id": folder.name, "name": details["name"], "created": details["created"], "pages": count}
+    return {"id": folder.name, "name": details["name"], "created": details["created"], "pages": count,
+            "language": details.get("language", "ar")}  # all were Arabic before they said it
 
 
 def write_folder(folder: Path, details: dict, profile: Profile) -> None:

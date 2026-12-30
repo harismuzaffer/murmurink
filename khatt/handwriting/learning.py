@@ -10,7 +10,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from khatt.handwriting import PageProblem
+from khatt.handwriting import PageProblem, urdu
 from khatt.handwriting.base_font import BaseFont
 from khatt.handwriting.cutting import INK, Found, Group, Line, cut_line, has_arm
 from khatt.handwriting.drawing import Drawing, Placed, draw_word, gap, left_of, paste
@@ -19,12 +19,14 @@ from khatt.handwriting.memory import give_back, return_large_blocks
 from khatt.handwriting.page import InkPage, guess_line_counts, line_centres, read_page, split_lines, straighten
 from khatt.handwriting.reader import Reader, best_path
 from khatt.handwriting.samples import Hand, Mark, Repair, Sample, group_by_letters, joint_at, side_gap, with_mark
+from khatt.handwriting.urdu_reader import UrduReader
 
 MIN_STROKE = 1.8  # thinner strokes mean that the picture has too few pixels
 MAX_INK_SHARE = 0.25  # no written page is covered by this much ink
 # Share of letters that the reader reads differently from the given text. Measured on 40 pages with a
 # guessed line count: 0.03 to 0.38 for the right text (one 0.55, one 0.81), 0.75 or more for any other.
 GOOD_READING = 0.25  # no other line count needs a try
+GOOD_URDU_READING = 0.10  # its reader makes more mistakes, so one missed line of eight does not stand out
 WRONG_TEXT = 0.65
 # Doubt is how unsure the reader is of the letters it sees, 0 for certain. Measured on 14 pages of 7 writers:
 # 0.06 to 0.12 the right way up, at least 0.21 when turned. Photos of other things gave fewer than 30 letters or 0.8.
@@ -36,9 +38,13 @@ SURE_COUNT = 0.10  # ends the search
 MUCH_CLEARER = 0.02  # another count must be this much better: lines cut in half can read about as clearly as whole ones
 TIE = 0.005  # a smaller difference says nothing, and the first guess is right more often than the others
 MISSED_LETTERS = 0.05  # doubt added for missed letters: two lines taken for one can look clear, but give few letters
+ONLY_URDU = set("ٹڈڑںےۓگچپھژ")  # not ہ, ک and ی, which the reader also sees in Arabic words
+URDU_SHARE = 0.07  # of all letters. Five Urdu pages had 12 to 17%, eight modern Arabic ones up to 4%
+GUESSWORK = -2.0  # usual certainty (a logarithm) of its letters. Arabic pages had -0.04, Urdu ones -0.1, English ones -4.8 or less
 UNREADABLE = 0.30
 FEWEST_LETTERS = 30
 VOWEL_MARKS = 0.05  # harakat per letter; more than the odd shadda or tanwin of ordinary writing
+LEARNABLE = {("ar", "ar"), ("ur", "ur"), ("ar", "ur")}  # language of the page, what the hand writes
 MAX_CUT_COST = 1.1  # above this the cut does not go through a clean joining stroke
 FAMILY = 4  # letters needed to tell which size is usual
 MAX_SAMPLES = 8  # per letter form
@@ -56,20 +62,32 @@ COMMON_WORDS = Path(__file__).with_name("common_words.txt").read_text("utf-8").s
 Progress = Callable[[float], None]
 
 
-def learn_hand(pages: list[np.ndarray], texts: list[str], progress: Progress) -> Hand:
+def reader_for(language: str) -> Reader:
+    """The reader that knows the letters of this language."""
+    return UrduReader() if language == "ur" else Reader()
+
+
+def learn_hand(pages: list[np.ndarray], texts: list[str], progress: Progress, language: str = "ar",
+               writes: str | None = None) -> Hand:
     """Learn from greyscale pages. Raises PageProblem when a page cannot be used.
+
+    `language` is that of the pages, "ar" or "ur". `writes` is what the hand will write, if it is another one:
+    a page in Arabic can also give a hand for Urdu.
 
     A page with an empty text is read by the reader itself. It misreads some letters, but shapes that it
     cannot read back as the letter they were taken for are dropped later, in `practise`.
     """
     return_large_blocks()
-    reader, font = Reader(), BaseFont()
+    writes = writes or language
+    if (language, writes) not in LEARNABLE:
+        raise ValueError(f"A page in {language!r} cannot teach how to write {writes!r}")
+    reader, font = reader_for(language), BaseFont()
     progress(0.02)
     lines, ink_pages = [], []
     for number, (page, text) in enumerate(zip(pages, texts, strict=True), start=1):
         try:
             done = 0.02 + 0.28 * (number - 1) / len(pages)
-            ink_page, page_lines = take_apart(page, text, reader, font, lambda: progress(done))
+            ink_page, page_lines = take_apart(page, text, reader, font, lambda: progress(done), language)
         except PageProblem as problem:
             raise PageProblem(problem.code, number) from problem
         ink_page.ink = np.empty((0, 0), np.float32)  # large, and only the measurements are needed from here on
@@ -78,10 +96,12 @@ def learn_hand(pages: list[np.ndarray], texts: list[str], progress: Progress) ->
         reader.give_back_memory()  # cleaning the next page needs much memory, but not the reader
         give_back()
         progress(0.02 + 0.28 * number / len(pages))
-    hand = make_hand(lines, ink_pages, font)
+    hand = make_hand(lines, ink_pages, font, language, writes)
     lines.clear()
+    if writes != language:
+        reader = reader_for(writes)
     practise(hand, reader, lambda done: progress(0.3 + 0.4 * done))
-    repair_words(hand, reader, COMMON_WORDS, lambda done: progress(0.7 + 0.3 * done))
+    repair_words(hand, reader, urdu.COMMON_WORDS if writes == "ur" else COMMON_WORDS, lambda done: progress(0.7 + 0.3 * done))
     progress(1.0)
     return hand
 
@@ -102,8 +122,9 @@ class Layout:
 class Splitter:
     """Splits one page into different numbers of lines and reads them. A line that was read before is not read again."""
 
-    def __init__(self, reader: Reader, still_wanted: Callable[[], None]):
+    def __init__(self, reader: Reader, still_wanted: Callable[[], None], language: str = "ar"):
         self.reader = reader
+        self.language = language
         self.still_wanted = still_wanted
         self.known = {}  # line: its scores and columns per step
 
@@ -125,23 +146,38 @@ class Splitter:
 
 
 def take_apart(grey: np.ndarray, text: str, reader: Reader, font: BaseFont,
-               still_wanted: Callable[[], None] = lambda: None) -> tuple[InkPage, list[Line]]:
+               still_wanted: Callable[[], None] = lambda: None, language: str = "ar") -> tuple[InkPage, list[Line]]:
     """Read one page and cut its lines into letters. `still_wanted` is called often and may raise to cancel."""
-    text = "\n".join(" ".join(clean(line).split()) for line in text.splitlines() if line.strip())
-    page, layout = find_layout(grey, text, reader, still_wanted) if text else read_layout(grey, reader, still_wanted)
+    text = "\n".join(" ".join(clean(line, language).split()) for line in text.splitlines() if line.strip())
+    page, layout = (find_layout(grey, text, reader, still_wanted, language) if text
+                    else read_layout(grey, reader, still_wanted, language))
     page.line_height = layout.pitch
-    vowel_marks = has_vowel_marks("".join(map(reader.read, layout.scores)))
+    read = "".join(map(reader.read, layout.scores))
+    if language == "ur" and not text and not looks_urdu(read):
+        raise PageProblem("unreadable_page")
+    vowel_marks = has_vowel_marks(read)
     lines = []
     for ink, words, scores, step in zip(layout.lines, layout.texts, layout.scores, layout.steps):
         if words:
             still_wanted()
             found = reader.locate(scores[::-1], step, words)
-            lines.append(cut_line(ink, words, found, page.stroke, font, vowel_marks))
+            lines.append(cut_line(ink, words, found, page.stroke, font, vowel_marks, language))
             lines[-1].text_is_guessed = not text
             lines[-1].pack()
-    if not any(line.groups for line in lines):
+    if not any(line.groups for line in lines) or not text and is_guesswork(lines):
         raise PageProblem("text_mismatch" if text else "unreadable_page")
     return page, lines
+
+
+def looks_urdu(read: str) -> bool:
+    """Whether a page has enough of the letters that Arabic lacks. The reader for Urdu can read an Arabic page quite clearly."""
+    letters = [letter for letter in read if letter.isalpha()]
+    return sum(letter in ONLY_URDU for letter in letters) >= URDU_SHARE * len(letters)
+
+
+def is_guesswork(lines: list[Line]) -> bool:
+    """Whether hardly any letter can be found again where it was read, as on a page in Latin letters."""
+    return float(np.mean([piece.certainty for line in lines for group in line.groups for piece in group.pieces])) < GUESSWORK
 
 
 def has_vowel_marks(read: str) -> bool:
@@ -169,10 +205,10 @@ def turned(ink: np.ndarray, quarter_turns: int) -> np.ndarray:
 
 
 def find_layout(grey: np.ndarray, text: str, reader: Reader,
-                still_wanted: Callable[[], None] = lambda: None) -> tuple[InkPage, Layout]:
+                still_wanted: Callable[[], None] = lambda: None, language: str = "ar") -> tuple[InkPage, Layout]:
     """Find the lines of the page and the words on each, turning a sideways page if needed."""
     page = clean_page(grey)
-    upright, splitter = page.ink, Splitter(reader, still_wanted)
+    upright, splitter = page.ink, Splitter(reader, still_wanted, language)
     for quarter_turns in (0, 1, 3, 2):
         page.ink = turned(upright, quarter_turns)
         guess = guess_line_counts(page.ink)[0]
@@ -180,7 +216,7 @@ def find_layout(grey: np.ndarray, text: str, reader: Reader,
         # The usual mistakes of the guess are one line more or less, or two lines taken for one.
         nearby = [text.count("\n") + 1, guess + 1, max(1, guess - 1), 2 * guess]
         counts = [guess] if quarter_turns else [guess, *nearby]
-        layout = lay_out(page.ink, text, splitter, counts)
+        layout = lay_out(page.ink, text, splitter, counts, GOOD_URDU_READING if language == "ur" else GOOD_READING)
         if layout and layout.misread < WRONG_TEXT:
             layout.texts = break_into_lines(layout.scores, text.split(), reader)
             return page, layout
@@ -198,14 +234,16 @@ class Reading:
 
 
 def read_layout(grey: np.ndarray, reader: Reader,
-                still_wanted: Callable[[], None] = lambda: None) -> tuple[InkPage, Layout]:
+                still_wanted: Callable[[], None] = lambda: None, language: str = "ar") -> tuple[InkPage, Layout]:
     """Find the lines of the page and read the words on each, turning a sideways page if needed."""
     page = clean_page(grey)
-    splitter, best, doubts = Splitter(reader, still_wanted), None, {}
+    splitter, best, doubts = Splitter(reader, still_wanted, language), None, {}
     for quarter_turns in (0, 1, 3, 2):
         ink = turned(page.ink, quarter_turns)
         found = read_with_counts(ink, quarter_turns, around(guess_line_counts(ink)[0]), splitter)
         doubts[quarter_turns] = found.doubt if found else math.inf
+        if found and found.doubt < UNREADABLE and is_latin(found.layout.texts):
+            raise PageProblem("unreadable_page")  # at once: trying other line counts on it took minutes
         best = clearer(best, found)
         if best and best.doubt < CLEAR_PAGE:
             break
@@ -224,6 +262,12 @@ def read_layout(grey: np.ndarray, reader: Reader,
         raise PageProblem("unreadable_page")
     page.ink = turned(page.ink, best.quarter_turns)
     return page, best.layout
+
+
+def is_latin(texts: list[str]) -> bool:
+    """Whether most letters are Latin. The readers know those too, and see hardly any in Arabic and Urdu, even sideways."""
+    letters = [letter for letter in "".join(texts) if letter.isalpha()]
+    return sum(letter.isascii() for letter in letters) > len(letters) / 2
 
 
 def read_with_other_counts(ink: np.ndarray, quarter_turns: int, splitter: Splitter) -> Reading | None:
@@ -267,7 +311,7 @@ def read_with_counts(ink: np.ndarray, quarter_turns: int, counts: list[int], spl
 def read_lines(ink: np.ndarray, count: int, splitter: Splitter) -> tuple[Layout, float]:
     """Split a page into this many lines and read them. Also returns the reader's doubt."""
     layout = splitter.split(ink, count)
-    texts = [" ".join(clean(splitter.reader.read(some)).split()) for some in layout.scores]
+    texts = [" ".join(clean(splitter.reader.read(some), splitter.language).split()) for some in layout.scores]
     # A printed heading or a drawing between the lines is not learned.
     layout.texts = [text if doubt_of([some]) < UNREADABLE else "" for text, some in zip(texts, layout.scores)]
     return layout, doubt_of(layout.scores)
@@ -280,7 +324,7 @@ def doubt_of(scores: list[np.ndarray]) -> float:
     return -float(np.concatenate(letters).mean()) if any(map(len, letters)) else math.inf
 
 
-def lay_out(ink: np.ndarray, text: str, splitter: Splitter, counts: list[int]) -> Layout | None:
+def lay_out(ink: np.ndarray, text: str, splitter: Splitter, counts: list[int], good: float = GOOD_READING) -> Layout | None:
     """Try line counts and keep the one whose lines read most like the text."""
     wanted, best = "".join(text.split()), None
     for count in dict.fromkeys(counts):
@@ -289,7 +333,7 @@ def lay_out(ink: np.ndarray, text: str, splitter: Splitter, counts: list[int]) -
         layout.misread = edit_distance(read, wanted) / max(len(read), len(wanted), 1)
         if layout.lines and (best is None or layout.misread < best.misread):
             best = layout
-        if best and best.misread < GOOD_READING:
+        if best and best.misread < good:
             break
     return best
 
@@ -327,14 +371,17 @@ def break_into_lines(scores: list[np.ndarray], words: list[str], reader: Reader)
 
 
 # ---------- from lines to samples ----------
-def make_hand(lines: list[Line], pages: list[InkPage], font: BaseFont) -> Hand:
+def make_hand(lines: list[Line], pages: list[InkPage], font: BaseFont, language: str = "ar", writes: str = "ar") -> Hand:
     """Collect samples of every letter form, with a first guess of how good each one is."""
     size = letter_size(lines, font)
     sways = [level_baseline(line, font, size[1]) for line in lines]
     stroke, darkness, line_height = np.median([(p.stroke, p.darkness, p.line_height) for p in pages], 0).tolist()
     hand = Hand(stroke, line_height, darkness, font_size=size, gaps=measure_gaps(lines), samples={},
-                sway=min(float(np.median(sways)), stroke), font=font)
+                sway=min(float(np.median(sways)), stroke), font=font, language=writes)
     leave_out_misnamed(lines)
+    if language == "ur":
+        urdu.doubt_cuts(lines, hand)
+        urdu.doubt_names(lines)
     own, bodies, marks = [], [], defaultdict(list)
     for line in map(Line.unpacked, lines):
         for group in line.groups:
@@ -342,6 +389,8 @@ def make_hand(lines: list[Line], pages: list[InkPage], font: BaseFont) -> Hand:
     for kind, some in marks.items():
         typical = np.median([m.ink.sum() for m in some])
         marks[kind] = sorted(some, key=lambda m: abs(m.ink.sum() - typical))[:MAX_SAMPLES]
+    if writes != language:
+        own, bodies = urdu.as_urdu(own), urdu.as_urdu(bodies)
     own, families = (group_by_letters(s for s in some if not is_unclear(s, hand)) for some in (own, bodies))
     for letters, some in [*own.items(), *families.items()]:
         rate(some, letters[0] if len(letters) == 1 else None, hand)
@@ -361,7 +410,7 @@ def leave_out_misnamed(lines: list[Line]) -> None:
         for group in line.groups:
             for k, piece in enumerate(group.pieces):
                 box, letter = bounds(group.owner == k + 1), piece.letter
-                if box and line.text_is_guessed and letter.text == "ك" and has_arm(letter):
+                if box and (letter.text in "کگ" or line.text_is_guessed and letter.text == "ك" and has_arm(letter)):
                     piece.misnamed = not shows_arm(group.owner == k + 1, line.stroke)
                 if box and letter.is_arabic and len(letter.text) == 1:
                     key = (letter.family, letter.joined_right, letter.joined_left)
@@ -460,7 +509,7 @@ def collect(line: Line, group: Group, own: list[Sample], bodies: list[Sample], m
             # One wrong letter spoils the whole run, so the worst letter counts.
             doubt = max(min(4.0, -p.certainty) for p in pieces)
             cost = 0.3 * (pieces[0].right_cost + pieces[-1].left_cost) + 0.4 * doubt
-            if all(p.marks or not p.letter.mark for p in pieces):
+            if all(p.marks or not p.letter.mark or p.letter.may_lack_mark for p in pieces):
                 add(own, take_sample(line, group, i, j, [c for p in pieces for c in p.marks], cost))
             # A dot that touches the body would be carried over to another letter, so skip those bodies.
             if i == j and pieces[0].letter.is_arabic and (pieces[0].marks or not pieces[0].letter.mark):
@@ -517,7 +566,10 @@ def take_sample(line: Line, group: Group, i: int, j: int, marks: list[int], cost
     if last.letter.joined_left:
         sample.exit = joint_at(body[top:bottom, left_edge + 1:left_edge + 3], base)
     if first.letter.joined_right:
-        sample.entry = joint_at(body[top:bottom, right_edge - 2:right_edge], base)
+        start = body[top:bottom, right_edge - 2:right_edge]
+        if last.letter.turns_back:  # its tail passes here too; the joint is the stroke that goes on in the letter before
+            start = start & cv2.dilate(others[top:bottom, right_edge:right_edge + 1].astype(np.uint8), np.ones((3, 1), np.uint8)).astype(bool)
+        sample.entry = joint_at(start, base)
     if (last.letter.joined_left and not sample.exit) or (first.letter.joined_right and not sample.entry):
         return None
     # A steep stroke at the cut is a tall wall that cannot be joined to anything.
@@ -631,7 +683,7 @@ def best_of(samples: list[Sample]) -> list[Sample]:
 
 def fill_in(hand: Hand, families: dict, marks: dict[str, list[Mark]]) -> None:
     """Give letter forms with few samples of their own a borrowed body with other dots, and the base font."""
-    for letter in every_form():
+    for letter in every_form(hand.language):
         some = hand.samples.setdefault((letter,), [])
         if len(some) < 2:
             key = (Letter(letter.family, letter.joined_right, letter.joined_left),)
@@ -640,7 +692,10 @@ def fill_in(hand: Hand, families: dict, marks: dict[str, list[Mark]]) -> None:
                 if sample:
                     sample.cost += BORROWED_COST
                     some.append(sample)
-        some.append(hand.font_sample(letter))
+    if hand.language == "ur":
+        urdu.add_built(hand, families, marks)
+    for letter in every_form(hand.language):
+        hand.samples[(letter,)].append(hand.font_sample(letter))
 
 
 # ---------- checking with the reader ----------
@@ -651,12 +706,13 @@ def practise(hand: Hand, reader: Reader, progress: Progress) -> None:
     accept a kaf that looks like a lam.
     """
     rng = random.Random(1)
-    for number in range(PRACTICE_LINES):
-        progress(number / PRACTICE_LINES)
+    lines = urdu.PRACTICE_LINES if hand.language == "ur" else PRACTICE_LINES
+    for number in range(lines):
+        progress(number / lines)
         untested = [key for key, some in hand.samples.items() if any(not s.tests for s in some)]
         aimed = rng.sample(untested, min(len(untested), PRACTICE_WORDS * 3 // 4))
         words = [word_around(key, rng) for key in aimed]
-        words += [random_word(rng) for _ in range(PRACTICE_WORDS - len(words))]
+        words += [random_word(rng, hand.language) for _ in range(PRACTICE_WORDS - len(words))]
         drawings = [draw_word(hand, word, number, practising=True) for word in words]
         for drawing, certainty in zip(drawings, read_back(hand, reader, words, drawings)):
             for sample, sure in zip(drawing.samples, certainty):
@@ -708,9 +764,12 @@ def word_around(letters: tuple[Letter, ...], rng: random.Random) -> str:
     return text
 
 
-def random_word(rng: random.Random) -> str:
-    word = "".join(rng.choice(PRACTICE_LETTERS) for _ in range(rng.randint(3, 5)))
-    return word + rng.choice(["", "", "", "ة", "ى", "لا"])
+def random_word(rng: random.Random, language: str = "ar") -> str:
+    letters, endings = PRACTICE_LETTERS, ["", "", "", "ة", "ى", "لا"]
+    if language == "ur":
+        letters, endings = urdu.PRACTICE_LETTERS, urdu.PRACTICE_ENDINGS
+    word = "".join(rng.choice(letters) for _ in range(rng.randint(3, 5)))
+    return word + rng.choice(endings)
 
 
 def repair_words(hand: Hand, reader: Reader, words: list[str], progress: Progress) -> dict[str, bool]:

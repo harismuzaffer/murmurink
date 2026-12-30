@@ -5,20 +5,24 @@ import { canRun } from "./abilities.js";
 import { BrowserEngine } from "./browser-engine.js";
 import { callWorker } from "./calls.js";
 import { EngineFiles } from "./files.js";
+import { learnable } from "./learning/files.js";
 
 export { learnHandwriting } from "./learning/learn.js";
 
 const FOLDER = "/engine-files/"; // models/browser/
+const LEARNING_FOLDER = "/learning-files/"; // models/browser-learning/
 const LANGUAGES = ["ar", "en", "ur"];
 const DETECTOR = "detector"; // names the language of a sound
 const HARAKAT = { program: "harakat-engine", model: "harakat", characters: "characters" }; // names in the manifest
 
-// What can be used. Without a connection these are the languages of the last visit.
+// What can be used; `hands` are the languages whose handwriting can be learned. Without a connection these are the languages of
+// the last visit.
 export async function abilities() {
   const files = await EngineFiles.open(FOLDER);
   const languages = offered(files);
   return {
     languages,
+    hands: await learnable(LEARNING_FOLDER),
     harakat: Object.values(HARAKAT).every((name) => files.has(name)),
     notice: files.has(DETECTOR) && languages.length > 1,
   };

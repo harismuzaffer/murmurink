@@ -1,14 +1,33 @@
-//! Facts about Arabic writing: khatt/handwriting/letters.py once more. Texts that the user typed are cleaned by the
+//! Facts about Arabic and Urdu writing: khatt/handwriting/letters.py once more. Texts that the user typed are cleaned by the
 //! page itself (web/engine/learning/text.js); here only what the reader reads must be.
 
-const NON_JOINING: &str = "اأإآٱدذرزوؤةىء";
+const NON_JOINING: &str = "اأإآٱدذرزوؤةىءڈڑژںےۓۂۃ";
 const ALEFS: &str = "اأإآٱ";
 const ARABIC: &str = "ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىيٱ";
-const LETTERS_IN_EVERY_FORM: &str = "ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئ";
+const URDU: &str = "ءآأؤئابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓ";
+// In this order they are practised, then the lam-alefs.
+const ARABIC_IN_ORDER: &str = "ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئ";
+const URDU_IN_ORDER: &str = "ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓءأآؤئ";
 const MIRRORED: [(char, char); 5] = [('(', ')'), ('[', ']'), ('{', '}'), ('«', '»'), ('<', '>')];
 
+/// What a page is written in, or what a hand writes. English does not follow the rules of this file: its letters, cuts and
+/// drawings belong into files of their own, as in khatt/handwriting/english/, and `learning::Learner` chooses between them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Language { Arabic, Urdu }
+
+impl Language {
+    /// By the name that the page uses.
+    pub fn named(name: &str) -> Option<Language> {
+        match name { "ar" => Some(Language::Arabic), "ur" => Some(Language::Urdu), _ => None }
+    }
+
+    fn letters(self) -> &'static str {
+        match self { Language::Arabic => ARABIC, Language::Urdu => URDU }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Kind { One, Two, Three, Hamza, Madda }
+pub enum Kind { One, Two, Three, Hamza, Madda, Tah, Hook }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side { Above, Below }
@@ -47,14 +66,17 @@ impl Letter {
             return Letter { alef: Some('ا'), ..*self };
         }
         match (self.first, self.joined_left) {
-            ('ن' | 'ي' | 'ئ', true) => same('ب'), // at the start and in the middle only
+            ('ن' | 'ي' | 'ئ' | 'ی', true) => same('ب'), // at the start and in the middle only
             ('ق', true) => same('ف'),
-            ('ي' | 'ئ', false) => same('ى'), // at the end and alone only
+            ('ي' | 'ئ' | 'ی', false) => same('ى'), // at the end and alone only
             ('ة', false) => same('ه'),
-            ('ت' | 'ث', _) => same('ب'),
-            ('ح' | 'خ', _) => same('ج'),
-            ('ذ', _) => same('د'),
-            ('ز', _) => same('ر'),
+            ('ں', false) => same('ن'),
+            ('ت' | 'ث' | 'ٹ' | 'پ', _) => same('ب'),
+            ('ح' | 'خ' | 'چ', _) => same('ج'),
+            ('ذ' | 'ڈ', _) => same('د'),
+            ('ز' | 'ڑ' | 'ژ', _) => same('ر'),
+            ('ۂ' | 'ۃ', _) => same('ہ'),
+            ('ۓ', _) => same('ے'),
             ('ش', _) => same('س'),
             ('ض', _) => same('ص'),
             ('ظ', _) => same('ط'),
@@ -68,21 +90,37 @@ impl Letter {
     /// Side and kind of the dots or hamza, if the letter has any.
     pub fn mark(&self) -> Option<(Side, Kind)> {
         use {Kind::*, Side::*};
+        if self.joined_left && self.is("یہ") { // where no other letter joins, these have none
+            return Some((Below, if self.first == 'ی' { Two } else { Hook }));
+        }
         Some(match self.alef.unwrap_or(self.first) {
             'ب' | 'ج' => (Below, One),
             'ن' | 'خ' | 'ذ' | 'ز' | 'ض' | 'ظ' | 'غ' | 'ف' => (Above, One),
-            'ت' | 'ق' | 'ة' => (Above, Two),
+            'ت' | 'ق' | 'ة' | 'ۃ' => (Above, Two),
             'ي' => (Below, Two),
-            'ث' | 'ش' => (Above, Three),
-            'أ' | 'ؤ' | 'ئ' => (Above, Hamza),
+            'ث' | 'ش' | 'ژ' => (Above, Three),
+            'پ' | 'چ' => (Below, Three),
+            'ٹ' | 'ڈ' | 'ڑ' => (Above, Tah),
+            'أ' | 'ؤ' | 'ئ' | 'ۓ' | 'ۂ' => (Above, Hamza),
             'إ' => (Below, Hamza),
             'آ' => (Above, Madda),
             _ => return None,
         })
     }
 
+    /// Many people leave out the hook of the Urdu he, and nobody misses it.
+    pub fn may_lack_mark(&self) -> bool {
+        self.is("ہ")
+    }
+
+    /// Whether its tail runs back to the right, under the letters before it.
+    pub fn turns_back(&self) -> bool {
+        self.joined_right && self.is("ےۓ")
+    }
+
+    /// False for digits, punctuation and Latin letters.
     pub fn is_arabic(&self) -> bool {
-        ARABIC.contains(self.first)
+        ARABIC.contains(self.first) || URDU.contains(self.first)
     }
 
     /// An opening bracket is the right-hand one in Arabic, so its shape is mirrored.
@@ -96,7 +134,7 @@ fn mirrored(c: char) -> char {
 }
 
 /// Split a word into its connected groups of letters.
-pub fn split_groups(word: &[char]) -> Vec<Vec<Letter>> {
+pub fn split_groups(word: &[char], language: Language) -> Vec<Vec<Letter>> {
     let mut tokens: Vec<(char, Option<char>)> = Vec::new();
     for &c in word {
         match tokens.last_mut() {
@@ -106,7 +144,7 @@ pub fn split_groups(word: &[char]) -> Vec<Vec<Letter>> {
     }
     let (mut groups, mut group) = (Vec::new(), Vec::new());
     for token in tokens {
-        let alone = !ARABIC.contains(token.0) || token.0 == 'ء';
+        let alone = !language.letters().contains(token.0) || token.0 == 'ء';
         if alone && !group.is_empty() {
             groups.push(std::mem::take(&mut group));
         }
@@ -171,19 +209,20 @@ pub fn is_letter_or_number(c: char) -> bool {
     is_letter(c) || c.is_numeric()
 }
 
-/// Harakat and other signs that sit on a letter: those that the reader knows, and their neighbours in Unicode.
+/// Harakat and other signs that sit on a letter: those that the readers know, and their neighbours in Unicode.
 pub fn is_mark(c: char) -> bool {
-    matches!(c as u32, 0x300..=0x36f | 0x610..=0x61a | 0x64b..=0x65f | 0x670 | 0x6d6..=0x6dc | 0x6df..=0x6e4
+    matches!(c as u32, 0x300..=0x36f | 0x591..=0x5bd | 0x610..=0x61a | 0x64b..=0x65f | 0x670 | 0x6d6..=0x6dc | 0x6df..=0x6e4
         | 0x6e7..=0x6e8 | 0x6ea..=0x6ed)
 }
 
-const COMPOSED: [(char, char, char); 7] = [
+const COMPOSED: [(char, char, char); 8] = [
     ('ا', '\u{655}', 'إ'), ('ا', '\u{653}', 'آ'), ('ا', '\u{654}', 'أ'), ('و', '\u{654}', 'ؤ'), ('ي', '\u{654}', 'ئ'),
-    ('ہ', '\u{654}', 'ۂ'), ('ے', '\u{654}', 'ۓ')];
+    ('ہ', '\u{654}', 'ۂ'), ('ے', '\u{654}', 'ۓ'), ('ە', '\u{654}', 'ۀ')];
 
 /// Drop vowel signs and tatweel, which are not drawn, and unfold ligature characters: what `clean` does in Python, for
-/// the characters that the reader knows. A hamza that was read as a sign of its own joins its letter.
-pub fn clean(text: &str) -> String {
+/// the characters that the readers know, but for Latin letters with accents. A hamza that was read as a sign of its own
+/// joins its letter.
+pub fn clean(text: &str, language: Language) -> String {
     let (mut out, mut open) = (String::new(), None);
     let mut signs: Vec<char> = Vec::new();
     let mut end = |open: &mut Option<char>, signs: &mut Vec<char>| {
@@ -201,7 +240,17 @@ pub fn clean(text: &str) -> String {
             }
         }
         signs.clear();
-        out.push(match letter { 'ی' => 'ي', 'ک' => 'ك', other => other });
+        // The same letters, typed with the keys of the other language.
+        out.push(match (language, letter) {
+            (Language::Arabic, 'ی') => 'ي',
+            (Language::Arabic, 'ک') => 'ك',
+            (Language::Urdu, 'ك') => 'ک',
+            (Language::Urdu, 'ي' | 'ى') => 'ی',
+            (Language::Urdu, 'ه') => 'ہ',
+            (Language::Urdu, 'ة') => 'ۃ',
+            (Language::Urdu, 'إ' | 'ٱ') => 'ا',
+            (_, other) => other,
+        });
     };
     for c in text.chars().flat_map(|c| unfold(c).chars().chain(unfold(c).is_empty().then_some(c)).collect::<Vec<_>>()) {
         if is_mark(c) {
@@ -212,7 +261,7 @@ pub fn clean(text: &str) -> String {
         }
     }
     end(&mut open, &mut signs);
-    out.retain(|c| c != 'ـ' && c != '\u{200e}');
+    out.retain(|c| !matches!(c, 'ـ' | '\u{200c}'..='\u{200f}'));
     out
 }
 
@@ -233,25 +282,64 @@ fn unfold(c: char) -> &'static str {
         '\u{a0}' | 'ﱣ' => " ",
         'º' => "o",
         '…' => "...",
-        'ﭬ' => "ڤ",
+        '․' => ".",
+        '″' => "′′",
+        '´' => " \u{301}",
+        '½' => "1⁄2",
+        '²' | '₂' | '②' => "2",
+        '₁' | '①' => "1",
+        '③' => "3",
+        '④' => "4",
+        '⑤' => "5",
+        '⑥' => "6",
+        '⑦' => "7",
+        '⑧' => "8",
+        '⑨' => "9",
+        '⑩' => "10",
+        '⑪' => "11",
+        '⑫' => "12",
+        '⑬' => "13",
+        'ﭐ' => "ٱ",
+        'ﭘ' => "پ",
+        'ﭬ' | 'ﭭ' => "ڤ",
+        'ﭼ' => "چ",
+        'ﮐ' => "ک",
+        'ﮥ' => "ۀ",
         'ﮬ' => "ھ",
         'ﱃ' => "لى",
         'ﱆ' => "مح",
-        'ﻬ' => "ه",
+        'ﷺ' => "صلى الله عليه وسلم",
+        'ﷻ' => "جل جلاله",
+        'ﺅ' => "ؤ",
+        'ﺑ' => "ب",
+        'ﺟ' => "ج",
+        'ﺮ' => "ر",
+        'ﻓ' => "ف",
+        'ﻟ' | 'ﻠ' => "ل",
+        'ﻤ' => "م",
+        'ﻫ' | 'ﻬ' => "ه",
+        'ﻮ' => "و",
+        'ﻳ' => "ي",
+        'ﻷ' => "لأ",
+        'ٶ' => "وٴ",
+        'ٸ' => "يٴ",
         _ => "",
     }
 }
 
-/// Every Arabic letter in every joining form.
-pub fn every_form() -> Vec<Letter> {
+/// Every letter of the language in every joining form.
+pub fn every_form(language: Language) -> Vec<Letter> {
     let mut forms: Vec<Letter> = Vec::new();
-    let singles = LETTERS_IN_EVERY_FORM.chars().map(|c| vec![c]);
-    for text in singles.chain(["لا", "لأ", "لإ", "لآ"].map(|text| text.chars().collect())) {
+    let (singles, pairs) = match language {
+        Language::Arabic => (ARABIC_IN_ORDER, "لا لأ لإ لآ"),
+        Language::Urdu => (URDU_IN_ORDER, "لا لأ لآ"),
+    };
+    for text in singles.chars().map(|c| vec![c]).chain(words(pairs)) {
         for (before, after) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut word = text.clone();
             if before { word.insert(0, 'ب') }
             if after { word.push('ب') }
-            for letter in split_groups(&word).into_iter().flatten() {
+            for letter in split_groups(&word, language).into_iter().flatten() {
                 if letter.characters().eq(text.iter().copied()) && !forms.contains(&letter) {
                     forms.push(letter);
                 }

@@ -72,7 +72,7 @@ class Dictation:
         self.harakat = harakat
         self.fixer = fixer
         self.own_words = own_words
-        self.handwriting: str | None = None
+        self.hands: dict[str, str] = {}  # language: the handwriting that its words are drawn in
         self.language = ARABIC
         self.wants_harakat = False
         self.wants_fixes = True
@@ -85,8 +85,9 @@ class Dictation:
         self.transcript = Transcript()
         self.final = False
         self.changed = asyncio.Event()
-        self.inks: dict[tuple[str, int], dict | None] = {}  # None: could not be drawn
-        self.drawing: dict[tuple[str, int], asyncio.Task] = {}
+        # By handwriting, text and seed.
+        self.inks: dict[tuple[str, str, int], dict | None] = {}  # None: could not be drawn
+        self.drawing: dict[tuple[str, str, int], asyncio.Task] = {}
         self.sent: list[dict] = []
         self.sent_language: str | None = None  # the one in use, as the page knows it
         self.sent_changed = asyncio.Event()
@@ -135,21 +136,29 @@ class Dictation:
         except TimeoutError as error:
             raise Problem("bad_request") from error
         start = self.parse(message)
-        handwriting = start.get("handwriting")
-        if start.get("type") != "start" or not (handwriting is None or isinstance(handwriting, str)):
+        if start.get("type") != "start":
             raise Problem("bad_request")
-        self.handwriting = handwriting
+        self.hands = self.read_hands(start)
         # An older page leaves these out.
         self.language, self.wants_harakat = start.get("language", ARABIC), start.get("harakat", False)
         self.wants_fixes = start.get("fixes", True)
         self.wants_notice = start.get("notice", False)
-        if self.language != ARABIC and not self.wants_notice:
-            self.handwriting = None  # no word will need it, see draw()
+        if not self.wants_notice:  # no word will need the others
+            self.hands = {language: hand for language, hand in self.hands.items() if language == self.language}
         # The page offers only the languages that /api/abilities names.
         if self.language not in self.engine.languages():
             raise Problem("bad_request")
         if not all(isinstance(wish, bool) for wish in (self.wants_harakat, self.wants_fixes, self.wants_notice)):
             raise Problem("bad_request")
+
+    @staticmethod
+    def read_hands(start: dict) -> dict[str, str]:
+        """The handwriting for each language. An older page names only the one for Arabic."""
+        handwriting = start.get("handwriting")
+        hands = start.get("handwritings", {} if handwriting is None else {ARABIC: handwriting})
+        if not isinstance(hands, dict) or not all(isinstance(hand, str) for hand in hands.values()):
+            raise Problem("bad_request")
+        return hands
 
     @staticmethod
     def parse(message) -> dict:
@@ -199,13 +208,12 @@ class Dictation:
                 await self.socket.send_json({"type": "working"})
 
     async def prepare_ink(self) -> None:
-        """Read the handwriting before the first word needs it."""
-        if self.handwriting is None:
-            return
-        try:
-            await self.inker.open(self.handwriting)
-        except Problem as problem:
-            log.warning("No ink for this dictation: %s", problem)
+        """Read the handwritings before the first word needs them, that of the spoken language first."""
+        for language in sorted(self.hands, key=lambda one: one != self.language):
+            try:
+                await self.inker.open(self.hands[language])
+            except Problem as problem:
+                log.warning("No ink for the words in %s: %s", language, problem)
 
     # Speech
 
@@ -283,12 +291,12 @@ class Dictation:
     async def draw(self, words: list[dict]) -> None:
         """Start drawing missing words and wait a moment for them.
 
-        A handwriting has only some of the letters of other languages than Arabic, and a mix of ink and font looks
+        A handwriting has only some of the letters of other languages than its own, and a mix of ink and font looks
         untidy. So their words get no ink at all.
         """
-        if self.handwriting is None:
+        if not self.hands:
             return
-        wanted = {(word["text"], word["seed"]) for word in words if word["language"] == ARABIC}
+        wanted = {self.key(word) for word in words if word["language"] in self.hands}
         for key in list(self.drawing):
             if key not in wanted:
                 self.drawing.pop(key).cancel()  # the speech engine changed its mind
@@ -297,10 +305,14 @@ class Dictation:
         if self.drawing:
             await asyncio.wait(self.drawing.values(), timeout=INK_DEADLINE)
 
-    async def draw_word(self, key: tuple[str, int]) -> None:
+    def key(self, word: dict) -> tuple[str | None, str, int]:
+        """Where the ink of a word is kept."""
+        return self.hands.get(word["language"]), word["text"], word["seed"]
+
+    async def draw_word(self, key: tuple[str, str, int]) -> None:
         """Draw one word. If that fails the word simply stays in the standard font."""
         try:
-            self.inks[key] = await self.inker.reference(self.handwriting, *key)
+            self.inks[key] = await self.inker.reference(*key)
         except Problem as problem:
             log.debug("No ink for a word: %s", problem)  # usual in English and Urdu
             self.inks[key] = None
@@ -327,7 +339,7 @@ class Dictation:
 
     def for_page(self, index: int, word: dict) -> dict:
         """One word as the page gets it. Its language is only told if other languages are noticed."""
-        ink = self.inks.get((word["text"], word["seed"])) if word["language"] == ARABIC else None
+        ink = self.inks.get(self.key(word))
         told = {"language": word["language"]} if self.transcript.languages else {}
         return {"id": index, "text": word["text"], "settled": word["settled"], "ink": ink} | told
 
@@ -373,8 +385,7 @@ class Dictation:
             if any(fix.start < sent.stop and sent.start < fix.stop for sent in self.fixes):
                 continue
             self.fixes.append(fix)
-            is_arabic = self.language_of(first) == ARABIC
-            drawn = [{"text": text, "ink": await self.ink(text, index % VARIANTS) if is_arabic else None}
+            drawn = [{"text": text, "ink": await self.ink(text, index % VARIANTS, self.language_of(first))}
                      for index, text in enumerate(fix.text.split())]
             await self.socket.send_json({"type": "fix", "from": fix.start, "to": fix.stop, "text": fix.text,
                                          "sure": fix.is_sure, "reason": fix.reason, "words": drawn})
@@ -456,12 +467,12 @@ class Dictation:
         if answer:
             await self.socket.send_json({"type": "harakat", "from": answer[0]["id"], "words": answer})
 
-    async def ink(self, text: str, seed: int) -> dict | None:
+    async def ink(self, text: str, seed: int, language: str = ARABIC) -> dict | None:
         """The ink of one fixed or marked word, or None if it cannot be drawn."""
-        if self.handwriting is None:
+        if language not in self.hands:
             return None
         try:
-            return await self.inker.reference(self.handwriting, text, seed)
+            return await self.inker.reference(self.hands[language], text, seed)
         except Problem as problem:
             log.debug("No ink for a word: %s", problem)
         except Exception:

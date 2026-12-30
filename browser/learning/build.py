@@ -3,8 +3,9 @@
 Needs the reader that `khatt.handwriting.download` has installed, and the Rust toolchain that browser/README.md
 describes. No network. Everything goes to models/browser-learning/, or a folder given as argument, in the form that web/engine/files.js reads:
     learning, learning-relaxed, ...-threads   the program: as built, with "relaxed SIMD", and both for several threads
-    learning-reader    the weights of the reader as 16-bit floats, half the size
-    learning-letters   the characters that the reader knows, in the order of their numbers
+    learning-reader    the network that reads Arabic, with 16-bit weights: networks.py
+    learning-letters   the characters that it knows, in the order of their numbers
+    learning-reader-ur, learning-letters-ur   the same for Urdu with 8-bit weights, if that reader is installed
     learning-font      size and centre line of every letter of the base font
 
 The reader has no stated licence. Until that is settled, this folder must stay on the computer that built it.
@@ -17,20 +18,20 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / "browser")]
+sys.path[:0] = [str(ROOT), str(ROOT / "browser"), str(HERE)]
 
 import numpy as np  # noqa: E402  (these need the line above)
-from safetensors.numpy import load_file  # noqa: E402
 
 import build as speech_build  # noqa: E402
-from build_page_data import arabic_forms  # noqa: E402
+import networks  # noqa: E402
+from build_page_data import letter_forms  # noqa: E402
 from khatt.handwriting.base_font import BaseFont, thin  # noqa: E402
 from khatt.handwriting.letters import Letter  # noqa: E402
 
 READER = ROOT / "models" / "handwriting" / "htr-small"
+URDU_READER = ROOT / "models" / "handwriting" / "urdu-reader"
 TARGET = ROOT / "models" / "browser-learning"
-LAYERS, STAGES = 6, 4
-BLOCK = 8  # rows of a table that src/kernel.rs reads side by side
+WORDS = Path("khatt/handwriting")
 
 
 # ---------- the program ----------
@@ -41,9 +42,10 @@ def programs(place: Path) -> dict[str, bytes]:
         # A folder like the project's, because the program takes the common words from khatt/handwriting/.
         folder = Path(work) / "browser" / "learning"
         shutil.copytree(HERE, folder, ignore=shutil.ignore_patterns("target", "__pycache__"))
-        words = Path("khatt/handwriting/common_words.txt")
-        (Path(work) / words).parent.mkdir(parents=True)
-        shutil.copy(ROOT / words, Path(work) / words)
+        words = Path(work) / WORDS
+        words.mkdir(parents=True)
+        for file in (ROOT / WORDS).glob("common_words*.txt"):
+            shutil.copy(file, words)
         more_memory = speech_build.THREADS.replace("--max-memory=536870912", "--max-memory=1073741824")
         for name, features in (("learning", speech_build.SIMD), ("learning-relaxed", f"{speech_build.SIMD},+relaxed-simd")):
             built[name] = speech_build.compile_rust(folder, "khatt_learning.wasm", features)
@@ -53,67 +55,18 @@ def programs(place: Path) -> dict[str, bytes]:
     return built
 
 
-# ---------- the reader ----------
-class ReaderWeights:
-    """Puts the weights into the order in which src/network.rs takes them."""
+# ---------- the readers ----------
+def readers() -> dict[str, bytes]:
+    """The network and the characters of each reader that is installed. One more line here adds a language.
 
-    def __init__(self, weights: dict[str, np.ndarray]):
-        self.weights = weights
-        self.unused = {name for name in weights if not name.endswith("num_batches_tracked")}
-        self.parts = []
-
-    def take(self, name: str) -> np.ndarray:
-        self.unused.discard(name)
-        return self.weights[name].astype(np.float32)
-
-    def table(self, weight: np.ndarray, bias: np.ndarray) -> None:
-        """A table is stored in blocks of 8 rows, because the program computes 8 results at once."""
-        rows, columns = weight.shape
-        full = np.zeros((-(-rows // BLOCK) * BLOCK, columns), np.float32)
-        full[:rows] = weight
-        self.parts += [full.reshape(-1, BLOCK, columns).transpose(0, 2, 1).ravel(), bias]
-
-    def linear(self, name: str, weight="weight", bias="bias") -> None:
-        self.table(self.take(f"{name}.{weight}"), self.take(f"{name}.{bias}"))
-
-    def scale(self, name: str) -> None:
-        self.parts += [self.take(f"{name}.weight"), self.take(f"{name}.bias")]
-
-    def convolution(self, name: str, norm: str) -> None:
-        """A convolution with the batch norm after it, which is a fixed scale and shift once training is over."""
-        scale = self.take(f"{norm}.weight") / np.sqrt(self.take(f"{norm}.running_var") + 1e-5)
-        weight = self.take(f"{name}.weight") * scale[:, None, None, None]
-        shift = self.take(f"{norm}.bias") - self.take(f"{norm}.running_mean") * scale
-        self.table(weight.transpose(0, 2, 3, 1).reshape(len(weight), -1), shift)
-
-    def packed(self) -> bytes:
-        """All weights as 16-bit floats."""
-        for stage in range(STAGES):
-            self.convolution(f"cnn.{stage}.0", f"cnn.{stage}.1")
-            self.convolution(f"cnn.{stage}.3", f"cnn.{stage}.4")
-        self.linear("projection")
-        self.scale("input_norm")
-        for layer in (f"encoder.layers.{number}" for number in range(LAYERS)):
-            self.scale(f"{layer}.norm1")
-            self.linear(f"{layer}.self_attn", "in_proj_weight", "in_proj_bias")
-            self.linear(f"{layer}.self_attn.out_proj")
-            self.scale(f"{layer}.norm2")
-            self.linear(f"{layer}.linear1")
-            self.linear(f"{layer}.linear2")
-        self.scale("encoder.norm")
-        self.linear("classifier")
-        if self.unused:
-            sys.exit(f"The reader has parts that this program does not know: {sorted(self.unused)}")
-        return np.concatenate([part.ravel() for part in self.parts]).astype("<f2").tobytes()
-
-
-def reader_letters() -> bytes:
-    """The characters of the reader, the one with number 1 first."""
-    numbers = json.loads((READER / "vocab.json").read_text("utf-8"))
-    letters = sorted(numbers, key=numbers.get)
-    if [numbers[letter] for letter in letters] != list(range(1, len(letters) + 1)):
-        sys.exit("The characters of the reader are not numbered from 1 on")
-    return "".join(letters).encode()
+    Urdu has 8-bit weights: half the size, and hands learned from nine writers were as readable as with 16 bits. Arabic
+    keeps its 16 bits, with which its hands were compared; English lost too much with 8 (docs/tickets/O2.md)."""
+    made = {}
+    for ending, folder, model, network, in_bytes in (("", READER, "model.safetensors", networks.arabic, False),
+                                                     ("-ur", URDU_READER, "reader.onnx", networks.urdu, True)):
+        if (folder / model).exists():
+            made |= {f"learning-reader{ending}": network(folder, in_bytes), f"learning-letters{ending}": networks.letters_of(folder)}
+    return made
 
 
 # ---------- the base font ----------
@@ -122,7 +75,7 @@ def font_table() -> bytes:
     font = BaseFont()
     signs = [Letter(chr(code), False, False) for code in sorted(font.font.face.unicodes) if code <= 0xFFFF]
     numbers = []
-    for letter in dict.fromkeys(arabic_forms() + signs):
+    for letter in dict.fromkeys(letter_forms() + signs):
         mask, baseline = font.mask(letter)
         bones = np.argwhere(thin(mask))
         codes = [*map(ord, letter.text), 0][:2]
@@ -134,8 +87,7 @@ def font_table() -> bytes:
 
 def data() -> dict[str, bytes]:
     """The files besides the program."""
-    return {"learning-reader": ReaderWeights(load_file(READER / "model.safetensors")).packed(),
-            "learning-letters": reader_letters(), "learning-font": font_table()}
+    return readers() | {"learning-font": font_table()}
 
 
 def main(target: Path = TARGET) -> None:

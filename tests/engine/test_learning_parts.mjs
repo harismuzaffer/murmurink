@@ -11,9 +11,9 @@ const problem = ({ code, page }) => {
 };
 
 const parts = {
-  texts: () => JSON.stringify(JSON.parse(input).map((text) => {
+  texts: () => JSON.stringify(JSON.parse(input).map(([text, language]) => {
     try {
-      return [checkText(text, 3)];
+      return [checkText(text, 3, language)];
     } catch (error) {
       return problem(error);
     }

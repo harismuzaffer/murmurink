@@ -1,5 +1,5 @@
-// Learns from grey pictures that Python unpacked: `node learn.mjs OUTPUT [STOP] < pages.json`, a list of
-// { file, grey, height, width, text } where `grey` names a file with the grey bytes. STOP is the progress at which it is stopped.
+// Learns from grey pictures that Python unpacked: `node learn.mjs OUTPUT [STOP] < given.json`,
+// { pages, language, writes }, each page { file, grey, height, width, text } where `grey` names a file with the grey bytes. STOP is the progress at which it is stopped.
 // Writes OUTPUT/profile.json and OUTPUT/ink.npz, and prints { problem, page, progress, ms }.
 import { readFileSync, writeFileSync } from "node:fs";
 import { Bridge } from "../../../web/engine/native-bridge.js";
@@ -9,7 +9,7 @@ import { startEngine } from "./native.mjs";
 const STRIP = 128; // rows, as learning/picture.js
 const [output, stopAt] = process.argv.slice(2);
 const port = startEngine();
-const pages = JSON.parse(readFileSync(0));
+const { pages, language, writes } = JSON.parse(readFileSync(0));
 const control = new AbortController();
 const progress = [];
 let stoppedAt = 0;
@@ -26,7 +26,7 @@ const began = performance.now();
 const result = {};
 try {
   const learned = await learnNatively(new Bridge(port), pages.map(({ file, text }) => ({ file: new Blob([readFileSync(file)]), text })), {
-    unpack, signal: control.signal,
+    language, writes, unpack, signal: control.signal,
     onProgress(share) {
       progress.push(share);
       if (stopAt && share >= Number(stopAt)) {

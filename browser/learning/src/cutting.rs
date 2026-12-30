@@ -1,7 +1,7 @@
 //! Cut a written line, whose text is known, into the ink of its single letters: khatt/handwriting/cutting.py once more.
 use crate::font::BaseFont;
 use crate::grid::{Grid, Sparse};
-use crate::letters::{Kind, Letter, Side, is_letter_or_number, order_on_paper, split_groups};
+use crate::letters::{Kind, Language, Letter, Side, is_letter_or_number, order_on_paper, split_groups};
 use crate::numbers::{fitted_curve, interpolate};
 use crate::reader::Found;
 use crate::vision::{Piece as Stroke, average_across, blur, narrow_side, pieces, runs_in};
@@ -10,7 +10,7 @@ pub const INK: f32 = 0.35; // ink level that counts as "the pen touched here"
 const MARK_ABOVE: f64 = 3.2; // how far from the writing line dots can be, in letter widths
 const MARK_BELOW: f64 = 1.6;
 const MAX_DOT: f64 = 3.0; // longest side of a dot in pen widths; harakat are longer
-const LOOSE_STROKES: &str = "كطظ"; // letters whose upper stroke is often not connected to the rest
+const LOOSE_STROKES: &str = "كطظکگ"; // letters whose upper stroke is often not connected to the rest
 
 /// One letter on the page. `right` and `left` are the columns where it was cut.
 #[derive(Clone)]
@@ -137,10 +137,16 @@ pub fn row_at(baseline: &[f64], x: f64) -> f64 {
     baseline[x.clamp(0.0, (baseline.len() - 1) as f64) as usize]
 }
 
+/// What is known about the text of a line.
+#[derive(Clone, Copy)]
+pub struct Hints {
+    pub language: Language,
+    pub vowel_marks: bool, // it has harakat, which are not in the text and must not be learned
+    pub text_is_guessed: bool, // read by the reader, which makes mistakes
+}
+
 /// Match the strokes of a line with its letters, and cut connected letters apart.
-///
-/// `vowel_marks` tells that the line has harakat, which are not in the text and must not be learned.
-pub fn cut_line(ink: Grid<f32>, text: &[char], found: &[Found], stroke: f64, font: &BaseFont, vowel_marks: bool, text_is_guessed: bool) -> Line {
+pub fn cut_line(ink: Grid<f32>, text: &[char], found: &[Found], stroke: f64, font: &BaseFont, Hints { language, vowel_marks, text_is_guessed }: Hints) -> Line {
     let (labels, stats) = pieces(&ink, |v| v > INK, true);
     // Dirt far from the writing must not make the letters seem wider.
     let (left, right) = found.iter().fold((f64::MAX, f64::MIN), |(left, right), f| (left.min(f.left), right.max(f.right)));
@@ -148,7 +154,7 @@ pub fn cut_line(ink: Grid<f32>, text: &[char], found: &[Found], stroke: f64, fon
     let spaces = text.iter().filter(|&&c| c == ' ').count();
     let pitch = width / ((text.len() - spaces) as f64 + 0.7 * (spaces + 1) as f64).max(1.0);
     let baseline = find_baseline(&ink, pitch);
-    let mut cutter = Cutter { labels, stats, baseline, pitch, stroke, groups: groups_on_paper(text, found), font };
+    let mut cutter = Cutter { labels, stats, baseline, pitch, stroke, groups: groups_on_paper(text, found, language), font };
     // Thin pens draw dots as dashes that are wide compared with the stroke.
     let pen = stroke.max(0.12 * pitch);
     let (speck, mut small) = cutter.small_strokes(&ink, pen);
@@ -156,6 +162,9 @@ pub fn cut_line(ink: Grid<f32>, text: &[char], found: &[Found], stroke: f64, fon
         cutter.add_floating_strokes(&mut small, pen);
     }
     cutter.match_strokes(&mut small);
+    if language == Language::Urdu {
+        cutter.release_arms(&mut small);
+    }
     cutter.leave_out_neighbours();
     cutter.release_loose_strokes(&mut small, vowel_marks);
     let dots: Vec<usize> = (0..small.len()).filter(|&c| small[c] && !speck[c]).collect();
@@ -166,7 +175,10 @@ pub fn cut_line(ink: Grid<f32>, text: &[char], found: &[Found], stroke: f64, fon
         }
     }
     cutter.give_marks(&dots, pen, dot_size);
-    cutter.attach_upper_strokes(&small, vowel_marks);
+    match language {
+        Language::Arabic => cutter.attach_upper_strokes(&small, vowel_marks),
+        Language::Urdu => cutter.attach_arms(),
+    }
     let Cutter { labels, stats, baseline, mut groups, .. } = cutter;
     groups.retain(|group| !group.labels.is_empty());
     let ink = Sparse::pack(&ink.map(|v| crate::vision::to_byte(v * 255.0)));
@@ -174,13 +186,13 @@ pub fn cut_line(ink: Grid<f32>, text: &[char], found: &[Found], stroke: f64, fon
 }
 
 /// The connected groups of the text, from the right edge of the paper to the left.
-fn groups_on_paper(text: &[char], found: &[Found]) -> Vec<Group> {
+fn groups_on_paper(text: &[char], found: &[Found], language: Language) -> Vec<Group> {
     let (mut groups, mut start) = (Vec::new(), 0);
     for (number, word) in text.split(|&c| c == ' ').enumerate() {
         let mut rank = vec![0; word.len()];
         order_on_paper(word).into_iter().enumerate().for_each(|(i, place)| rank[place] = i);
         let (mut placed, mut position) = (Vec::new(), 0);
-        for letters in split_groups(word) {
+        for letters in split_groups(word, language) {
             let first = position;
             let pieces = letters.into_iter().map(|letter| {
                 let own = &found[start + position..][..letter.len()];
@@ -425,17 +437,46 @@ impl Cutter<'_> {
         }
     }
 
+    /// Take the loose arm of an Urdu kaf or gaf out of the group beside it, which it often leans over.
+    fn release_arms(&mut self, small: &mut [bool]) {
+        for number in 0..self.groups.len() {
+            let group = &self.groups[number];
+            if group.labels.len() < 2 || group.pieces.iter().any(|p| p.letter.is(LOOSE_STROKES)) {
+                continue;
+            }
+            let main = *group.labels.iter().rev().max_by_key(|&&c| self.stats[c][3]).unwrap(); // the tallest one
+            let is_arm = |c: usize| {
+                let [x, y, width, height, _] = self.stat(c);
+                c != main && y + height < self.baseline_at(x + width / 2.0) - 0.6 * self.pitch && width.max(height) < 1.5 * self.pitch
+            };
+            let (arms, kept): (Vec<usize>, Vec<usize>) = group.labels.iter().partition(|&&c| is_arm(c));
+            arms.into_iter().for_each(|c| small[c] = true);
+            self.groups[number].labels = kept;
+        }
+    }
+
     /// Choose the columns where the pen joins one letter to the next (dynamic programming).
     fn cut_group(&mut self, number: usize) {
         let labels = self.groups[number].labels.clone();
         let boxes = || labels.iter().map(|&c| self.stats[c].map(|v| v as usize));
         let (left, top) = (boxes().map(|b| b[0]).min().unwrap(), boxes().map(|b| b[1]).min().unwrap());
         let (right, bottom) = (boxes().map(|b| b[0] + b[2]).max().unwrap(), boxes().map(|b| b[1] + b[3]).max().unwrap());
-        let mask = self.labels.part(top, bottom, left, right).map(|label| labels.contains(&(label as usize)) as u8);
-        let width = right - left;
+        let mut mask = self.labels.part(top, bottom, left, right).map(|label| labels.contains(&(label as usize)) as u8);
         let (pitch, stroke) = (self.pitch, self.stroke);
         let group = &mut self.groups[number];
         let last = group.pieces.len() - 1;
+        let whole = (left, mask.width);
+        // A cut from top to bottom would give the tail of a last ے to the letters above it.
+        let tail = if group.pieces[last].letter.turns_back() { tail_below(&mask, stroke) } else { Vec::new() };
+        tail.iter().for_each(|&place| mask[place] = 0);
+        let (left, right) = match mask.bounds(|v| v > 0) {
+            Some([_, _, first, end]) if !tail.is_empty() => {
+                mask = mask.part(0, mask.height, first, end);
+                (left + first, left + end)
+            }
+            _ => (left, right),
+        };
+        let width = right - left;
         group.pieces[0].right = right as i64;
         group.pieces[last].left = left as i64;
         if last == 0 {
@@ -495,7 +536,10 @@ impl Cutter<'_> {
             }
         }
         let grid = share_strokes(mask, &mut group.pieces, top, left, &self.baseline);
-        group.owner = Owner { top, left, grid };
+        let before = left - whole.0;
+        let mut grid = grid.padded(0, 0, before, whole.1 - before - width);
+        tail.iter().for_each(|&place| grid[place] = last as u8 + 1);
+        group.owner = Owner { top, left: whole.0, grid };
     }
 
     /// Give each dot or hamza to the nearest letter that needs one on that side.
@@ -537,7 +581,7 @@ impl Cutter<'_> {
         let mut used = vec![false; self.stats.len()];
         for (_, distance, number, c) in pairs {
             let (g, k, (_, kind)) = owners[number];
-            let limit = match kind { Kind::One | Kind::Hamza => 1, Kind::Two | Kind::Madda => 2, Kind::Three => 3 };
+            let limit = match kind { Kind::One | Kind::Hamza | Kind::Hook => 1, Kind::Two | Kind::Madda | Kind::Tah => 2, Kind::Three => 3 };
             let marks = &mut self.groups[g].pieces[k].marks;
             if !used[c] && distance <= self.pitch && marks.len() < limit {
                 marks.push(c);
@@ -573,7 +617,44 @@ impl Cutter<'_> {
                 let flat = ((height - 1) as f64) < 0.55 * (width - 1) as f64;
                 !flat && narrow_side(&points) + 1.0 >= 2.0 * pen && size[0] >= 1.6
             }
-            Kind::Madda => size[0] >= 1.6, // a small stroke, not a dot
+            Kind::Madda | Kind::Tah | Kind::Hook => size[0] >= 1.6, // a small stroke, not a dot
+        }
+    }
+
+    /// Which strokes belong to a letter, as its body or as its dots.
+    fn claimed(&self) -> Vec<bool> {
+        let mut claimed = vec![false; self.stats.len()];
+        self.groups.iter().flat_map(|g| g.labels.iter().chain(g.pieces.iter().flat_map(|p| &p.marks))).for_each(|&c| claimed[c] = true);
+        claimed
+    }
+
+    /// Give each free slanted stroke above the writing to the kaf, gaf or tah whose top is nearest to its lower end.
+    ///
+    /// Urdu has many more of them than Arabic, and they often start well to the right of their letter.
+    fn attach_arms(&mut self) {
+        let claimed = self.claimed();
+        let mut tops = Vec::new(); // group, piece, and row and column of its highest pixel
+        for (g, group) in self.groups.iter().enumerate() {
+            let Owner { top, left, grid } = &group.owner;
+            for k in (0..group.pieces.len()).filter(|&k| group.pieces[k].letter.is(LOOSE_STROKES)) {
+                if let Some(place) = grid.data.iter().position(|&v| v as usize == k + 1) {
+                    tops.push((g, k, (top + place / grid.width) as f64, (left + place % grid.width) as f64));
+                }
+            }
+        }
+        for c in (1..self.stats.len()).filter(|&c| !claimed[c]) {
+            let [x, y, width, height, _] = self.stat(c);
+            if width.max(height) < 2.5 * self.stroke || width.max(height) >= 2.0 * self.pitch {
+                continue;
+            }
+            let distance = |&(_, _, row, column): &(usize, usize, f64, f64)| (column - x).hypot(row - (y + height));
+            let Some(&nearest) = tops.iter().min_by(|a, b| distance(a).total_cmp(&distance(b))) else { return };
+            let (g, k, row, _) = nearest;
+            if distance(&nearest) < 0.8 * self.pitch && y < row + self.stroke {
+                let group = &mut self.groups[g];
+                group.owner.add(&self.labels, &self.stats, c, k);
+                group.labels.push(c);
+            }
         }
     }
 
@@ -581,8 +662,7 @@ impl Cutter<'_> {
     ///
     /// With `near` a flat stroke must almost touch the letter, because it could also be a haraka.
     fn attach_upper_strokes(&mut self, small: &[bool], near: bool) {
-        let mut claimed = vec![false; self.stats.len()];
-        self.groups.iter().flat_map(|g| g.labels.iter().chain(g.pieces.iter().flat_map(|p| &p.marks))).for_each(|&c| claimed[c] = true);
+        let claimed = self.claimed();
         let places: Vec<(usize, usize)> = self.groups.iter().enumerate().filter(|(_, g)| !g.labels.is_empty())
             .flat_map(|(g, group)| group.pieces.iter().enumerate().filter(|(_, p)| p.letter.is(LOOSE_STROKES)).map(move |(k, _)| (g, k)))
             .collect();
@@ -618,6 +698,34 @@ impl Cutter<'_> {
 
 fn dots_of(kind: Kind) -> usize {
     match kind { Kind::One => 1, Kind::Two => 2, Kind::Three => 3, _ => 0 }
+}
+
+/// The pixels of the stroke of a last ے that runs back under its word, or none if it does not run apart from the other ink.
+fn tail_below(mask: &Grid<u8>, stroke: f64) -> Vec<(usize, usize)> {
+    let columns: Vec<Vec<(usize, usize)>> = (0..mask.width).map(|x| {
+        runs_in(&(0..mask.height).map(|y| mask[(y, x)]).collect::<Vec<u8>>())
+    }).collect();
+    let (mut best, mut start) = (0..0, 0);
+    while start < columns.len() {
+        let mut end = start;
+        if columns[start].len() > 1 {
+            while let Some(&(top, bottom)) = columns.get(end).and_then(|runs| runs.last()) {
+                let touches = |&(before, after): &(usize, usize)| top <= after && bottom >= before;
+                if (bottom - top) as f64 > 2.5 * stroke || end > start && !columns[end - 1].last().is_some_and(touches) {
+                    break;
+                }
+                end += 1;
+            }
+        }
+        if end - start > best.len() {
+            best = start..end;
+        }
+        start = end.max(start + 1);
+    }
+    if (best.len() as f64) < 3.0 * stroke {
+        return Vec::new();
+    }
+    best.flat_map(|x| columns[x].last().map(|&(top, bottom)| (top..bottom).map(move |y| (y, x))).into_iter().flatten()).collect()
 }
 
 /// Per column: letters join in one thin stroke, on or just above the writing line.

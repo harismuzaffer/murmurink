@@ -46,6 +46,8 @@ def add(archive: zipfile.ZipFile, folder: Path, place: str = "") -> None:
     """Put a handwriting into a file."""
     about = describe(folder, read_details(folder))
     meta = {"format": FORMAT, "version": VERSION} | {name: about[name] for name in ("name", "created", "pages")}
+    if about["language"] != "ar":  # one without a language is Arabic, as in profile.json
+        meta["language"] = about["language"]
     archive.writestr(f"{place}meta.json", json.dumps(meta, ensure_ascii=False))
     for name in LEARNED:
         if (folder / name).is_file():  # the stand-in for tests has no ink

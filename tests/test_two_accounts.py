@@ -249,7 +249,7 @@ async def test_whose_page_it_is(sara, omar):
         text = await response.text()
         assert f"&quot;name&quot;: &quot;{name}&quot;, &quot;role&quot;: &quot;{role}&quot;" in text and person.id in text
         assert response.headers["Cache-Control"] == "no-store"
-        assert len(await person.json("GET", "/api/abilities")) == 4
+        assert len(await person.json("GET", "/api/abilities")) == 5
 
 
 async def test_what_browsers_may_keep(sara):
@@ -316,7 +316,7 @@ async def test_only_so_many_learn_at_once_even_after_cancelling(sara, omar, monk
     """A cancelled job still works for a moment; the next one waits for it."""
     working, most = [], []
 
-    def learn(pages, texts, progress):
+    def learn(pages, texts, progress, language):
         working.append(1)
         most.append(len(working))
         try:

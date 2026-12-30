@@ -2,7 +2,7 @@
 //
 // Every word sits on the shared baseline because its picture takes no height of its own: negative
 // margins cancel it (see place()). A word is only touched when its own text or ink changes.
-import { PASSAGE } from "./passages.js";
+import { PASSAGES } from "./passages.js";
 import { withoutHarakat } from "./tokens.js";
 
 const INK_PATIENCE = 80; // ms to wait for a picture before showing the word in the standard font
@@ -30,7 +30,8 @@ export class Word {
     this.element = document.createElement("span");
     this.element.className = text ? "word" : "gap"; // a gap is an extra space, or the place of a word to come
     this.element.dataset.text = text;
-    this.before = document.createTextNode(""); // see setMarks()
+    this.mark = ""; // see setMarks()
+    this.before = document.createTextNode("");
     this.space = document.createTextNode(" ");
     this.language = null; // in which it was spoken, if it was
     this.onPage = false; // only for dictated words: settled, so it belongs to the user from now on
@@ -81,15 +82,17 @@ export class Word {
     this.element.replaceChildren(this.text);
     this.shown = this.text;
     this.inkText = null;
+    this.putMarks();
   }
 
   showInk(picture, ink, text) {
     picture.alt = text;
-    place(picture, ink);
+    place(picture, ink, directionOf([{ text }]));
     this.element.classList.remove("flowing");
     this.element.replaceChildren(picture);
     this.shown = ink.src;
     this.inkText = text;
+    this.putMarks();
   }
 
   // The typing place in an extra space, only while the cursor is there.
@@ -113,6 +116,14 @@ export class Word {
 
   // Set the invisible marks around the word, for a word that runs in another direction than its line, or none.
   setMarks(mark) {
+    this.mark = mark;
+    this.putMarks();
+  }
+
+  // English letters show the browser their direction, and brackets around them are placed better without marks. A
+  // picture shows nothing.
+  putMarks() {
+    const mark = this.inkText === null && directionOf([this]) === "ltr" ? "" : this.mark;
     if (this.before.data === mark) return;
     this.before.data = mark;
     this.space.data = `${mark} `;
@@ -177,17 +188,19 @@ export function directionOf(words) {
 }
 
 // Sizes the picture relative to the writing size, with its baseline on the line's baseline.
-function place(picture, ink) {
+// Where a word is narrower or wider than its picture, that shows at its end.
+function place(picture, ink, direction) {
   const size = (pixels) => `calc(var(--size) * var(--larger, 1) * ${pixels / ink.line_height})`;
   picture.style.width = size(ink.width);
   picture.style.height = size(ink.height);
   picture.style.marginTop = size(-ink.baseline);
   picture.style.marginBottom = size(ink.baseline - ink.height);
-  picture.style.marginLeft = size(ink.advance - ink.width);
+  picture.style[direction === "ltr" ? "marginRight" : "marginLeft"] = size(ink.advance - ink.width);
 }
 
 // A few words in ink, for the preview of a new handwriting.
-export async function drawSample(container, drawInk, text = PASSAGE.split(/\s+/).slice(0, 14).join(" ")) {
+export async function drawSample(container, drawInk, language, text = PASSAGES[language].split(/\s+/).slice(0, 14).join(" ")) {
+  Object.assign(container, { lang: language, dir: directionIn(language) });
   const words = text.split(" ").map((text) => new Word(text));
   const inks = await drawInk(words);
   container.replaceChildren(...words.flatMap((word) => [word.element, " "]));

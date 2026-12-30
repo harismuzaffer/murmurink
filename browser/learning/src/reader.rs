@@ -1,12 +1,20 @@
-//! Tells where each letter of a known text is, and how readable it is: khatt/handwriting/reader.py once more.
+//! Tells where each letter of a known text is, and how readable it is: khatt/handwriting/reader.py and urdu_reader.py once
+//! more.
 use crate::grid::Grid;
-use crate::letters::order_on_paper;
-use crate::network::{HEIGHT, Network};
+use crate::letters::{Language, order_on_paper};
+use crate::network::Network;
+use crate::numbers::round;
 use crate::vision::{enlarge_cubic, resize_by_area};
 use std::collections::HashMap;
 
+const HEIGHT: usize = 96;
 const STRETCH: f64 = 1.5; // the model was trained on lines widened by this much
 const MIN_WIDTH: usize = 384;
+const STEP: usize = 4; // columns of a scaled line for each row of the scores, in both languages
+// For Urdu
+const URDU_HEIGHT: usize = 80;
+const WIDEST: usize = 2048; // it was trained on lines up to this width
+const ROOM: f64 = 0.2; // empty paper above and below, by the height of the line
 const FLATTEST: usize = 28; // width of a line by its height; a flatter strip would become a huge picture
 
 /// Where one character was found. `certainty` is a log-probability: 0 is sure, below -2.5 is lost.
@@ -21,26 +29,47 @@ pub struct Found {
 pub type Scores = Grid<f32>;
 
 pub struct Reader {
+    pub language: Language,
     network: Network,
     letters: Vec<Option<char>>, // by the number that the network knows them by
     ids: HashMap<char, usize>,
 }
 
 impl Reader {
-    /// `letters` holds the characters by their number, from 1 on.
-    pub fn new(network: Network, letters: &str) -> Reader {
+    /// `letters` holds the characters by their number, from 1 on. None if they are not those of the network.
+    pub fn new(language: Language, network: Network, letters: &str) -> Option<Reader> {
         let ids: HashMap<char, usize> = letters.chars().enumerate().map(|(i, c)| (c, i + 1)).collect();
-        Reader { network, letters: std::iter::once(None).chain(letters.chars().map(Some)).collect(), ids }
+        let letters: Vec<Option<char>> = std::iter::once(None).chain(letters.chars().map(Some)).collect();
+        (letters.len() == network.classes && ids.contains_key(&' ')).then_some(Reader { language, network, letters, ids })
     }
 
     /// The scores of a line, and picture columns per step.
     pub fn scores(&self, ink: &Grid<f32>) -> (Scores, f64) {
-        let line = scale_line(ink);
-        let (width, columns) = (line.width, ink.width);
-        let padded = line.padded(0, 0, 0, width.next_multiple_of(16) - width);
-        drop(line);
-        let scores = self.network.scores(padded.data, width);
-        (Grid::from(scores, width.div_ceil(4), self.network.classes), 4.0 * columns as f64 / width as f64)
+        // The reader for English gets its own way to prepare a line here.
+        match self.language {
+            Language::Arabic => {
+                let line = scale_line(ink);
+                let (width, columns) = (line.width, ink.width);
+                let padded = line.padded(0, 0, 0, width.next_multiple_of(16) - width);
+                drop(line);
+                (self.read_scaled(padded, width), (STEP * columns) as f64 / width as f64)
+            }
+            Language::Urdu => {
+                let line = scale_urdu_line(ink);
+                let width = line.width;
+                let scores = self.read_scaled(line, width);
+                let step = ink.width as f64 / scores.height as f64;
+                (scores, step)
+            }
+        }
+    }
+
+    /// `width` columns hold writing, the rest is padding.
+    fn read_scaled(&self, line: Grid<f32>, width: usize) -> Scores {
+        let scores = self.network.scores(line.data, line.height, width);
+        let classes = self.network.classes;
+        let steps = scores.len() / classes;
+        Grid::from(scores, steps, classes)
     }
 
     /// The most likely text, without knowing what it should be.
@@ -87,16 +116,30 @@ pub fn highest(row: &[f32]) -> usize {
 }
 
 /// Bring a line to the height and stretch the model was trained on.
-pub fn scale_line(ink: &Grid<f32>) -> Grid<f32> {
+fn scale_line(ink: &Grid<f32>) -> Grid<f32> {
     let missing = (ink.width / FLATTEST).saturating_sub(ink.height);
     let padded;
     let ink = if missing == 0 { ink } else {
         padded = ink.padded(missing / 2, missing - missing / 2, 0, 0);
         &padded
     };
-    let width = crate::numbers::round((ink.width * HEIGHT) as f64 / ink.height as f64 * STRETCH) as usize;
-    let width = width.max(MIN_WIDTH);
-    let mut line = if ink.height > HEIGHT { resize_by_area(ink, HEIGHT, width) } else { enlarge_cubic(ink, HEIGHT, width) };
+    let width = round((ink.width * HEIGHT) as f64 / ink.height as f64 * STRETCH) as usize;
+    resized(ink, HEIGHT, width.max(MIN_WIDTH))
+}
+
+/// The same for the Urdu model, which wants paper as 1 and ink as -1.
+fn scale_urdu_line(ink: &Grid<f32>) -> Grid<f32> {
+    let missing = (ink.width / FLATTEST).saturating_sub(ink.height);
+    let room = round(ROOM * ink.height as f64) as usize + missing / 2;
+    let ink = ink.padded(room, room, 0, 0);
+    let width = round((ink.width * URDU_HEIGHT) as f64 / ink.height as f64) as usize;
+    let mut line = resized(&ink, URDU_HEIGHT, width.clamp(16, WIDEST).next_multiple_of(STEP));
+    line.data.iter_mut().for_each(|v| *v = 1.0 - 2.0 * *v);
+    line
+}
+
+fn resized(ink: &Grid<f32>, height: usize, width: usize) -> Grid<f32> {
+    let mut line = if ink.height > height { resize_by_area(ink, height, width) } else { enlarge_cubic(ink, height, width) };
     line.data.iter_mut().for_each(|v| *v = v.clamp(0.0, 1.0));
     line
 }

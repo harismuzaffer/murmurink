@@ -9,31 +9,44 @@ const TALL: usize = 4; // rows of input that are computed together
 const DEEP: usize = 512; // inputs per round, so that the widened weights stay in the processor's fast memory
 
 /// A table of `to` rows and `from` columns, stored as bands of `WIDE` rows: for each column, the `WIDE` numbers together.
-/// The last band is filled up with zeros. browser/learning/build.py writes the weights in this form.
+/// The last band is filled up with zeros. browser/learning/networks.py writes the weights in this form.
 pub struct Bands<'a, T> {
     pub numbers: &'a [T],
+    pub scales: &'a [f32], // of each row, if the numbers need them
     pub from: usize,
     pub to: usize,
 }
 
 /// Numbers that can become 32-bit floats a block at a time.
 pub trait Weight: Copy + Sync {
-    fn widen_into(block: &[Self], out: &mut [f32]);
+    /// `scales` are those of the rows of this band.
+    fn widen_into(block: &[Self], scales: &[f32], out: &mut [f32]);
 }
 
 impl Weight for f32 {
-    fn widen_into(block: &[f32], out: &mut [f32]) {
+    fn widen_into(block: &[f32], _: &[f32], out: &mut [f32]) {
         out.copy_from_slice(block);
     }
 }
 
 impl Weight for u16 {
     /// The weights hold no infinite numbers, so shifting and scaling is all it takes, also for the tiniest ones.
-    fn widen_into(block: &[u16], out: &mut [f32]) {
+    fn widen_into(block: &[u16], _: &[f32], out: &mut [f32]) {
         let scale = f32::from_bits((254 - 15) << 23); // 2^112
         for (out, &half) in out.iter_mut().zip(block) {
             let size = f32::from_bits((half as u32 & 0x7fff) << 13) * scale;
             *out = f32::from_bits(size.to_bits() | (half as u32 & 0x8000) << 16);
+        }
+    }
+}
+
+impl Weight for i8 {
+    fn widen_into(block: &[i8], scales: &[f32], out: &mut [f32]) {
+        let scales: &[f32; WIDE] = scales.try_into().expect("a scale for each row");
+        for (out, block) in out.as_chunks_mut::<WIDE>().0.iter_mut().zip(block.as_chunks::<WIDE>().0) {
+            for k in 0..WIDE {
+                out[k] = block[k] as f32 * scales[k];
+            }
         }
     }
 }
@@ -53,11 +66,12 @@ pub fn multiply_alone<T: Weight>(input: &[f32], table: &Bands<'_, T>, out: &mut 
 fn multiply_band<T: Weight>(input: &[f32], table: &Bands<'_, T>, band: usize, out: &Shared) {
     let rows = input.len() / table.from;
     let width = WIDE.min(table.to - band * WIDE);
+    let scales = if table.scales.is_empty() { &[] } else { &table.scales[band * WIDE..][..WIDE] };
     let mut widened = [0f32; DEEP * WIDE];
     for start in (0..table.from).step_by(DEEP) {
         let deep = DEEP.min(table.from - start);
         let widened = &mut widened[..deep * WIDE];
-        T::widen_into(&table.numbers[(band * table.from + start) * WIDE..][..deep * WIDE], widened);
+        T::widen_into(&table.numbers[(band * table.from + start) * WIDE..][..deep * WIDE], scales, widened);
         for row in (0..rows).step_by(TALL) {
             let tall = TALL.min(rows - row);
             let sums = block(&input[row * table.from + start..], table.from, tall, widened);

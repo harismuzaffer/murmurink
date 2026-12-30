@@ -94,7 +94,7 @@ const STRINGS = {
     handwriting: "Handwriting",
     ownHands: "My handwriting",
     readyStyles: "Ready-made styles",
-    arabicOnly: "Murmurink learns Arabic letters only. This language is written in the style chosen above.",
+    notLearned: "Murmurink cannot learn handwriting in this language yet. This language is written in the style chosen above.",
     style_naskh: "Naskh",
     style_ruqaa: "Ruqaa",
     style_nastaliq: "Nastaliq",
@@ -118,10 +118,15 @@ const STRINGS = {
     addTitle: "Add my handwriting",
     handLanguage: "Which language is on your page?",
     notYet: "not yet",
-    photoHelp: "Choose a photo of any Arabic page you have written. Murmurink reads it and learns your letters. Lay the page flat in good light and let it fill the picture. Two pages come closer to your hand than one, and five are the most. Murmurink keeps what it learns, not the photos.",
+    photoHelp: "Choose a photo of any page you have written in {language}. Murmurink reads it and learns your letters. Lay the page flat in good light and let it fill the picture. Two pages come closer to your hand than one, and five are the most. Murmurink keeps what it learns, not the photos.",
     noPage: "No written page yet?",
-    writeHelp: "Copy this text by hand with a dark pen on plain white paper, then add a photo of it. It contains every form of every letter. Your lines may break anywhere.",
+    in_ar: "Arabic", // the language of a page and of what is written in its handwriting
+    in_en: "English",
+    in_ur: "Urdu",
+    writeHelp_en: "Copy this text by hand with a dark pen on plain white paper, then add a photo of it. It contains every letter, every capital and every digit. Your lines may break anywhere.",
+    writeHelp_ar: "Copy this text by hand with a dark pen on plain white paper, then add a photo of it. It contains every form of every letter. Your lines may break anywhere.",
     fromPhoto: "Whatever is written on it (Murmurink reads it)",
+    writeHelp_ur: "Copy this text by hand with a dark pen on plain white paper, then add a photo of it. It contains every form of every Urdu letter. Your lines may break anywhere.",
     suggestedText: "The suggested text",
     choosePhotos: "Choose photos",
     pageNumber: "Page {number}",
@@ -139,7 +144,7 @@ const STRINGS = {
     nameExample: "My handwriting",
     save: "Save",
     tryAgain: "Use other photos",
-    saved: "“{name}” is saved. It is used when you write Arabic.",
+    saved: "“{name}” is saved. It is used when you write {language}.",
     manageTitle: "My handwritings",
     noneSaved: "No handwriting is saved yet.",
     pageCount: "Pages: {count}",
@@ -312,7 +317,7 @@ const STRINGS = {
     handwriting: "الخط",
     ownHands: "خط يدي",
     readyStyles: "خطوط جاهزة",
-    arabicOnly: "يتعلّم البرنامج الحروف العربية فقط. وتُكتب هذه اللغة بالخط المختار في الأعلى.",
+    notLearned: "لا يستطيع البرنامج تعلّم خط اليد في هذه اللغة بعد. وتُكتب هذه اللغة بالخط المختار في الأعلى.",
     style_naskh: "نسخ",
     style_ruqaa: "رقعة",
     style_nastaliq: "نستعليق",
@@ -336,10 +341,15 @@ const STRINGS = {
     addTitle: "أضف خط يدي",
     handLanguage: "ما لغة صفحتك؟",
     notYet: "ليس بعد",
-    photoHelp: "اختر صورة لأي صفحة عربية كتبتها بيدك، وسيقرؤها البرنامج ويتعلّم حروفك. ضع الورقة مستوية في ضوء جيد واجعلها تملأ الصورة. صفحتان أقرب إلى خطك من صفحة واحدة، والحد الأقصى خمس. يحتفظ البرنامج بما تعلّمه فقط، لا بالصور.",
+    photoHelp: "اختر صورة لأي صفحة كتبتها بيدك {language}، وسيقرؤها البرنامج ويتعلّم حروفك. ضع الورقة مستوية في ضوء جيد واجعلها تملأ الصورة. صفحتان أقرب إلى خطك من صفحة واحدة، والحد الأقصى خمس. يحتفظ البرنامج بما تعلّمه فقط، لا بالصور.",
     noPage: "ليست لديك صفحة مكتوبة؟",
-    writeHelp: "انسخ هذا النص بيدك بقلم داكن على ورق أبيض غير مسطّر، ثم أضف صورته. فيه كل أشكال الحروف، وابدأ سطرًا جديدًا حيث تشاء.",
+    in_ar: "بالعربية",
+    in_en: "بالإنجليزية",
+    in_ur: "بالأردية",
+    writeHelp_en: "انسخ هذا النص بيدك بقلم داكن على ورق أبيض غير مسطّر، ثم أضف صورته. فيه كل الحروف الإنجليزية الصغيرة والكبيرة وكل الأرقام، وابدأ سطرًا جديدًا حيث تشاء.",
+    writeHelp_ar: "انسخ هذا النص بيدك بقلم داكن على ورق أبيض غير مسطّر، ثم أضف صورته. فيه كل أشكال الحروف، وابدأ سطرًا جديدًا حيث تشاء.",
     fromPhoto: "ما هو مكتوب فيها (يقرؤه البرنامج)",
+    writeHelp_ur: "انسخ هذا النص بيدك بقلم داكن على ورق أبيض غير مسطّر، ثم أضف صورته. فيه كل أشكال الحروف الأردية، وابدأ سطرًا جديدًا حيث تشاء.",
     suggestedText: "النص المقترح",
     choosePhotos: "اختر الصور",
     pageNumber: "الصفحة {number}",
@@ -357,7 +367,7 @@ const STRINGS = {
     nameExample: "خط يدي",
     save: "حفظ",
     tryAgain: "استعمل صورًا أخرى",
-    saved: "حُفظ «{name}»، ويُستعمل عندما تكتب بالعربية.",
+    saved: "حُفظ «{name}»، ويُستعمل عندما تكتب {language}.",
     manageTitle: "خطوطي",
     noneSaved: "لا توجد خطوط محفوظة بعد.",
     pageCount: "الصفحات: {count}",
@@ -481,8 +491,8 @@ const STRINGS = {
       picture_too_small: "الصورة صغيرة ولا تظهر فيها تفاصيل الخط. استعمل صورة لا يقل طولها عن ٨٠٠ بكسل.",
       blank_page: "لا توجد كتابة في هذه الصفحة. استعمل قلمًا داكنًا وضوءًا جيدًا واجعل الورقة تملأ الصورة.",
       not_handwriting: "لا تبدو هذه الصورة صفحة مكتوبة بخط اليد.",
-      text_mismatch: "المكتوب في الصفحة لا يطابق نصها. تأكد من أن النص كامل وبالترتيب نفسه.",
-      unreadable_page: "تعذّرت قراءة هذه الصفحة. استعمل صورة واضحة جيدة الإضاءة لصفحة عربية، أو اكتب ما فيها.",
+      text_mismatch: "المكتوب في الصفحة لا يطابق نصها. تأكد من أن الصفحة مكتوبة {language} وأن النص كامل وبالترتيب نفسه.",
+      unreadable_page: "تعذّرت قراءة هذه الصفحة {language}. اختر صفحة مكتوبة {language}، أو اختر لغة أخرى. إذا كانت اللغة صحيحة فاستعمل صورة واضحة جيدة الإضاءة، أو اكتب ما في الصفحة.",
       learning_stopped: "توقف التعلّم لأن الصفحة لم تستجب. حاول مرة أخرى.",
       learning_failed: "تعذّر تعلّم الخط من هذه الصفحات. جرّب صورة أوضح بإضاءة جيدة.",
       not_found: "هذا الخط لم يعد موجودًا.",
@@ -515,7 +525,8 @@ export function t(key, values = {}) {
 // English server errors come with their own text; the page only translates them.
 export function explain(problem) {
   const known = STRINGS[language].errors[problem.code];
-  const message = known?.replace("{limit}", () => localNumber(problem.limit)) ?? problem.message;
+  const message = known?.replace("{limit}", () => localNumber(problem.limit))
+    .replaceAll("{language}", () => t(`in_${problem.language ?? "ar"}`)) ?? problem.message;
   return problem.page ? t("onPage", { number: localNumber(problem.page), message }) : message;
 }
 

@@ -76,10 +76,12 @@ export class Saved {
 
   // --- Handwritings
 
-  // Every saved handwriting, oldest first: [{ id, name, created, pages }], `created` in seconds as on the server.
+  // Every saved handwriting, oldest first: [{ id, name, created, pages, language }], `created` in seconds as on
+  // the server.
   async handwritings() {
     const all = await this.run([HANDWRITINGS], "readonly", (store) => store.getAll());
-    return all.sort((a, b) => a.created - b.created);
+    return all.map((one) => ({ language: "ar", ...one })) // before Urdu, none said it
+      .sort((a, b) => a.created - b.created);
   }
 
   async handwriting(id) {
@@ -96,8 +98,8 @@ export class Saved {
   }
 
   // Keep a new handwriting. The caller has checked `profile` and `ink` with readProfile().
-  async add({ name, pages, created = Date.now() / 1000, profile, ink }) {
-    const details = { id: newId(), name: cleanName(name), created, pages };
+  async add({ name, pages, language = "ar", created = Date.now() / 1000, profile, ink }) {
+    const details = { id: newId(), name: cleanName(name), created, pages, language };
     await this.run([HANDWRITINGS, FILES], "readwrite", (handwritings, files) => {
       handwritings.add(details);
       files.add({ id: details.id, profile, ink });
@@ -110,10 +112,10 @@ export class Saved {
   async addAll(handwritings, words) {
     const added = [];
     const known = await this.handwritings();
-    for (const { name, pages, created, profile, ink } of handwritings) {
+    for (const { name, pages, created, language = "ar", profile, ink } of handwritings) {
       const same = known.filter((one) => one.created === created);
       const isHere = (await Promise.all(same.map((one) => this.files(one.id)))).some((files) => isSame(files.ink, ink));
-      if (!isHere) added.push({ details: { id: newId(), name: cleanName(name), created, pages }, profile, ink });
+      if (!isHere) added.push({ details: { id: newId(), name: cleanName(name), created, pages, language }, profile, ink });
     }
     const [all, news] = joined(await this.words(), words);
     await this.run([HANDWRITINGS, FILES, SETTINGS], "readwrite", (hands, files, settings) => {

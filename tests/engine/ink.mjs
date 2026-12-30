@@ -52,16 +52,18 @@ const modes = {
   },
 
   characters() {
-    const found = { space: [], alnum: [], writable: [], unseen: [], leftToRight: [], cleaned: [] };
+    const found = { space: [], alnum: [], writable: [], writableInUrdu: [], unseen: [], leftToRight: [], cleaned: [], cleanedInUrdu: [] };
     for (let code = 0; code < 0x110000; code++) {
       if (code >= 0xd800 && code < 0xe000) continue;
       const c = String.fromCodePoint(code);
       if (hasSpace(c)) found.space.push(code);
       if (isAlnum(c)) found.alnum.push(code);
       if (isWritable(c)) found.writable.push(code);
+      if (isWritable(c, "ur")) found.writableInUrdu.push(code);
       if (tidy(`a${c}b`) === "ab") found.unseen.push(code);
       if (!/\p{L}/u.test(c) && orderOnPaper([c, c], font.runsLeftToRight)[0] === 1) found.leftToRight.push(code);
       if (clean(c) !== c) found.cleaned.push([code, clean(c)]);
+      if (clean(c, "ur") !== c) found.cleanedInUrdu.push([code, clean(c, "ur")]);
     }
     return found;
   },

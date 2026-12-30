@@ -25,7 +25,7 @@ In the group `setup` of `pyproject.toml`, which the group `dev` includes. The se
 | Dependency | Why | Licence |
 |---|---|---|
 | torch, CPU build | Converts the downloaded handwriting reader and the harakat model. Comes from the `pytorch-cpu` index, which leaves out several GB of CUDA libraries | BSD-3-Clause |
-| onnx | torch needs it to write the converted reader. Brings ml-dtypes (Apache 2.0) | Apache 2.0 |
+| onnx | torch needs it to write the converted reader, and the English reader is made smaller with it. Brings ml-dtypes (Apache 2.0) | Apache 2.0 |
 
 ## Fonts and models
 
@@ -34,6 +34,10 @@ In the group `setup` of `pyproject.toml`, which the group `dev` includes. The se
 | Playpen Sans Arabic, in `khatt/handwriting/fonts/` | Letters that the user's page does not contain | SIL OFL 1.1 |
 | Model `rakansuliman/arabic-htr-small`, 81 MB, downloaded once and converted to `reader.onnx` by `uv run python -m khatt.handwriting.download` | Finds the letters on the user's page | **No licence stated.** Private use only for now; must not be redistributed |
 | The same reader with 16-bit weights, 38 MB to download, in `models/browser-learning/` (not in git), made by `browser/learning/build.py` | Finds the letters when a handwriting is learned in the browser | As above: only behind the login |
+| Model PP-OCRv6 small recognition (`PaddlePaddle/PP-OCRv6_small_rec_onnx`), 21 MB, downloaded once and made into `models/handwriting/english-reader/reader.onnx` (6.1 MB: English letters only, 16-bit weights) by `uv run python -m khatt.handwriting.download` | Finds the letters on a page in English | Apache 2.0 |
+| Model `loay/pg-ocr-urdu-v1`, 16-bit weights, 36 MB, downloaded once to `models/handwriting/urdu-reader/` by `uv run python -m khatt.handwriting.download` | Finds the letters on a page in Urdu | Apache 2.0; its author does not name the training data |
+| Word list `khatt/handwriting/common_words_urdu.txt`, common words counted in NUST-UHWR (its author to confirm), and everyday ones | Trial words when an Urdu handwriting is learned | The data set is CC BY 4.0 |
+| Word list `khatt/handwriting/english/words.txt`, 64,268 words, made by `tools/make_english_words.py` from 12dicts 6.0.2 (`3of6all.txt`) and own names | Corrects what the reader sees on a page in English | Public domain, stated by its author Alan Beale |
 | Model Ichkil v0.3.0 (`ichkil/ichkil`), 22 MB, installed by `uv run python -m khatt.harakat.setup` | Adds harakat | MIT, stated by its author. Part of its training text is non-commercial: see `docs/tickets/H2.md` |
 | Two recordings in `web/engine/samples/`, from Google's FLEURS | Speech for the device test page | CC BY 4.0 |
 

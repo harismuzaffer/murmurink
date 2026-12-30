@@ -8,7 +8,7 @@ import numpy as np
 from khatt.handwriting import HandwritingMethod, PageProblem
 from khatt.server.handwritings import Handwritings, clean_name, new_id
 from khatt.server.inker import Inker
-from khatt.server.problems import MESSAGES, Problem
+from khatt.server.problems import LANGUAGE_NAMES, MESSAGES, Problem
 from khatt.server.uploads import decode_page
 
 log = logging.getLogger(__name__)
@@ -27,8 +27,9 @@ class Job:
     The photos and their texts are only here until learning ends, well or badly; they are never stored.
     """
 
-    def __init__(self, files: list[bytes], texts: list[str]):
+    def __init__(self, files: list[bytes], texts: list[str], language: str = "ar"):
         self.id = new_id()
+        self.language = language  # of the pages
         self.files = files
         self.texts = texts
         self.page_count = len(files)
@@ -77,10 +78,10 @@ class Learning:
         self.job: Job | None = None
         self.task: asyncio.Task | None = None
 
-    def start(self, files: list[bytes], texts: list[str]) -> Job:
+    def start(self, files: list[bytes], texts: list[str], language: str = "ar") -> Job:
         """Start learning in the background."""
         self.discard()
-        self.job = Job(files, texts)
+        self.job = Job(files, texts, language)
         self.task = asyncio.create_task(self.run(self.job))
         return self.job
 
@@ -128,7 +129,7 @@ class Learning:
                 if problem.code not in MESSAGES:
                     log.error("The handwriting method reported an unknown problem: %s", problem.code)
                 code = problem.code if problem.code in MESSAGES else "learning_failed"
-                job.problem = Problem(code, page=problem.page)
+                job.problem = Problem(code, page=problem.page, language=LANGUAGE_NAMES.get(job.language, ""))
             except FileNotFoundError:
                 log.exception("The handwriting reader is missing")
                 job.problem = Problem("reader_missing", 500)
@@ -145,7 +146,7 @@ class Learning:
 
     def learn(self, job: Job):
         """Runs in a thread, because decoding and learning are slow."""
-        return self.method.learn(job.take_pages(), job.texts, job.report)
+        return self.method.learn(job.take_pages(), job.texts, job.report, job.language)
 
     async def save(self, job_id: str, name: str) -> dict:
         """Save the learned handwriting under a name, once."""

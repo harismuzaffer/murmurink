@@ -14,7 +14,8 @@ export class DeviceSocket {
     this.parts = parts;
     this.readyState = WebSocket.CONNECTING;
     this.waiting = []; // messages of the page, until the recogniser is ready
-    this.inks = new Map(); // by text and seed; null: could not be drawn
+    this.hands = {}; // language: the handwriting that its words are drawn in
+    this.inks = new Map(); // by language, text and seed; null: could not be drawn
     this.drawing = new Map(); // { promise, stop } of the words that are being drawn
     this.state = null; // the newest transcript: { settled, newest, times, languages, language, isFinal, isBehind }
     this.finished = 0; // so many first words are settled and out with their last ink: they are never looked at again
@@ -48,8 +49,10 @@ export class DeviceSocket {
   }
 
   async start(message) {
-    const { type, handwriting = null, language = ARABIC, harakat = false, fixes = true, notice = false } = JSON.parse(message);
-    const isRight = type === "start" && (handwriting === null || typeof handwriting === "string")
+    const order = JSON.parse(message);
+    const { type, language = ARABIC, harakat = false, fixes = true, notice = false } = order ?? {};
+    const hands = handsOf(order);
+    const isRight = type === "start" && hands
       && [harakat, fixes, notice].every((wish) => typeof wish === "boolean");
     const { languages, harakat: canMark } = isRight ? await this.parts.abilities() : {};
     if (!isRight || !languages.includes(language)) {
@@ -59,9 +62,11 @@ export class DeviceSocket {
     if (this.readyState !== WebSocket.OPEN) return;
     this.language = language; // of the words, unless the recogniser says another one
     const mayBeArabic = language === ARABIC || notice;
-    this.handwriting = mayBeArabic ? handwriting : null; // it has only the Arabic letters
-    if (this.handwriting !== null) {
-      this.parts.inker.open(this.handwriting).catch((error) => this.parts.log("No ink for this recording", error));
+    // Without `notice` no word will need the others. That of the spoken language is read first.
+    this.hands = notice ? hands : language in hands ? { [language]: hands[language] } : {};
+    const isOther = ([one]) => Number(one !== language);
+    for (const [one, hand] of Object.entries(this.hands).sort((a, b) => isOther(a) - isOther(b))) {
+      this.parts.inker.open(hand).catch((error) => this.parts.log(`No ink for the words in "${one}"`, error));
     }
     const [engine, ownWords] = await Promise.all([this.parts.speechFor(language, notice), this.parts.ownWords()]);
     if (this.readyState !== WebSocket.OPEN) return;
@@ -159,15 +164,15 @@ export class DeviceSocket {
     this.sent = this.sent.slice(finished.length);
   }
 
-  // Words of other languages than Arabic get no ink: a handwriting has only some of their letters, and a mix of ink and font
-  // looks untidy.
+  // Words of a language without a handwriting get no ink: that of another one has only some of their letters, and a mix of ink
+  // and font looks untidy.
   hasInk({ language }) {
-    return this.handwriting !== null && language === ARABIC;
+    return language in this.hands;
   }
 
   // Starts drawing missing words and waits a moment for them.
   async draw(words) {
-    if (this.handwriting === null) return;
+    if (!Object.keys(this.hands).length) return;
     const wanted = new Map(words.filter((word) => this.hasInk(word)).map((word) => [keyOf(word), word]));
     for (const [key, { stop }] of this.drawing) {
       if (wanted.has(key)) continue;
@@ -180,11 +185,11 @@ export class DeviceSocket {
     await Promise.race([deadline, Promise.all([...this.drawing.values()].map(({ promise }) => promise))]);
   }
 
-  drawWord(key, { text, seed }) {
+  drawWord(key, word) {
     const control = new AbortController();
     const job = { stop: () => control.abort() };
     this.drawing.set(key, job);
-    job.promise = this.ink(text, seed, control.signal).then((ink) => {
+    job.promise = this.ink(word, control.signal).then((ink) => {
       if (this.drawing.get(key) !== job) return;
       this.drawing.delete(key);
       this.inks.set(key, ink);
@@ -193,10 +198,10 @@ export class DeviceSocket {
   }
 
   // The ink of a word, or null if it cannot be drawn: then it stays in the standard font.
-  async ink(text, seed, signal) {
-    if (this.handwriting === null) return null;
+  async ink({ text, seed, language }, signal) {
+    if (!this.hasInk({ language })) return null;
     try {
-      return await this.parts.inker.draw(this.handwriting, text, seed, { isUrgent: true, signal });
+      return await this.parts.inker.draw(this.hands[language], text, seed, { isUrgent: true, signal });
     } catch (error) {
       if (!signal?.aborted) this.parts.log("Drawing a word failed", error);
       return null;
@@ -249,7 +254,7 @@ export class DeviceSocket {
     const language = message.type === "fix" ? this.state.languages?.[message.from] ?? this.language : ARABIC;
     const words = [];
     for (const { seed, ...word } of message.words) {
-      words.push({ ...word, ink: language === ARABIC ? await this.ink(word.text, seed) : null });
+      words.push({ ...word, ink: await this.ink({ text: word.text, seed, language }) });
     }
     this.answer({ ...message, words });
   }
@@ -285,5 +290,12 @@ export class DeviceSocket {
   }
 }
 
-const keyOf = ({ text, seed }) => `${seed} ${text}`;
+// The handwriting for each language, or null if the start message is wrong. An older page names only the one for Arabic.
+function handsOf(order) {
+  const { handwriting = null, handwritings = handwriting === null ? {} : { [ARABIC]: handwriting } } = order ?? {};
+  const isRight = handwritings && typeof handwritings === "object" && Object.values(handwritings).every((hand) => typeof hand === "string");
+  return isRight ? handwritings : null;
+}
+
+const keyOf = ({ text, seed, language }) => `${language} ${seed} ${text}`;
 const isSame = (a, b) => a.text === b.text && a.settled === b.settled && a.language === b.language && a.ink?.src === b.ink?.src;

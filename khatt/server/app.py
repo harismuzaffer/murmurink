@@ -56,6 +56,7 @@ QUIET_SECONDS = 180  # without a word, after which somebody else may have the tu
 ENGINE = web.AppKey("engine", SpeechEngine)
 FIXER = web.AppKey("fixer", Fixer)
 HARAKAT = web.AppKey("harakat", Harakat)
+METHOD = web.AppKey("method", HandwritingMethod)
 PLACES = web.AppKey("places", Places)
 TURNS = web.AppKey("turns", Turns)
 SITE = web.AppKey("site", str)  # public name behind an HTTPS proxy, or empty
@@ -76,6 +77,7 @@ def create_app(engine: SpeechEngine, method: HandwritingMethod, data: Path, site
     """
     app = web.Application(middlewares=[guard, explain_problems])
     app[ENGINE] = engine
+    app[METHOD] = method
     app[HARAKAT] = Harakat(harakat)
     app[FIXER] = Fixer(phrases, slips)
     app[SITE] = site
@@ -304,7 +306,7 @@ async def dictate(request, place):
 @routes.get("/api/abilities")
 async def abilities(request):
     """What is installed, so that the page offers nothing that cannot work."""
-    return web.json_response({"languages": request.app[ENGINE].languages(),
+    return web.json_response({"languages": request.app[ENGINE].languages(), "hands": request.app[METHOD].languages(),
                               "harakat": request.app[HARAKAT].installed(), "fixes": True,
                               "notice": request.app[ENGINE].notices()})
 
@@ -452,13 +454,15 @@ async def learn(request, place):
     turns.uploads += 1
     try:
         async with asyncio.timeout(UPLOAD_SECONDS):
-            files, texts = await read_form(request)
+            files, texts, language = await read_form(request)
     except TimeoutError as error:
         raise Problem("upload_too_slow", 408) from error
     finally:
         turns.uploads -= 1
+    if language not in request.app[METHOD].languages():
+        raise Problem("bad_request")  # the page offers only what /api/abilities names
     turns.check_learning(account)  # somebody may have started during the upload
-    return web.json_response(place.learning.start(files, texts).as_dict(), status=202)
+    return web.json_response(place.learning.start(files, texts, language).as_dict(), status=202)
 
 
 @routes.get("/api/learn/{id}")

@@ -10,19 +10,20 @@ from khatt.handwriting.letters import every_form
 from khatt.handwriting.samples import Hand, Repair, Sample
 
 RUNS = "محمد سلام كتاب بيت على لا الشمس يكتب صديق جميل ثم نحن في الله ينتظر مدرسة تفاحة".split()
+URDU_RUNS = "پاکستان ہے گھر ٹوپی چھوٹی لڑکی میں نہیں بہت کتابیں یہ گاڑی".split()
 
 
-def made_hand(number: int) -> ImitatedHand:
+def made_hand(number: int, language: str = "ar") -> ImitatedHand:
     """A handwriting with letters and runs of its own, joints that do not fit, wide gaps and repairs."""
     chance = random.Random(number)
     stroke = chance.uniform(2.5, 7)
     size = chance.uniform(0.2, 0.5), chance.uniform(0.2, 0.45)
     gaps = {"letter": [chance.gauss(3, 4) for _ in range(chance.choice([2, 40]))],
             "word": [chance.gauss(22, 9) for _ in range(chance.choice([3, 60]))]}
-    hand = Hand(stroke, size[1] * 420, chance.uniform(40, 130), size, gaps, {}, sway=chance.uniform(0, 5))
-    own = [change(hand.font_sample(letter), chance) for letter in chance.choices(every_form(), k=150)]
-    own += [change(as_run(hand, word), chance) for word in RUNS for _ in range(2) if as_run(hand, word)]
-    own += [hand.font_sample(letter) for letter in every_form()[::9]]
+    hand = Hand(stroke, size[1] * 420, chance.uniform(40, 130), size, gaps, {}, sway=chance.uniform(0, 5), language=language)
+    own = [change(hand.font_sample(letter), chance) for letter in chance.choices(every_form(language), k=150)]
+    own += [change(as_run(hand, word), chance) for word in (RUNS if language == "ar" else URDU_RUNS) for _ in range(2) if as_run(hand, word)]
+    own += [hand.font_sample(letter) for letter in every_form(language)[::9]]
     for sample in own:
         hand.samples.setdefault(sample.letters, []).append(sample)
     hand.repairs["محمد"] = Repair(own[:3], [own[4].letters[0]])
@@ -32,7 +33,7 @@ def made_hand(number: int) -> ImitatedHand:
 
 def as_run(hand: Hand, word: str) -> Sample | None:
     """The first letters of a word as one sample, as if they had been cut out of a page together."""
-    drawing = draw_word(Hand(hand.stroke, 90, 60, hand.font_size, {"letter": [], "word": []}, {}, font=hand.font), word, 0)
+    drawing = draw_word(Hand(hand.stroke, 90, 60, hand.font_size, {"letter": [], "word": []}, {}, font=hand.font, language=hand.language), word, 0)
     letters = tuple(letter for sample in drawing.samples for letter in sample.letters)
     if len(letters) < 2 or any(letter.joined_right != (i > 0) for i, letter in enumerate(letters)):
         return None  # more than one connected group

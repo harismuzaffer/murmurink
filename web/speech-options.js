@@ -18,7 +18,7 @@ export class SpeechOptions {
   constructor(menu, switches, { onChange, onOwnWords, onAdd }) {
     this.menu = menu;
     this.switches = switches;
-    this.abilities = { languages: ["ar"], harakat: false, fixes: false, notice: false, downloads: {} };
+    this.abilities = { languages: ["ar"], hands: ["ar"], harakat: false, fixes: false, notice: false, downloads: {} };
     this.chosen = remembered();
     this.noticed = null;
     this.translate();
@@ -46,9 +46,10 @@ export class SpeechOptions {
     }
   }
 
+  // `hands` are the languages whose handwriting can be learned.
   // `downloads`: only without a server, the bytes of each language that the browser does not have yet.
-  allow({ languages, harakat, fixes = false, notice = false, downloads = {} }) {
-    this.abilities = { languages: languages.filter((one) => one in LANGUAGES), harakat, fixes, notice, downloads };
+  allow({ languages, hands = ["ar"], harakat, fixes = false, notice = false, downloads = {} }) {
+    this.abilities = { languages: languages.filter((one) => one in LANGUAGES), hands, harakat, fixes, notice, downloads };
     this.order = null;
     this.translate();
   }

@@ -14,12 +14,20 @@ pub const VOICE: &str = "silero_vad.onnx";
 pub const DETECTOR: &str = "tinylid.bin";
 pub const HARAKAT: &str = "harakat.bin";
 pub const CHARACTERS: &str = "characters.json";
-pub const READER: &str = "learning-reader.bin";
-pub const LETTERS: &str = "learning-letters.txt";
+/// Languages whose handwriting can be learned, and the reader of each with its letters. English will come here.
+const READERS: [(&str, &str, &str); 2] = [
+    ("ar", "learning-reader.bin", "learning-letters.txt"),
+    ("ur", "learning-reader-ur.bin", "learning-letters-ur.txt"),
+];
 pub const FONT: &str = "learning-font.bin";
 
 pub fn pack_of(language: &str) -> Option<&'static str> {
     PACKS.iter().find(|(one, _)| *one == language).map(|(_, pack)| *pack)
+}
+
+/// The files with the reader for a language and with its letters.
+pub fn reader_of(language: &str) -> Option<(&'static str, &'static str)> {
+    READERS.iter().find(|(one, ..)| *one == language).map(|(_, reader, letters)| (*reader, *letters))
 }
 
 /// Where the models are.
@@ -57,10 +65,12 @@ impl Files {
     pub fn abilities(&self) -> Value {
         let all = |names: &[&str]| names.iter().all(|name| self.part(name).is_ok());
         let languages: Vec<&str> = PACKS.iter().filter(|(_, pack)| all(&[pack, VOICE])).map(|(language, _)| *language).collect();
+        let hands: Vec<&str> = READERS.iter().filter(|(_, reader, letters)| all(&[reader, letters, FONT])).map(|(language, ..)| *language).collect();
         json!({
             "harakat": all(&[HARAKAT, CHARACTERS]),
             "notice": languages.len() > 1 && all(&[DETECTOR]),
-            "learning": all(&[READER, LETTERS, FONT]),
+            "learning": !hands.is_empty(),
+            "hands": hands,
             "languages": languages,
         })
     }

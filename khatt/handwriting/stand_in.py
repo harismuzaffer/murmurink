@@ -32,19 +32,21 @@ class FontProfile:
 
     line_height = FONT_SIZE * 2.0
 
-    def __init__(self, font_path):
+    def __init__(self, font_path, language="ar"):
+        self.language = language
         self.font_path = str(font_path)
         self.font = ImageFont.truetype(self.font_path, FONT_SIZE, layout_engine=ImageFont.Layout.RAQM)
 
     def draw_word(self, word, seed):
         """Draw a word; the seed changes its tilt a little."""
         tilt = random.Random(zlib.crc32(f"{word}|{seed}".encode())).uniform(-2.5, 2.5)
-        advance = self.font.getlength(word, direction="rtl")
+        direction = "ltr" if self.language == "en" else "rtl"
+        advance = self.font.getlength(word, direction=direction)
         ascent, descent = self.font.getmetrics()
         size = (int(advance) + 2 * MARGIN, ascent + descent + 2 * MARGIN)
         baseline = ascent + MARGIN
         mask = Image.new("L", size)
-        ImageDraw.Draw(mask).text((MARGIN, baseline), word, fill=255, font=self.font, anchor="ls", direction="rtl")
+        ImageDraw.Draw(mask).text((MARGIN, baseline), word, fill=255, font=self.font, anchor="ls", direction=direction)
         mask = mask.rotate(tilt, Image.Resampling.BILINEAR, center=(size[0] / 2, baseline))
         left, top, right, bottom = mask.getbbox() or (0, 0, 1, 1)
         mask = mask.crop((left, top, right, bottom))
@@ -56,10 +58,15 @@ class FontProfile:
 
     def save(self, folder):
         """Write the profile into an existing folder."""
-        (Path(folder) / "profile.json").write_text(json.dumps({"font": self.font_path}))
+        (Path(folder) / "profile.json").write_text(json.dumps({"font": self.font_path, "language": self.language}))
 
 
-def learn(pages, texts, progress):
+def languages():
+    """All that the page knows."""
+    return ["ar", "en", "ur"]
+
+
+def learn(pages, texts, progress, language="ar"):
     """Wait a little, as the real method does, then pick a font from the look of the pages."""
     for number, page in enumerate(pages, start=1):
         if float(page.max()) - float(page.min()) < BLANK_CONTRAST:
@@ -72,9 +79,10 @@ def learn(pages, texts, progress):
     installed = [font for font in FONTS if Path(font).exists()]
     if not installed:
         raise RuntimeError("The stand-in handwriting found none of its fonts on this computer")
-    return FontProfile(installed[zlib.crc32(b"".join(page.tobytes() for page in pages)) % len(installed)])
+    return FontProfile(installed[zlib.crc32(b"".join(page.tobytes() for page in pages)) % len(installed)], language)
 
 
 def load(folder):
     """Read a profile written by `FontProfile.save`."""
-    return FontProfile(json.loads((Path(folder) / "profile.json").read_text())["font"])
+    saved = json.loads((Path(folder) / "profile.json").read_text())
+    return FontProfile(saved["font"], saved.get("language", "ar"))

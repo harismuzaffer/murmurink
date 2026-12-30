@@ -14,10 +14,12 @@ mod profile;
 mod reader;
 mod samples;
 mod threads;
+mod urdu;
 mod vision;
 
 use font::BaseFont;
 use learning::Learner;
+use letters::Language;
 use network::Network;
 use page::Intake;
 pub use profile::Profile;
@@ -56,21 +58,35 @@ impl Photo {
     }
 }
 
-/// Learns one handwriting. The weights of the reader (41 MB) are lent to it, so that they are in memory only once.
+/// A network and the letters that it reads, as browser/learning/build.py wrote them.
+pub struct ReaderFiles {
+    pub language: String, // "ar" or "ur"
+    pub weights: Vec<u16>,
+    pub letters: String,
+}
+
+/// Learns one handwriting. The weights of the readers (up to 41 MB) are lent to it, so that they are in memory only once.
 pub struct Learning {
     learner: Learner,
-    _weights: Vec<u16>, // after `learner`, because fields are dropped in this order
+    _weights: Vec<Vec<u16>>, // after `learner`, because fields are dropped in this order
 }
 
 impl Learning {
-    /// Takes the files that browser/learning/build.py describes. None if they do not fit this program.
-    pub fn new(weights: Vec<u16>, letters: &str, font: &[i16]) -> Option<Learning> {
-        // SAFETY: the numbers of a Vec stay where they are when it moves, they never change, and `learner`, their only user,
-        // is dropped first and never leaves this struct.
-        let lent: &'static [u16] = unsafe { std::slice::from_raw_parts(weights.as_ptr(), weights.len()) };
-        let network = Network::new(lent, letters.chars().count() + 1)?; // number 0 means "no letter"
-        let learner = Learner::new(Reader::new(network, letters), BaseFont::new(font)?);
-        Some(Learning { learner, _weights: weights })
+    /// `pages` reads the pages. `writes` is for a hand that shall write another language than theirs. None if the files do
+    /// not fit this program, or if the one cannot be learned from the other.
+    pub fn new(pages: ReaderFiles, writes: Option<ReaderFiles>, font: &[i16]) -> Option<Learning> {
+        let mut kept = Vec::new();
+        let mut open = |files: ReaderFiles| {
+            // SAFETY: the numbers of a Vec stay where they are when it moves, they never change, and `learner`, their only user,
+            // is dropped first and never leaves this struct.
+            let lent: &'static [u16] = unsafe { std::slice::from_raw_parts(files.weights.as_ptr(), files.weights.len()) };
+            kept.push(files.weights);
+            // The learning of English will begin here: `language` tells which kind it is.
+            Reader::new(Language::named(&files.language)?, Network::new(lent)?, &files.letters)
+        };
+        let reader = open(pages)?;
+        let writer = match writes { Some(files) => Some(open(files)?), None => None };
+        Some(Learning { learner: Learner::new(reader, writer, BaseFont::new(font)?)?, _weights: kept })
     }
 
     /// Reads a page and takes its letters apart. `text` is what it says, or "". `report` gets the share that is done.
@@ -83,4 +99,10 @@ impl Learning {
         let mut hand = self.learner.finish(report)?;
         Ok(profile::write(&mut hand, &self.learner.font))
     }
+}
+
+/// Runs a network on one line, for the tests: what it makes of a picture that is `height` rows high, of which `writing` columns
+/// are not padding. Log-probabilities, one row per step. None if the file is damaged.
+pub fn run_network(weights: Vec<u16>, line: Vec<f32>, height: usize, writing: usize) -> Option<Vec<f32>> {
+    Some(Network::new(weights.leak())?.scores(line, height, writing))
 }

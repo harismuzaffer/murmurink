@@ -34,7 +34,7 @@ goes on), `stopped`, and those of learning in `docs/tickets/O2.md`.
 
 | To the engine | Answer |
 |---|---|
-| `abilities` | `{languages, harakat, notice, learning}`, by the files that are there |
+| `abilities` | `{languages, harakat, notice, learning, hands}`, by the files that are there; `hands`: the languages whose handwriting can be learned |
 | `load` `language` | `{ms, memory}`. Otherwise a language is loaded when it is first needed |
 | `unload` | gives the memory of speech back |
 | `start` `recording`, `language`, `expected`, `pace`; with `others` (`{en:[…],ur:[…]}`) it follows the speaker | |
@@ -44,7 +44,7 @@ goes on), `stopped`, and those of learning in `docs/tickets/O2.md`.
 | `cancel` | |
 | `load-harakat` | the number of each character |
 | `marks` `texts`: lists of these numbers | lists of marks |
-| `learn` `texts`, one for each page | `progress` with `share`, then `{profile, places, ink}` (`ink` as base64) |
+| `learn` `texts`, one for each page; `language` of the pages (`ar` or `ur`; without it `ar`), `writes` if the hand shall write another one | `progress` with `share`, then `{profile, places, ink}` (`ink` as base64) |
 | `page` `height`, `width`; then again and again `rows` and an ArrayBuffer with whole grey rows | |
 | `read`: all photos are there | |
 | `stop-learning` | |

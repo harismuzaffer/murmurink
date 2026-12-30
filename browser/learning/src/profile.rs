@@ -1,6 +1,6 @@
 //! Writes a learned hand as khatt/handwriting/imitation.py saves it: profile.json, and the ink that goes into ink.npz.
 use crate::font::BaseFont;
-use crate::letters::Letter;
+use crate::letters::{Language, Letter};
 use crate::samples::{Edge, Hand, Sample};
 use std::fmt::Write;
 
@@ -31,10 +31,14 @@ pub fn write(hand: &mut Hand, font: &BaseFont) -> Profile {
         format!("{}: {{\"samples\": {samples}, \"letters\": {}}}", quoted(word), letters(&repair.letters))
     }).collect::<Vec<_>>().join(", ");
     let numbers = |some: &[f64]| list(some.iter().map(|v| format!("{v:?}")));
+    let language = match hand.language {
+        Language::Arabic => "", // as before there were others
+        Language::Urdu => ", \"language\": \"ur\"",
+    };
     let mut text = String::new();
     let _ = write!(text, "{{\"version\": {VERSION}, \"stroke\": {:?}, \"line_height\": {:?}, \"darkness\": {:?}, \
         \"font_size\": {}, \"gaps\": {{\"letter\": {}, \"word\": {}}}, \"sway\": {:?}, \"samples\": {samples}, \
-        \"repairs\": {{{repairs}}}}}", hand.stroke, hand.line_height, hand.darkness,
+        \"repairs\": {{{repairs}}}{language}}}", hand.stroke, hand.line_height, hand.darkness,
         numbers(&[hand.font_size.0, hand.font_size.1]), numbers(&hand.letter_gaps.all), numbers(&hand.word_gaps.all), hand.sway);
     Profile { text, places, ink }
 }

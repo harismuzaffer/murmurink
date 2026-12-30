@@ -13,7 +13,7 @@ import { NativeSpeech } from "./native-speech.js";
 let known = null; // a promise of the abilities
 let harakat = null; // the model is loaded when it is first needed
 
-// { languages, harakat, notice, learning }
+// { languages, harakat, notice, learning, hands }
 export function abilities() {
   known ??= appBridge().ask("abilities").catch((error) => {
     known = null;

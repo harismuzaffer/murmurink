@@ -2,12 +2,13 @@
 import { api } from "./backend.js";
 import { choiceGroup, closeChoice } from "./choices.js";
 import { attempt, find, make, setUpDialog, showProblem } from "./dialogs.js";
-import { drawSample } from "./word.js";
-import { PASSAGE } from "./passages.js";
+import { directionIn, drawSample } from "./word.js";
+import { PASSAGES } from "./passages.js";
 import { Problem } from "./problem.js";
 import { backupName, saveFile } from "./save-file.js";
 import { LANGUAGES } from "./speech-options.js";
 import { localNumber, localPercent, t } from "./strings.js";
+import { languageOf } from "./styles.js";
 
 const MAX_PAGES = 5; // the same limits as in khatt/server/uploads.py
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -16,19 +17,19 @@ const ASK_AGAIN = 5 * 60 * 1000; // ms; the server drops a preview after half an
 const FROM_PHOTO = "photo"; // Khatt reads the page itself
 const SUGGESTED = "suggested";
 const OWN_TEXT = "own";
-const LEARNED = "ar"; // the only language whose letters can be learned so far
 const RENAME = 1; // places of the buttons in a row of the list
 const REMOVE = 3;
 
 export class AddDialog {
-  // onSaved(handwriting) once it is stored.
-  constructor({ onSaved }) {
-    this.onSaved = onSaved;
+  // onSaved(handwriting) once it is stored. getLanguages() says which can be learned, that of the speaker first.
+  constructor({ onSaved, getLanguages }) {
+    Object.assign(this, { onSaved, getLanguages });
     this.dialog = find("#add-dialog");
     this.steps = ["#pages-step", "#learning-step", "#preview-step"].map((id) => find(id));
     this.pages = []; // {file, address, choice, text}
     this.job = null;
     setUpDialog(this.dialog, () => this.reset());
+    find("#hand-language").addEventListener("change", ({ target }) => this.use(target.value));
     find("#photos").addEventListener("change", (event) => this.addPhotos(event.target));
     find("#pages-step").addEventListener("submit", (event) => this.submit(event, () => this.learn()));
     find("#preview-step").addEventListener("submit", (event) => this.submit(event, () => this.save()));
@@ -38,9 +39,7 @@ export class AddDialog {
 
   open() {
     showProblem(this.dialog, null);
-    find("#passage").replaceChildren(...PASSAGE.split("\n").map((line) => make("p", {}, line)));
     this.showLanguages();
-    this.showPages();
     this.showStep("#pages-step");
     this.dialog.showModal();
   }
@@ -58,11 +57,23 @@ export class AddDialog {
 
   // Says for which language the handwriting will be used, whatever language is spoken at the moment.
   showLanguages() {
-    const group = choiceGroup("hand-language", t("handLanguage"), Object.entries(LANGUAGES), LEARNED);
+    const learnable = this.getLanguages();
+    const group = choiceGroup("hand-language", t("handLanguage"), Object.entries(LANGUAGES), learnable[0]);
     for (const language of Object.keys(LANGUAGES)) {
-      if (language !== LEARNED) closeChoice(group, language, t("notYet"));
+      if (!learnable.includes(language)) closeChoice(group, language, t("notYet"));
     }
     find("#hand-language").replaceChildren(group);
+    this.use(learnable[0]);
+  }
+
+  // The pages are in this language: show its help and its text to copy.
+  use(language) {
+    this.language = language;
+    const direction = { lang: language, dir: directionIn(language) };
+    Object.assign(find("#passage"), direction).replaceChildren(...PASSAGES[language].split("\n").map((line) => make("p", {}, line)));
+    find("#photo-help").textContent = t("photoHelp", { language: t(`in_${language}`) });
+    find("#write-help").textContent = t(`writeHelp_${language}`);
+    this.showPages();
   }
 
   addPhotos(input) {
@@ -98,7 +109,7 @@ export class AddDialog {
       new Option(t("suggestedText"), SUGGESTED),
       new Option(t("ownText"), OWN_TEXT));
     choice.value = page.choice;
-    const text = make("textarea", { id: `text-${index}`, dir: "rtl", lang: "ar", value: page.text });
+    const text = make("textarea", { id: `text-${index}`, dir: directionIn(this.language), lang: this.language, value: page.text });
     const own = make("div", {}, make("label", { htmlFor: text.id }, t("ownTextLabel")), text);
     own.hidden = page.choice !== OWN_TEXT;
     choice.addEventListener("change", () => {
@@ -134,7 +145,7 @@ export class AddDialog {
     this.showStep("#learning-step");
     find("#cancel-learning").focus();
     try {
-      const started = await api.startLearning(pages);
+      const started = await api.startLearning(pages, this.language);
       if (!isCurrent()) {
         await api.discard(started.id); // cancelled during the upload
         return;
@@ -142,7 +153,7 @@ export class AddDialog {
       this.job = started.id;
       const job = await this.follow(started, isCurrent);
       if (!isCurrent()) return;
-      if (job.error) throw new Problem(job.error.code, job.error);
+      if (job.error) throw new Problem(job.error.code, { ...job.error, language: this.language });
       await this.preview(job.id);
     } catch (error) {
       if (!isCurrent()) return; // the user has already left this attempt
@@ -158,7 +169,7 @@ export class AddDialog {
     return this.pages.map(({ file, choice, text }, i) => {
       const page = i + 1;
       if (file.size > MAX_FILE_BYTES) throw new Problem("file_too_big", { page });
-      const says = { [FROM_PHOTO]: "", [SUGGESTED]: PASSAGE, [OWN_TEXT]: text }[choice];
+      const says = { [FROM_PHOTO]: "", [SUGGESTED]: PASSAGES[this.language], [OWN_TEXT]: text }[choice];
       if (choice === OWN_TEXT && !says.trim()) throw new Problem("no_text", { page });
       return { file, text: says };
     });
@@ -186,7 +197,7 @@ export class AddDialog {
     this.askForName();
     clearInterval(this.asking);
     this.asking = setInterval(() => api.learning(id).catch((error) => console.warn("The preview is gone", error)), ASK_AGAIN);
-    await drawSample(find("#sample"), (words) => api.draw(id, words));
+    await drawSample(find("#sample"), (words) => api.draw(id, words), this.language);
   }
 
   askForName() {
@@ -237,7 +248,9 @@ export class ManageDialog {
   }
 
   async showList() {
-    const rows = (await this.getList()).map((one) => this.row(one));
+    const list = await this.getList();
+    this.areMixed = new Set(list.map(languageOf)).size > 1;
+    const rows = list.map((one) => this.row(one));
     find("#saved").replaceChildren(...(rows.length ? rows : [make("li", {}, t("noneSaved"))]));
   }
 
@@ -256,7 +269,7 @@ export class ManageDialog {
   showName(row, one) {
     const name = make("span", { className: "name" },
       make("bdi", {}, one.name),
-      make("small", {}, t("pageCount", { count: localNumber(one.pages) })));
+      make("small", {}, (this.areMixed ? `${LANGUAGES[languageOf(one)]} · ` : "") + t("pageCount", { count: localNumber(one.pages) })));
     const rename = this.button(t("rename"), () => this.askName(row, one));
     const backup = this.button(t("saveBackup"), () => attempt(this.dialog, async () => {
       if (await saveFile(await api.backup(one.id), backupName(one.name))) backup.textContent = t("backupSaved");

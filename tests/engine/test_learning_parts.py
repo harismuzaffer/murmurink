@@ -22,21 +22,22 @@ def node(what: str, given: bytes) -> bytes:
     return result.stdout
 
 
-TEXTS = ["", " \n\t\n", "ذهب  نوح\r\n\r\n مع\u00a0صديق \u2028ثم", "abc", "١٢٣", "كَتَبَ عـــلى", "علی کتاب", "ﻻ ﷺ", "ا" * 5000,
+TEXTS = ["", " \n\t\n", "ذهب  نوح\r\n\r\n مع\u00a0صديق \u2028ثم", "abc", "١٢٣", "كَتَبَ عـــلى", "علی کتاب", "كيف هٰذه ایک گھڑی ٱلله ﷲ", "ﻻ ﷺ", "ا" * 5000,
          "ا" * 5001, "ا\n" * 2500, "😀 بيت", "بيت\x1cكبير\x85جدا"]
 
 
-def by_python(text: str) -> list:
+def by_python(text: str, language: str) -> list:
     """The text as learning gets it, or the code of the problem."""
     try:
         tidy = check_text(text, 3)
     except Problem as problem:
         return [problem.code, problem.page]
-    return ["\n".join(" ".join(clean(line).split()) for line in tidy.splitlines())]
+    return ["\n".join(" ".join(clean(line, language).split()) for line in tidy.splitlines())]
 
 
 def test_texts_are_checked_like_on_the_server():
-    assert json.loads(node("texts", json.dumps(TEXTS).encode())) == [by_python(text) for text in TEXTS]
+    given = [(text, language) for text in TEXTS for language in ("ar", "ur")]
+    assert json.loads(node("texts", json.dumps(given).encode())) == [by_python(*one) for one in given]
 
 
 def picture(form: str, size=(900, 700), **options) -> bytes:

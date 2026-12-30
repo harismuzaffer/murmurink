@@ -7,7 +7,7 @@ import numpy as np
 from aiohttp import web
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from khatt.server.problems import Problem
+from khatt.server.problems import LANGUAGE_NAMES, Problem
 
 MAX_PAGES = 5
 MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -15,13 +15,16 @@ MAX_TEXT_CHARACTERS = 5_000
 MAX_PIXELS = 60_000_000
 MIN_LONG_SIDE = 800
 FORMATS = ("JPEG", "PNG", "WEBP")
+# A text needs letters of the language of its page. Without them the page gets one of these problems.
+LETTERS = {"en": (r"[A-Za-z]", "text_mismatch"), "ur": (r"[\u0621-\u064a\u0671-\u06d3]", "text_mismatch")}
+ARABIC_LETTERS = (r"[\u0621-\u064a]", "no_arabic")
 
 
-async def read_form(request: web.Request) -> tuple[list[bytes], list[str]]:
-    """Read the `page` files and `text` fields of the learning form; they pair up in order."""
+async def read_form(request: web.Request) -> tuple[list[bytes], list[str], str]:
+    """Read the `page` files and `text` fields of the learning form, which pair up in order, and its `language`."""
     if request.content_type != "multipart/form-data":
         raise Problem("bad_request")
-    files, texts = [], []
+    files, texts, language = [], [], "ar"  # an older page does not say it
     try:
         async for part in await request.multipart():
             if part.name == "page":
@@ -33,6 +36,8 @@ async def read_form(request: web.Request) -> tuple[list[bytes], list[str]]:
                     raise Problem("too_many_pages")
                 raw = await read_limited(part, MAX_TEXT_CHARACTERS * 4, "text_too_long", len(texts) + 1)
                 texts.append(raw.decode("utf-8"))
+            elif part.name == "language":
+                language = (await read_limited(part, 20, "bad_request", 1)).decode("ascii")
             else:
                 raise Problem("bad_request")
     except (ValueError, AssertionError) as error:  # aiohttp's answers to a malformed form; also bad UTF-8
@@ -41,7 +46,7 @@ async def read_form(request: web.Request) -> tuple[list[bytes], list[str]]:
         raise Problem("no_pages")
     if len(files) != len(texts):
         raise Problem("bad_request")
-    return files, [check_text(text, number) for number, text in enumerate(texts, start=1)]
+    return files, [check_text(text, number, language) for number, text in enumerate(texts, start=1)], language
 
 
 async def read_limited(part, limit: int, code: str, page: int) -> bytes:
@@ -54,7 +59,7 @@ async def read_limited(part, limit: int, code: str, page: int) -> bytes:
     return bytes(data)
 
 
-def check_text(text: str, page: int) -> str:
+def check_text(text: str, page: int, language: str = "ar") -> str:
     """Return the page's text with tidy line breaks, or say what is wrong with it.
 
     An empty text is fine: the page is then read by the app itself.
@@ -65,8 +70,9 @@ def check_text(text: str, page: int) -> str:
         return ""
     if len(text) > MAX_TEXT_CHARACTERS:
         raise Problem("text_too_long", page=page)
-    if not re.search(r"[\u0621-\u064a]", text):
-        raise Problem("no_arabic", page=page)
+    letters, problem = LETTERS.get(language, ARABIC_LETTERS)
+    if not re.search(letters, text):
+        raise Problem(problem, page=page, language=LANGUAGE_NAMES.get(language, ""))
     return text
 
 

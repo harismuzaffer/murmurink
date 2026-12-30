@@ -47,15 +47,23 @@ export class LearningProgram {
     }
   }
 
-  // The reader, once the photos are unpacked: both together would take more memory than some phones give.
-  async loadReader({ reader, letters, font }) {
-    const [weights, names, shapes] = [await this.copy(reader), await this.copy(letters), await this.copy(font)];
-    const { session } = this;
-    const fits = this.exports.learning_load(session, weights, reader.size / 2, names, letters.size, shapes, font.size / 2);
-    if (!fits) throw new Error("The files of the reader do not fit the learning program");
-    // The program goes on using the weights where they are.
-    this.exports.khatt_free(names, letters.size);
-    this.exports.khatt_free(shapes, font.size);
+  // The readers, once the photos are unpacked: both together would take more memory than some phones give. The first one is
+  // for the pages; a second one if the hand shall write another language.
+  async loadReaders({ readers, font }) {
+    const { exports, session } = this;
+    const isRight = (fits) => {
+      if (!fits) throw new Error("The files of the reader do not fit the learning program");
+    };
+    for (const { language, reader, letters } of readers) {
+      const [weights, names] = [await this.copy(reader), await this.copy(letters)];
+      // The program goes on using the weights where they are.
+      isRight(this.withBytes(new TextEncoder().encode(language), (name) =>
+        exports.learning_reader(session, name, weights, reader.size / 2, names, letters.size)));
+      exports.khatt_free(names, letters.size);
+    }
+    const shapes = await this.copy(font);
+    isRight(exports.learning_font(session, shapes, font.size / 2));
+    exports.khatt_free(shapes, font.size);
   }
 
   // Copies a file into the program's memory piece by piece, so that it is never there twice.

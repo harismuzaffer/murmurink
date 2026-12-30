@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
 from khatt.handwriting import Profile, WordInk
-from khatt.handwriting.letters import ARABIC_LETTERS
+from khatt.handwriting.letters import ARABIC_LETTERS, URDU_LETTERS, clean
 from khatt.server.handwritings import Handwritings
 from khatt.server.problems import Problem
 
@@ -19,12 +19,16 @@ REMEMBERED_WORDS = 4_000
 FARSI_KAF, FARSI_YA = "ک", "ی"
 
 
-def is_writable(word: str) -> bool:
-    """Whether a handwriting has all letters of this word. It is learned from Arabic, so English and most
-    Urdu words are not: their letters would be missing, wrong or not joined."""
+def is_writable(word: str, language: str = "ar") -> bool:
+    """Whether a handwriting for this language has all letters of a word. One for Arabic cannot write English and most
+    Urdu words: their letters would be missing, wrong or not joined. One for Urdu can write most Arabic words."""
     # The same form that is drawn. It also takes ligature characters apart.
     text = unicodedata.normalize("NFKC", word)
     letters = [c for c in text if unicodedata.category(c).startswith("L") and c != "ـ"]
+    if language == "en":
+        return all("LATIN" in unicodedata.name(c, "") for c in letters)
+    if language == "ur":
+        return all(c in URDU_LETTERS for c in clean("".join(letters), "ur"))
     if letters and letters[-1] == FARSI_YA:
         return False
     return all(c in ARABIC_LETTERS or c in (FARSI_KAF, FARSI_YA) for c in letters)
@@ -79,11 +83,13 @@ class Inker:
 
     async def draw(self, handwriting: str, word: str, seed: int) -> WordInk:
         """Draw a word, or return it from memory."""
-        if not 1 <= len(word) <= MAX_WORD or any(c.isspace() for c in word) or not is_writable(word):
+        if not 1 <= len(word) <= MAX_WORD or any(c.isspace() for c in word):
             raise Problem("bad_word")
         key = (handwriting, word, seed)
         if key not in self.drawn:
             profile = await self.open(handwriting)
+            if not is_writable(word, profile.language):
+                raise Problem("bad_word")
             try:
                 ink = await asyncio.get_running_loop().run_in_executor(self.thread, profile.draw_word, word, seed)
             except ValueError as error:  # nothing in it can be drawn, for example an emoji

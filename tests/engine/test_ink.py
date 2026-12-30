@@ -25,6 +25,7 @@ import build_page_data  # noqa: E402  (found by the line above)
 
 MARKS = "\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652"
 LETTERS = "ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئٱ"
+URDU_LETTERS = "ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓءأآؤئكيىهةإٱ"  # with those that Arabic keys type
 ODD_WORDS = [
     "", " ", "a", "Khatt", "محمدx", "😀", "٢٠٢٦ً", "(نَصٌّ)", "«نصّ»،", "كـــتَاب", "َكتب", "هَٰذَا", "ﷲِ", "ﷺ", "ءَ", "ىً", "12:30", "٣٫١٤", "1.5.",
     "ا" * 60, "ا" * 61, "لَلَلَلَلَلَلَ", "شَّ" * 20, "پاکستان", "کتاب", "علی", "ﻼ", "بّّّ", "بًٌٍَُِّْ", "!!!", "...", "-", "كِتَابًا", "هُدًى", "ّ", "\u200d", "½", "②",
@@ -38,11 +39,11 @@ def node(script: str, *arguments: str, given=None):
     return json.loads(result.stdout)
 
 
-def made_up_words(chance: random.Random, count: int) -> list[str]:
+def made_up_words(chance: random.Random, count: int, letters_known: str = LETTERS) -> list[str]:
     """Words of any letters, half of them with harakat."""
     words = []
     for number in range(count):
-        letters = chance.choices(LETTERS, k=chance.randint(1, 9))
+        letters = chance.choices(letters_known, k=chance.randint(1, 9))
         if number % 2:
             letters = [c + "".join(chance.choices(MARKS, k=chance.choice([0, 1, 1, 2]))) for c in letters]
         words.append("".join(letters) + chance.choice(["", "", "", "،", ".", "؟", "٥"]))
@@ -53,9 +54,9 @@ def picture(png: bytes) -> np.ndarray:
     return cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
 
 
-def by_python(hand, word: str, seed: int):
+def by_python(hand, word: str, seed: int, language: str = "ar"):
     """What the server answers: ink, or None for a word that it does not draw."""
-    if not 1 <= len(word) <= MAX_WORD or any(c.isspace() for c in word) or not is_writable(word):
+    if not 1 <= len(word) <= MAX_WORD or any(c.isspace() for c in word) or not is_writable(word, language):
         return None
     try:
         return hand.draw_word(word, seed)
@@ -63,15 +64,15 @@ def by_python(hand, word: str, seed: int):
         return None
 
 
-@pytest.mark.parametrize("number", range(4))
-def test_the_same_ink(tmp_path, number):
-    made_hand(number).save(tmp_path)
+@pytest.mark.parametrize(("number", "language"), [(0, "ar"), (1, "ar"), (2, "ar"), (3, "ar"), (4, "ur"), (5, "ur"), (6, "ur")])
+def test_the_same_ink(tmp_path, number, language):
+    made_hand(number, language).save(tmp_path)
     hand = imitation.load(tmp_path)
     chance = random.Random(number)
-    jobs = [(word, chance.randrange(4)) for word in made_up_words(chance, 120) + ODD_WORDS + ["محمد", "في"]]
+    jobs = [(word, chance.randrange(4)) for word in made_up_words(chance, 120, LETTERS if language == "ar" else URDU_LETTERS) + ODD_WORDS + ["محمد", "في"]]
     pixels = different = 0
     for (word, seed), got in zip(jobs, node("ink.mjs", "draw", str(tmp_path), given=jobs), strict=True):
-        ink = by_python(hand, word, seed)
+        ink = by_python(hand, word, seed, language)
         assert (ink is None) == (got is None), word
         if ink is None:
             continue
@@ -114,11 +115,14 @@ def test_characters_like_python():
     same("space", str.isspace)
     same("alnum", str.isalnum)
     same("writable", is_writable)
+    same("writableInUrdu", lambda c: is_writable(c, "ur"))
     same("unseen", lambda c: not c.isprintable() and not c.isspace())
     same("leftToRight", lambda c: runs_left_to_right(c) and not c.isalpha())
-    cleaned = {code: text for code, text in got["cleaned"] if code in codes}
     changed = {0x1171E}  # an Ahom sign that newer versions of Unicode count as another kind
-    assert cleaned.items() ^ {ord(c): clean(c) for c in known if clean(c) != c}.items() <= {(code, "") for code in changed}
+    for name, language in (("cleaned", "ar"), ("cleanedInUrdu", "ur")):
+        cleaned = {code: text for code, text in got[name] if code in codes}
+        wanted = {ord(c): clean(c, language) for c in known if clean(c, language) != c}
+        assert cleaned.items() ^ wanted.items() <= {(code, "") for code in changed}
 
 
 def encoded(array: np.ndarray) -> list:

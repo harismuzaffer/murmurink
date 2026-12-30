@@ -40,12 +40,12 @@ def draw_word(hand: Hand, word: str, seed: int, repair: Repair | None = None, pr
 
     `practising` spreads the use evenly over all samples, so that the reader can test each of them.
     """
-    text = clean(word)
+    text = clean(word, hand.language)
     # crc32, because Python's own hash changes with every start.
     rng = random.Random(zlib.crc32(f"{text}|{seed}".encode()))
     repair = repair or hand.repairs.get(text) or Repair()
     placed, used, moves = [], [], []
-    for letters in split_groups(as_drawn(text)):
+    for letters in split_groups(as_drawn(text), hand.language):
         samples = choose_samples(hand, letters, rng, repair, practising)
         used += samples
         ink, base, moves_in_group = join(samples, hand.stroke)

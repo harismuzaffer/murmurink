@@ -9,7 +9,9 @@ import numpy as np
 
 from khatt.handwriting import WordInk
 from khatt.handwriting.drawing import draw_word, trim
+from khatt.handwriting.english.profile import EnglishProfile, load as load_english
 from khatt.handwriting.harakat import HarakatPen, has_harakat, without_harakat
+from khatt.handwriting.installed import languages  # noqa: F401  (a part of every handwriting method)
 from khatt.handwriting.letters import Letter
 from khatt.handwriting.samples import Hand, Repair, Sample, group_by_letters
 
@@ -23,6 +25,7 @@ class ImitatedHand:
 
     def __init__(self, hand: Hand):
         self.hand = hand
+        self.language = hand.language
         self.line_height = hand.line_height
         self.harakat = HarakatPen(hand)
         # Made now, because making ten new digits while drawing a number would take too long.
@@ -76,6 +79,8 @@ class ImitatedHand:
                                "letters": [pack(letter) for letter in repair.letters]}
                         for word, repair in hand.repairs.items()},
         }
+        if hand.language != "ar":  # what older versions saved, and still can open, stays as it is
+            profile["language"] = hand.language
         inks = {str(i): np.round(s.ink * 255).astype(np.uint8) for i, s in enumerate(samples) if not s.from_font}
         np.savez_compressed(Path(folder) / "ink.npz", **inks)
         # numpy's numbers are not JSON; `item` turns them into Python's without losing digits.
@@ -83,24 +88,40 @@ class ImitatedHand:
         (Path(folder) / "profile.json").write_text(text, encoding="utf-8")
 
 
-def learn(pages, texts, progress) -> ImitatedHand:
-    """Learn from greyscale pages and their texts. Raises PageProblem when a page cannot be used."""
+def learn(pages, texts, progress, language="ar", writes=None) -> ImitatedHand | EnglishProfile:
+    """Learn from greyscale pages and their texts. Raises PageProblem when a page cannot be used.
+
+    `language` is that of the pages; `writes` is what the hand will write, if it is another one (see `learn_hand`).
+    """
+    if language == "en":
+        return learn_english(pages, texts, progress)
     # Imported here, because the reader takes memory and drawing does not need it.
     from khatt.handwriting.learning import learn_hand
     from khatt.handwriting.memory import give_back
     try:
-        return ImitatedHand(learn_hand(pages, texts, progress))
+        return ImitatedHand(learn_hand(pages, texts, progress, language, writes))
     finally:
         give_back()  # the server keeps running, and should not keep what only learning needed
 
 
-def load(folder: Path) -> ImitatedHand:
-    """Read a profile written by `ImitatedHand.save`."""
+def learn_english(pages, texts, progress) -> EnglishProfile:
+    from khatt.handwriting.english.learning import learn_hand
+    from khatt.handwriting.memory import give_back
+    try:
+        return EnglishProfile(learn_hand(pages, texts, progress))
+    finally:
+        give_back()  # as in `learn`
+
+
+def load(folder: Path) -> ImitatedHand | EnglishProfile:
+    """Read a profile written by `ImitatedHand.save` or `EnglishProfile.save`."""
     profile = json.loads((Path(folder) / "profile.json").read_text(encoding="utf-8"))
+    if profile.get("language") == "en":
+        return load_english(folder, profile)
     if profile["version"] != VERSION:
         raise ValueError(f"This handwriting was saved in form {profile['version']}, not {VERSION}")
     hand = Hand(profile["stroke"], profile["line_height"], profile["darkness"], tuple(profile["font_size"]),
-                profile["gaps"], {}, profile["sway"])
+                profile["gaps"], {}, profile["sway"], language=profile.get("language", "ar"))
     samples = []
     with np.load(Path(folder) / "ink.npz", allow_pickle=False) as inks:
         for i, s in enumerate(profile["samples"]):

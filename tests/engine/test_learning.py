@@ -17,6 +17,8 @@ from khatt.handwriting import PageProblem, imitation
 from khatt.server.uploads import decode_page
 from test_learning_browser import FILES, learning_page
 from tests.handwriting.make_page import TEXT, make_page, rule_page
+from tests.handwriting.test_urdu import TEXT as URDU_TEXT
+from tests.handwriting.test_urdu import urdu_hand
 
 pytestmark = pytest.mark.skipif(not (FILES / "manifest.json").exists(),
                                 reason="Run once: uv run python browser/learning/build.py")
@@ -24,6 +26,9 @@ pytestmark = pytest.mark.skipif(not (FILES / "manifest.json").exists(),
 OTHER_TEXT = """كتب الطالب درسا طويلا في المدرسة
 ثم شرب قهوة ساخنة مع خبز ولبن
 وعاد إلى البيت قبل غروب الشمس"""
+OTHER_URDU_TEXT = """میری چھوٹی بہن روز سکول جاتی ہے
+اس کے پاس ٹوپی اور ژاکٹ بھی ہے
+پھر ہم گاڑی میں بازار سے نکلے"""
 SIDEWAYS = 6  # the EXIF number of a photo that must be turned by a quarter to the right
 MINUTE = 60_000  # ms
 GREY_LEVELS = 2  # of 255: resizing a photo is rounded a little differently
@@ -41,8 +46,8 @@ def photo(grey: np.ndarray, form: str = "JPEG", sideways: bool = False) -> bytes
     return out.getvalue()
 
 
-def learned_by_python(pages: list[bytes], texts: list[str], folder) -> None:
-    imitation.learn([decode_page(page, 1) for page in pages], texts, lambda _: None).save(folder)
+def learned_by_python(pages: list[bytes], texts: list[str], folder, language: str) -> None:
+    imitation.learn([decode_page(page, 1) for page in pages], texts, lambda _: None, language).save(folder)
 
 
 def read(folder) -> tuple[dict, dict]:
@@ -50,13 +55,17 @@ def read(folder) -> tuple[dict, dict]:
         return json.loads((folder / "profile.json").read_text("utf-8")), dict(inks)
 
 
-async def test_the_same_hand_as_python(tmp_path):
-    pages = [photo(rule_page(make_page()), sideways=True), photo(make_page(OTHER_TEXT), "WEBP")]
-    texts = [TEXT, ""]  # the app reads the second page by itself
+@pytest.mark.parametrize("language", ["ar", "ur"])
+async def test_the_same_hand_as_python(tmp_path, language):
+    text, other, printed = (TEXT, OTHER_TEXT, None) if language == "ar" else (URDU_TEXT, OTHER_URDU_TEXT, urdu_hand())
+    if language == "ur" and "learning-reader-ur" not in json.loads((FILES / "manifest.json").read_text("utf-8")):
+        pytest.skip("the reader for Urdu was not installed when these files were built")
+    pages = [photo(rule_page(make_page(text, hand=printed)), sideways=True), photo(make_page(other, hand=printed), "WEBP")]
+    texts = [text, ""]  # the app reads the second page by itself
     async with learning_page() as page:
         # The recogniser's files are in the same browser, and must survive.
         await page.page.evaluate("async () => (await caches.open('khatt-engine')).put('/engine-files/ar.0.gz', new Response('speech'))")
-        result = await page.learn(pages, texts)
+        result = await page.learn(pages, texts, language=language, writes=language)
         kept_files = await page.page.evaluate("async () => (await (await caches.open('khatt-engine')).keys()).length")
         assert kept_files == 1
     assert "profile" in result, result.get("message")
@@ -69,11 +78,16 @@ async def test_the_same_hand_as_python(tmp_path):
     theirs.mkdir()
     (mine / "profile.json").write_bytes(base64.b64decode(result["profile"]))
     (mine / "ink.npz").write_bytes(base64.b64decode(result["ink"]))
-    learned_by_python(pages, texts, theirs)
+    learned_by_python(pages, texts, theirs, language)
     (got, ink), (expected, expected_ink) = read(mine), read(theirs)
+    assert got.get("language") == expected.get("language")
     for name in ("version", "stroke", "line_height", "darkness", "font_size", "gaps", "sway"):
         assert got[name] == (expected[name] if name == "gaps" else pytest.approx(expected[name])), name
     samples, left = samples_of(got, ink), samples_of(expected, expected_ink)
+    if language == "ur":  # 8-bit weights change what the reader likes, so costs and repairs differ, but hardly any ink
+        alone = [sample for sample in samples if not any(has_same_ink(sample, other) for other in left)]
+        assert abs(len(samples) - len(left)) <= 0.05 * len(left) and len(alone) <= 0.05 * len(left), [what for what, *_ in alone]
+        return
     assert len(samples) == len(left)
     for sample in samples:
         twin = next((other for other in left if is_same(sample, other)), None)
@@ -93,10 +107,19 @@ def samples_of(profile: dict, inks: dict) -> list[tuple]:
             for i, sample in enumerate(profile["samples"])]
 
 
-def is_same(sample: tuple, other: tuple) -> bool:
-    (what, ink, cost), (other_what, other_ink, other_cost) = sample, other
-    return (what == other_what and ink.shape == other_ink.shape and abs(cost - other_cost) <= COST
+def is_same_edge(edge: list | None, other: list | None) -> bool:
+    """Equal but for the last digit, which differs where letters are built by adding."""
+    return edge == other or edge is not None and other is not None and edge == pytest.approx(other)
+
+
+def has_same_ink(sample: tuple, other: tuple) -> bool:
+    (what, ink, _), (other_what, other_ink, _) = sample, other
+    return (what[0] == other_what[0] and all(map(is_same_edge, what[1:], other_what[1:])) and ink.shape == other_ink.shape
             and np.abs(ink.astype(int) - other_ink).max(initial=0) <= GREY_LEVELS)
+
+
+def is_same(sample: tuple, other: tuple) -> bool:
+    return has_same_ink(sample, other) and abs(sample[2] - other[2]) <= COST
 
 
 async def test_problems_have_the_codes_of_the_server():

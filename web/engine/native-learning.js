@@ -7,10 +7,10 @@ import { checkText } from "./learning/text.js";
 
 const MOST_PAGES = 5;
 
-export async function learnNatively(bridge, pages, { onProgress, signal, unpack = unpackInWorker } = {}) {
+export async function learnNatively(bridge, pages, { language = "ar", writes = language, onProgress, signal, unpack = unpackInWorker } = {}) {
   if (!pages.length) throw new Problem("no_pages");
   if (pages.length > MOST_PAGES) throw new Problem("too_many_pages");
-  const texts = pages.map(({ text = "" }, i) => checkText(text, i + 1));
+  const texts = pages.map(({ text = "" }, i) => checkText(text, i + 1, language));
   for (const [i, { file }] of pages.entries()) await checkPicture(file, i + 1);
   signal?.throwIfAborted();
   const end = new AbortController(); // however it ends, no more photos are unpacked
@@ -23,7 +23,7 @@ export async function learnNatively(bridge, pages, { onProgress, signal, unpack 
     signal?.addEventListener("abort", stop);
   });
   const learn = async () => {
-    const learning = bridge.ask("learn", { texts }, onProgress);
+    const learning = bridge.ask("learn", { texts, language, writes }, onProgress);
     const sending = sendPages(bridge, pages, unpack, end.signal);
     // The engine may refuse a photo long before the last one is unpacked.
     await Promise.race([learning, sending]);

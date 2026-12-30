@@ -19,13 +19,14 @@ import { Paper } from "./paper.js";
 import { Phone } from "./phone.js";
 import { Problem } from "./problem.js";
 import { backupName, saveFile } from "./save-file.js";
-import { SpeechOptions } from "./speech-options.js";
+import { LANGUAGES, SpeechOptions } from "./speech-options.js";
 import { forgetAll, read, write } from "./storage.js";
-import { Styles } from "./styles.js";
+import { languageOf, Styles } from "./styles.js";
 import { chooseLanguage, explain, language, localNumber, t, translatePage } from "./strings.js";
 import { directionIn } from "./word.js";
 
-const REMEMBER = "khatt-handwriting";
+// Where the choice for a language is kept. Arabic was the first one, and has the name from then.
+const rememberFor = (language) => `khatt-handwriting${language === "ar" ? "" : `-${language}`}`;
 const KEEP_EVERY = 500; // ms
 const QUIET_LEVEL = 0.002; // below this a microphone is muted or not the one being spoken into
 const QUIET_SECONDS = 5;
@@ -46,7 +47,7 @@ const speak = find("speak");
 let state = "idle"; // then "starting", "listening", "finishing"
 let dictation = null;
 let saved = []; // handwritings on this computer
-let current = null; // id of the chosen one, or null for a ready-made style
+let hands = {}; // language: id of the one chosen for it; without one a ready-made style is used. Replaced as a whole.
 let message = null; // {key or problem, values}, kept so that it can be translated
 let undoClear = null;
 const keptText = new KeptText();
@@ -67,7 +68,7 @@ const corrections = new Corrections(paper.editor, offerOwnWord);
 const ownWordsDialog = new OwnWordsDialog();
 const styles = new Styles(paper, { onHandwriting: choose, onStyle: showStyle });
 const look = new Look(find("sheet"), find("page-menu"), { onChange: showLook });
-const addDialog = new AddDialog({ onSaved: useNew });
+const addDialog = new AddDialog({ onSaved: useNew, getLanguages: learnableLanguages });
 const manageDialog = new ManageDialog({
   getList: refreshList,
   onRenamed: showRenamed,
@@ -256,22 +257,22 @@ function startNext(next, before) {
 }
 
 function newDictation() {
-  const handwriting = current;
+  const chosen = hands;
   const dictation = new Dictation({
-    wishes: { handwriting, ...options.wishes },
+    wishes: { ...handsToAskFor(), ...options.wishes },
     onText({ settled_from: from, words, language }) {
       // Late ink, after the user has chosen another handwriting. Before the end nothing may be dropped.
-      if (dictation.ended && handwriting !== current) return;
+      if (dictation.ended && chosen !== hands) return;
       if (language && !dictation.next && !dictation.ended) options.follow(language);
       paper.update(dictation.recording, from, words);
       onTextChanged();
       if (message?.key === "tooQuiet") say("listening");
     },
     onHarakat({ words }) {
-      paper.addHarakat(fixes.wordsFor(dictation.recording, words), handwriting === current);
+      paper.addHarakat(fixes.wordsFor(dictation.recording, words), chosen === hands);
       onTextChanged();
     },
-    onFix: (fix) => fixes.take(dictation.recording, fix, handwriting === current),
+    onFix: (fix) => fixes.take(dictation.recording, fix, chosen === hands),
     onLevel(level) {
       showLevel(Math.min(1, level / LOUD_LEVEL).toFixed(2));
       if (level > QUIET_LEVEL) silence.heard();
@@ -352,28 +353,50 @@ document.addEventListener("keydown", (event) => {
 
 // --- Handwriting
 
+// What the start message of a dictation says about them. The first name is all that the device knows so far.
+function handsToAskFor() {
+  const handwriting = hands.ar ?? null;
+  return Object.keys(hands).some((language) => language !== "ar") ? { handwriting, handwritings: hands } : { handwriting };
+}
+
+// Ink for words, each with its `language`. Without words the handwritings only get ready.
 // Returns null when the answer is out of date, because another handwriting was chosen meanwhile.
 async function drawInk(words) {
-  const handwriting = current;
-  if (!handwriting) return words.map(() => null);
+  const chosen = hands;
+  const inks = words.map(() => null); // these words stay readable in the standard font
   try {
-    const inks = await api.draw(handwriting, words);
-    return handwriting === current ? inks : null;
+    for (const [language, id] of Object.entries(chosen)) {
+      const own = words.filter((word) => word.language === language);
+      if (words.length && !own.length) continue;
+      const drawn = await api.draw(id, own);
+      if (chosen !== hands) return null;
+      own.forEach((word, i) => (inks[words.indexOf(word)] = drawn[i]));
+    }
   } catch (problem) {
-    if (handwriting !== current) return null;
+    if (chosen !== hands) return null;
     complain(problem);
-    return words.map(() => null); // the words stay readable in the standard font
   }
+  return inks;
+}
+
+// The languages whose handwriting can be learned, that of the speaker first.
+function learnableLanguages() {
+  const { hands: learnable } = options.abilities;
+  return learnable.toSorted((one, other) => (other === options.language) - (one === options.language));
 }
 
 function showChoices() {
-  if (!saved.some((one) => one.id === current)) current = null;
-  styles.show(saved, current, options.language);
+  const isThere = ([language, id]) => saved.some((one) => one.id === id && languageOf(one) === language);
+  const kept = Object.entries(hands).filter(isThere);
+  if (kept.length < Object.keys(hands).length) hands = Object.fromEntries(kept);
+  styles.show(saved, hands, options.language, options.abilities.hands);
 }
 
-function choose(id) {
-  current = id || null;
-  if (!write(REMEMBER, current)) say("choiceNotKept");
+// Use a handwriting for its language, or with null a ready-made style.
+function choose(language, id) {
+  const { [language]: _, ...others } = hands;
+  hands = id ? { ...others, [language]: id } : others;
+  if (!write(rememberFor(language), id)) say("choiceNotKept");
   showChoices();
   showTools();
   return paper.redraw();
@@ -386,8 +409,9 @@ function showStyle(isStored) {
 
 function useNew(handwriting) {
   saved.push(handwriting);
-  choose(handwriting.id);
-  say("saved", { name: handwriting.name });
+  const language = languageOf(handwriting);
+  choose(language, handwriting.id);
+  say("saved", { name: handwriting.name, language: t(`in_${language}`) });
 }
 
 function showRenamed(handwriting) {
@@ -398,7 +422,7 @@ function showRenamed(handwriting) {
 // The saved handwritings as they are now: another tab may have changed them.
 async function refreshList() {
   saved = await api.handwritings();
-  if (current && !saved.some((one) => one.id === current)) choose(null);
+  for (const [language, id] of Object.entries(hands)) if (!saved.some((one) => one.id === id)) choose(language, null);
   showChoices();
   showTools();
   return saved;
@@ -406,7 +430,8 @@ async function refreshList() {
 
 function dropRemoved(handwriting) {
   saved = saved.filter((one) => one.id !== handwriting.id);
-  if (current === handwriting.id) choose(null);
+  const language = languageOf(handwriting);
+  if (hands[language] === handwriting.id) choose(language, null);
   showChoices();
   showTools();
   say("removed", { name: handwriting.name });
@@ -443,7 +468,8 @@ function showOpened({ handwritings, words, bad, isEverything }) {
     return;
   }
   saved.push(...handwritings);
-  if (!current && handwritings.length) choose(handwritings.at(-1).id); // as somebody who has just moved here expects
+  // The last one of each language that has none in use, as somebody who has just moved here expects.
+  for (const one of handwritings.toReversed()) if (!hands[languageOf(one)]) choose(languageOf(one), one.id);
   showChoices();
   const isNew = handwritings.length || words;
   const numbers = { hands: localNumber(handwritings.length), words: localNumber(words), bad: localNumber(bad) };
@@ -669,8 +695,8 @@ async function loadHandwritings() {
   } catch (problem) {
     complain(problem);
   }
-  current = read(REMEMBER);
-  showChoices(); // forgets the remembered one if it was deleted
+  hands = Object.fromEntries(Object.keys(LANGUAGES).map((language) => [language, read(rememberFor(language))]).filter(([, id]) => id));
+  showChoices(); // forgets the remembered ones that were deleted
 }
 
 setState("idle");

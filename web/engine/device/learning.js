@@ -13,10 +13,10 @@ export class Learning {
     this.job = null;
   }
 
-  // `pages` is a list of { file, text }. The photos are only here until learning ends.
-  start(pages) {
+  // `pages` is a list of { file, text }, in this language. The photos are only here until learning ends.
+  start(pages, language = "ar") {
     this.discard();
-    const job = { id: `preview-${++jobs}`, state: "learning", progress: 0, download: null, error: null, pages: pages.length, stop: new AbortController() };
+    const job = { id: `preview-${++jobs}`, state: "learning", progress: 0, download: null, error: null, pages: pages.length, language, stop: new AbortController() };
     this.job = job;
     this.run(job, pages);
     return describe(job);
@@ -28,7 +28,7 @@ export class Learning {
     try {
       signal.throwIfAborted();
       const { profile, ink } = await this.learn(pages, {
-        signal,
+        signal, language: job.language,
         onDownload: (done, total) => (job.download = done < total ? { done, total } : null), // the first time only
         onProgress: (share) => (job.progress = share),
       });

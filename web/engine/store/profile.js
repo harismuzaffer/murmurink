@@ -16,20 +16,24 @@ const LONGEST_RUN = 60; // letters in one sample
 const MOST_REPAIRS = 10_000;
 const MOST_GAPS = 20_000;
 const FAR = 10_000; // pixels
+const LANGUAGES = ["ar", "ur"]; // that web/engine/ink/ can write; a handwriting for English is saved in another form
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-// The checked profile: { stroke, lineHeight, darkness, fontSize, gaps, sway, samples, repairs }. Each sample that is not
-// from the base font has `pixels` (bytes), `width` and `height`. Throws an Error that says what is wrong.
+// The checked profile: { language, stroke, lineHeight, darkness, fontSize, gaps, sway, samples, repairs }. Each sample
+// that is not from the base font has `pixels` (bytes), `width` and `height`. Throws an Error that says what is wrong.
 export async function readProfile(profileBytes, inkBytes) {
   check(profileBytes.length <= LARGEST_PROFILE && inkBytes.length <= LARGEST_INK, "a file is too large");
   const saved = JSON.parse(decoder.decode(profileBytes));
   check(isObject(saved) && saved.version === VERSION, `the form is not ${VERSION}`);
+  const { language = "ar" } = saved; // files from before there were others do not name it
+  check(LANGUAGES.includes(language), "its language is unknown");
   check(isObject(saved.gaps) && isObject(saved.repairs), "gaps or repairs are missing");
   check(isList(saved.samples, MOST_SAMPLES), "the samples are missing or too many");
   const inks = await readZip(inkBytes, { most: MOST_SAMPLES, largest: LARGEST_UNPACKED });
   const samples = saved.samples.map((sample, i) => readSample(sample, inks.get(`${i}.npy`)));
   return {
+    language,
     stroke: number(saved.stroke, 0.3, 100),
     lineHeight: number(saved.line_height, 5, 5000),
     darkness: number(saved.darkness, 0, 255),

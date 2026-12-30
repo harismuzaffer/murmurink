@@ -1,15 +1,16 @@
 //! Learn a hand from written pages: khatt/handwriting/learning.py once more. The limits were measured there, and its
 //! comments say how.
-use crate::cutting::{Group, INK, Line, Part, Piece, cut_line, has_arm, row_at};
+use crate::cutting::{Group, Hints, INK, Line, Part, Piece, cut_line, has_arm, row_at};
 use crate::drawing::{Drawing, Placed, draw_word, gap, left_of, paste};
 use crate::font::BaseFont;
 use crate::grid::{Grid, Sparse};
-use crate::letters::{Kind, Letter, Side, clean, every_form, is_letter, is_mark, runs_left_to_right, words};
+use crate::letters::{Kind, Language, Letter, Side, clean, every_form, is_letter, is_mark, runs_left_to_right, words};
 use crate::numbers::{Random, interpolate, median, median_f32, sum};
 use crate::page::{InkPage, guess_line_counts, line_centres, read_page, split_lines, turned};
 use crate::reader::{Found, Reader, Scores, best_path, highest};
 use crate::samples::{Gaps, Hand, Mark, Repair, Sample, is_ink, joint_at, side_gap, with_mark};
 use crate::threads::leave_if_stopped;
+use crate::urdu;
 use crate::vision::{Piece as Stroke, dilate, largest, pieces, to_byte};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -19,6 +20,7 @@ use std::rc::Rc;
 const MIN_STROKE: f64 = 1.8; // thinner strokes mean that the picture has too few pixels
 const MAX_INK_SHARE: f64 = 0.25; // no written page is covered by this much ink
 const GOOD_READING: f64 = 0.25; // share of misread letters; no other line count needs a try
+const GOOD_URDU_READING: f64 = 0.10; // its reader makes more mistakes, so one missed line of eight does not stand out
 const WRONG_TEXT: f64 = 0.65;
 const CLEAR_PAGE: f64 = 0.17; // doubt of the reader; certainly the right way up
 const CLEAR_COUNT: f64 = 0.12; // above this, more line counts are tried
@@ -45,6 +47,7 @@ const PRACTICE_WORDS: usize = 8;
 const REPAIR_TRIES: usize = 4;
 const WORDS_PER_LINE: usize = 4; // reading single words would mostly read empty paper
 const PRACTICE_LETTERS: &str = "ابتثجحخدذرزسشصضطظعغفقكلمنهويأإؤئ";
+const PRACTICE_ENDINGS: [&str; 6] = ["", "", "", "ة", "ى", "لا"];
 const SITTING: &str = "ابتثفكهطظدذ"; // their lowest point is on the writing line, whatever the hand
 const COMMON_WORDS: &str = include_str!("../../../khatt/handwriting/common_words.txt");
 const MOST_SCORES: usize = 10_000_000; // numbers, 40 MB: what the splitter remembers
@@ -54,15 +57,22 @@ pub type Problem = &'static str;
 
 /// Learns from one page after the other.
 pub struct Learner {
-    pub reader: Reader,
+    language: Language, // of the pages
+    reader: Reader,
+    writer: Option<Reader>, // for the language that the hand writes, if it is another one
+    writes: Language,
     pub font: BaseFont,
     lines: Vec<Line>,
     pages: Vec<[f64; 3]>, // stroke, darkness and line height
 }
 
 impl Learner {
-    pub fn new(reader: Reader, font: BaseFont) -> Learner {
-        Learner { reader, font, lines: Vec::new(), pages: Vec::new() }
+    /// `writer` is the reader of the language that the hand will write, if that is not the language of the pages: a page in
+    /// Arabic can also give a hand for Urdu. None if one cannot be learned from the other.
+    pub fn new(reader: Reader, writer: Option<Reader>, font: BaseFont) -> Option<Learner> {
+        let (language, writes) = (reader.language, writer.as_ref().map_or(reader.language, |writer| writer.language));
+        let fits = writer.is_none() || (language, writes) == (Language::Arabic, Language::Urdu);
+        fits.then_some(Learner { language, reader, writer, writes, font, lines: Vec::new(), pages: Vec::new() })
     }
 
     /// Read one page and cut its lines into letters. A page with an empty text is read by the reader itself.
@@ -80,7 +90,8 @@ impl Learner {
             if !words.is_empty() {
                 leave_if_stopped();
                 let found = self.reader.locate(&read.0, read.1, words);
-                lines.push(cut_line(ink.unpack(), words, &found, page.stroke, &self.font, vowel_marks, written.is_empty()));
+                let hints = Hints { language: self.language, vowel_marks, text_is_guessed: written.is_empty() };
+                lines.push(cut_line(ink.unpack(), words, &found, page.stroke, &self.font, hints));
             }
         }
         if lines.iter().all(|line| line.groups.is_empty()) {
@@ -93,9 +104,10 @@ impl Learner {
 
     /// Make a hand of all pages, and check it with the reader.
     pub fn finish(&mut self, progress: &mut dyn FnMut(f64)) -> Result<Hand, Problem> {
-        let mut hand = make_hand(std::mem::take(&mut self.lines), &self.pages, &self.font)?;
-        practise(&mut hand, &self.reader, &self.font, &mut |done| progress(0.4 * done));
-        repair_words(&mut hand, &self.reader, &self.font, &mut |done| progress(0.4 + 0.6 * done));
+        let mut hand = make_hand(std::mem::take(&mut self.lines), &self.pages, &self.font, self.language, self.writes)?;
+        let reader = self.writer.as_ref().unwrap_or(&self.reader);
+        practise(&mut hand, reader, &self.font, &mut |done| progress(0.4 * done));
+        repair_words(&mut hand, reader, &self.font, &mut |done| progress(0.4 + 0.6 * done));
         Ok(hand)
     }
 }
@@ -345,7 +357,7 @@ fn read_lines(ink: &Grid<f32>, count: usize, splitter: &mut Splitter) -> (Layout
     let texts = layout.read(splitter.reader);
     // A printed heading or a drawing between the lines is not learned.
     layout.texts = texts.iter().zip(&layout.scores).map(|(text, read)| {
-        if doubt_of(std::slice::from_ref(read)) < UNREADABLE { words(&clean(text)).join(&' ') } else { Vec::new() }
+        if doubt_of(std::slice::from_ref(read)) < UNREADABLE { words(&clean(text, splitter.reader.language)).join(&' ') } else { Vec::new() }
     }).collect();
     let doubt = doubt_of(&layout.scores);
     (layout, doubt)
@@ -362,6 +374,7 @@ fn doubt_of(scores: &[Reading]) -> f64 {
 /// Try line counts and keep the one whose lines read most like the text. Also returns the share of misread letters.
 fn lay_out(ink: &Grid<f32>, text: &[Vec<char>], splitter: &mut Splitter, counts: &[usize]) -> Option<(Layout, f64)> {
     let wanted = text.concat();
+    let good = match splitter.reader.language { Language::Arabic => GOOD_READING, Language::Urdu => GOOD_URDU_READING };
     let mut best: Option<(Layout, f64)> = None;
     for &count in counts {
         let layout = splitter.split(ink, count);
@@ -370,7 +383,7 @@ fn lay_out(ink: &Grid<f32>, text: &[Vec<char>], splitter: &mut Splitter, counts:
         if !layout.lines.is_empty() && best.as_ref().is_none_or(|best| misread < best.1) {
             best = Some((layout, misread));
         }
-        if best.as_ref().is_some_and(|best| best.1 < GOOD_READING) {
+        if best.as_ref().is_some_and(|best| best.1 < good) {
             break;
         }
     }
@@ -422,18 +435,22 @@ fn break_into_lines(scores: &[Reading], text: &[Vec<char>], reader: &Reader) -> 
 type ByLetters = Vec<(Vec<Letter>, Vec<Sample>)>;
 
 /// Collect samples of every letter form, with a first guess of how good each one is.
-fn make_hand(mut lines: Vec<Line>, pages: &[[f64; 3]], font: &BaseFont) -> Result<Hand, Problem> {
+fn make_hand(mut lines: Vec<Line>, pages: &[[f64; 3]], font: &BaseFont, language: Language, writes: Language) -> Result<Hand, Problem> {
     let size = letter_size(&lines, font)?;
     let sways: Vec<f64> = lines.iter_mut().map(|line| level_baseline(line, font, size.1)).collect();
     let usual = |k: usize| median(&pages.iter().map(|page| page[k]).collect::<Vec<_>>());
     let (stroke, darkness, line_height) = (usual(0), usual(1), usual(2));
     let (letter_gaps, word_gaps) = measure_gaps(&lines);
     let mut hand = Hand {
-        stroke, line_height, darkness, font_size: size, sway: median(&sways).min(stroke),
+        language: writes, stroke, line_height, darkness, font_size: size, sway: median(&sways).min(stroke),
         letter_gaps: Gaps::new(letter_gaps, stroke), word_gaps: Gaps::new(word_gaps, 6.0 * stroke),
         samples: Vec::new(), order: Vec::new(), options: HashMap::new(), repairs: Vec::new(),
     };
     leave_out_misnamed(&mut lines);
+    if language == Language::Urdu {
+        urdu::doubt_cuts(&mut lines, size.1, stroke, font);
+        urdu::doubt_names(&mut lines);
+    }
     let mut taken = Taken { own: Vec::new(), bodies: Vec::new(), marks: Vec::new() };
     for line in lines {
         let pictures = line.unpacked();
@@ -442,6 +459,9 @@ fn make_hand(mut lines: Vec<Line>, pages: &[[f64; 3]], font: &BaseFont) -> Resul
         }
     }
     let Taken { mut own, mut bodies, marks } = taken;
+    if writes != language {
+        (own, bodies) = (urdu::as_urdu(own), urdu::as_urdu(bodies));
+    }
     let marks: Vec<(Kind, Vec<Mark>)> = marks.into_iter().map(|(kind, some)| (kind, most_usual(some))).collect();
     for (letters, some) in own.iter_mut().chain(&mut bodies) {
         rate(some, if letters.len() == 1 { Some(letters[0]) } else { None }, &hand, font);
@@ -476,7 +496,7 @@ fn leave_out_misnamed(lines: &mut [Line]) {
         for (g, group) in line.groups.iter_mut().enumerate() {
             for k in 0..group.pieces.len() {
                 let (Some(own), letter) = (group.owner.bounds(k), group.pieces[k].letter) else { continue };
-                if guessed && letter.is("ك") && has_arm(&letter) {
+                if letter.is("کگ") || guessed && letter.is("ك") && has_arm(&letter) {
                     group.pieces[k].misnamed = !shows_arm(group, k, stroke);
                 }
                 if letter.is_arabic() && letter.alef.is_none() {
@@ -613,7 +633,7 @@ impl Taken {
                 let doubt = pieces.iter().map(|p| (-p.certainty).min(4.0)).fold(f64::MIN, f64::max);
                 let cost = 0.3 * (first.right_cost + last.left_cost) + 0.4 * doubt;
                 let complete = |p: &Piece| !p.marks.is_empty() || p.letter.mark().is_none();
-                if pieces.iter().all(complete) {
+                if pieces.iter().all(|p| complete(p) || p.letter.may_lack_mark()) {
                     let marks: Vec<usize> = pieces.iter().flat_map(|p| p.marks.iter().copied()).collect();
                     if let Some(sample) = take_sample(part, i, j, &marks, cost).filter(|s| !is_unclear(s, hand, font)) {
                         put(&mut self.own, sample.letters.clone(), sample);
@@ -703,7 +723,19 @@ fn take_sample(part: &Part, i: usize, j: usize, marks: &[usize], cost: f64) -> O
     let solid = body.part(top, bottom, 0, width);
     let edge = |from: i64, to: i64| joint_at(&solid, from.max(0) as usize, to.max(0) as usize, base);
     let exit = if last.letter.joined_left { Some(edge(left_edge + 1, left_edge + 3)?) } else { None };
-    let entry = if first.letter.joined_right { Some(edge(right_edge - 2, right_edge)?) } else { None };
+    let entry = match first.letter.joined_right {
+        false => None,
+        // The tail of a last ے passes here too; the joint is the stroke that goes on in the letter before.
+        true if last.letter.turns_back() => {
+            let goes_on = |y: usize| (y.max(1) - 1..=(y + 1).min(solid.height - 1)).any(|y| {
+                right_edge < width as i64 && others[(y + top, right_edge as usize)] > 0
+            });
+            let mut joint = solid.part(0, solid.height, (right_edge - 2).max(0) as usize, right_edge as usize);
+            (0..joint.height).filter(|&y| !goes_on(y)).for_each(|y| joint.row_mut(y).fill(0));
+            Some(joint_at(&joint, 0, joint.width, base)?)
+        }
+        true => Some(edge(right_edge - 2, right_edge)?),
+    };
     // A steep stroke at the cut is a tall wall that cannot be joined to anything.
     if [entry, exit].iter().flatten().any(|(top, bottom)| bottom - top > 2.2 * stroke) {
         return None;
@@ -837,9 +869,11 @@ fn best_of(mut samples: Vec<Sample>) -> Vec<Sample> {
 
 /// Give letter forms with few samples of their own a borrowed body with other dots, and the base font.
 fn fill_in(hand: &mut Hand, bodies: ByLetters, marks: &[(Kind, Vec<Mark>)], font: &BaseFont) {
-    let families: HashMap<Vec<Letter>, Vec<Sample>> = bodies.into_iter().map(|(key, some)| (key, best_of(some))).collect();
-    for letter in every_form() {
-        if hand.options.get(&vec![letter]).map_or(0, Vec::len) < 2 {
+    let families: urdu::Families = bodies.into_iter().map(|(key, some)| (key, best_of(some))).collect();
+    let forms = every_form(hand.language);
+    for &letter in &forms {
+        hand.expect(&[letter]);
+        if hand.options[&vec![letter]].len() < 2 {
             let fitting = letter.mark().and_then(|(_, kind)| marks.iter().find(|(known, _)| *known == kind));
             for body in families.get(&vec![letter.family()]).into_iter().flatten() {
                 if let Some(mut sample) = with_mark(body, letter, fitting.map_or(&[], |(_, some)| some), hand.stroke) {
@@ -848,6 +882,11 @@ fn fill_in(hand: &mut Hand, bodies: ByLetters, marks: &[(Kind, Vec<Mark>)], font
                 }
             }
         }
+    }
+    if hand.language == Language::Urdu {
+        urdu::add_built(hand, &families, marks, font);
+    }
+    for letter in forms {
         let sample = hand.font_sample(letter, font);
         hand.add(&[letter], sample);
     }
@@ -860,14 +899,15 @@ fn fill_in(hand: &mut Hand, bodies: ByLetters, marks: &[(Kind, Vec<Mark>)], font
 /// looks like a lam.
 fn practise(hand: &mut Hand, reader: &Reader, font: &BaseFont, progress: &mut dyn FnMut(f64)) {
     let mut chance = Random::new(1);
-    for number in 0..PRACTICE_LINES {
-        progress(number as f64 / PRACTICE_LINES as f64);
+    let lines = match hand.language { Language::Arabic => PRACTICE_LINES, Language::Urdu => urdu::PRACTICE_LINES };
+    for number in 0..lines {
+        progress(number as f64 / lines as f64);
         let is_untested = |key: &&Vec<Letter>| hand.options[*key].iter().any(|&s| hand.samples[s].tests.is_empty());
         let untested: Vec<&Vec<Letter>> = hand.order.iter().filter(is_untested).collect();
         let aimed = chance.sample(untested.len(), untested.len().min(PRACTICE_WORDS * 3 / 4));
         let mut words: Vec<Vec<char>> = aimed.into_iter().map(|i| word_around(untested[i], &mut chance)).collect();
         while words.len() < PRACTICE_WORDS {
-            words.push(random_word(&mut chance));
+            words.push(random_word(&mut chance, hand.language));
         }
         let drawings: Vec<Drawing> = words.iter().map(|word| draw_word(hand, font, word, number, &Repair::default(), true)).collect();
         for (drawing, certainty) in drawings.iter().zip(read_back(hand, reader, &words, &drawings)) {
@@ -936,18 +976,23 @@ fn word_around(letters: &[Letter], chance: &mut Random) -> Vec<char> {
     word
 }
 
-fn random_word(chance: &mut Random) -> Vec<char> {
+fn random_word(chance: &mut Random, language: Language) -> Vec<char> {
+    let (letters, endings) = match language {
+        Language::Arabic => (PRACTICE_LETTERS, &PRACTICE_ENDINGS[..]),
+        Language::Urdu => (urdu::PRACTICE_LETTERS, &urdu::PRACTICE_ENDINGS[..]),
+    };
     let length = 3 + chance.below(3);
-    let mut word: Vec<char> = (0..length).map(|_| pick(chance, PRACTICE_LETTERS)).collect();
-    word.extend(chance.choice(&["", "", "", "ة", "ى", "لا"]).chars());
+    let mut word: Vec<char> = (0..length).map(|_| pick(chance, letters)).collect();
+    word.extend(chance.choice(endings).chars());
     word
 }
 
 /// Read common words back and note for each what must be avoided, until every letter is there.
 fn repair_words(hand: &mut Hand, reader: &Reader, font: &BaseFont, progress: &mut dyn FnMut(f64)) {
     struct Word { letters: Vec<char>, repair: Repair, best: Option<(f64, Repair)>, is_open: bool }
+    let common_words = match hand.language { Language::Arabic => COMMON_WORDS, Language::Urdu => urdu::COMMON_WORDS };
     let mut seen = HashSet::new();
-    let mut all: Vec<Word> = words(COMMON_WORDS).into_iter().filter(|word| seen.insert(word.clone()))
+    let mut all: Vec<Word> = words(common_words).into_iter().filter(|word| seen.insert(word.clone()))
         .map(|letters| Word { letters, repair: Repair::default(), best: None, is_open: true }).collect();
     for attempt in 1..=REPAIR_TRIES {
         let waiting: Vec<usize> = (0..all.len()).filter(|&i| all[i].is_open).collect();

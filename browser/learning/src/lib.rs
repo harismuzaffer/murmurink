@@ -15,6 +15,7 @@ mod profile;
 mod reader;
 mod samples;
 mod threads;
+mod urdu;
 mod vision;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -22,6 +23,7 @@ compile_error!("This program is for the browser: build it with browser/learning/
 
 use font::BaseFont;
 use learning::Learner;
+use letters::Language;
 use network::Network;
 use page::Intake;
 use profile::Profile;
@@ -33,6 +35,7 @@ use std::slice::from_raw_parts;
 #[derive(Default)]
 pub struct Session {
     pages: Vec<Intake>, // photos that wait for the reader
+    readers: Vec<Reader>, // for the pages, then for what the hand writes, if that is another language
     learner: Option<Learner>,
     problem: &'static str,
     profile: Option<Profile>,
@@ -76,20 +79,34 @@ pub unsafe extern "C" fn learning_rows(session: &mut Session, grey: *const u8, s
     unsafe { from_raw_parts(grey, size) }.chunks_exact(width).for_each(|row| page.add(row));
 }
 
-/// Takes the files that browser/learning/build.py wrote. False if they do not fit this program.
+/// Takes a reader that browser/learning/build.py wrote: first the one for the pages, then, if the hand shall write another
+/// language, the one for that. `language` is two letters, as in "ar". False if the files do not fit this program.
 ///
 /// # Safety: each pointer is followed by its number of values. The weights stay in use and are never freed.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn learning_load(session: &mut Session, weights: *const u16, weight_count: usize, letters: *const u8,
-                                       letters_size: usize, font: *const i16, font_count: usize) -> bool {
+pub unsafe extern "C" fn learning_reader(session: &mut Session, language: *const u8, weights: *const u16, weight_count: usize,
+                                         letters: *const u8, letters_size: usize) -> bool {
     let load = || {
-        let letters = std::str::from_utf8(unsafe { from_raw_parts(letters, letters_size) }).ok()?;
-        let classes = letters.chars().count() + 1; // number 0 means "no letter"
-        let network = Network::new(unsafe { from_raw_parts(weights, weight_count) }, classes)?;
-        let font = BaseFont::new(unsafe { from_raw_parts(font, font_count) })?;
-        Some(Learner::new(Reader::new(network, letters), font))
+        let text = |start, size| std::str::from_utf8(unsafe { from_raw_parts(start, size) }).ok();
+        // The program for English will need its own kind of session from here on.
+        let language = Language::named(text(language, 2)?)?;
+        let network = Network::new(unsafe { from_raw_parts(weights, weight_count) })?;
+        Reader::new(language, network, text(letters, letters_size)?)
     };
-    session.learner = load();
+    let reader = load();
+    let fits = reader.is_some();
+    session.readers.extend(reader);
+    fits
+}
+
+/// Takes the base font, after the readers. False if it is damaged, or if this hand cannot be learned from these pages.
+///
+/// # Safety: `font` is followed by this number of values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn learning_font(session: &mut Session, font: *const i16, font_count: usize) -> bool {
+    let mut readers = std::mem::take(&mut session.readers).into_iter();
+    let font = BaseFont::new(unsafe { from_raw_parts(font, font_count) });
+    session.learner = readers.next().zip(font).and_then(|(reader, font)| Learner::new(reader, readers.next(), font));
     session.learner.is_some()
 }
 

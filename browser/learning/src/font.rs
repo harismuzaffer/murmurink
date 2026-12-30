@@ -46,38 +46,43 @@ impl BaseFont {
     }
 
     /// The letter in the size and with the pen of a writer: its ink, and the row of its writing line.
-    pub fn draw(&self, letter: &Letter, (wide, tall): (f64, f64), stroke: f64) -> (Grid<u8>, f64) {
+    pub fn draw(&self, letter: &Letter, size: (f64, f64), stroke: f64) -> (Grid<u8>, f64) {
         let Shape { baseline, bones, .. } = self.shape(letter);
-        if bones.is_empty() {
-            return (Grid::new(3, 3), 1.0);
-        }
-        let up = |row: i64| (baseline - row) as f64 * tall;
-        let highest = bones.iter().map(|&(row, _)| up(row)).fold(f64::MIN, f64::max);
-        let left = bones.iter().map(|&(_, column)| column).min().unwrap_or(0);
-        let margin = stroke + 3.0;
-        let place = |&(row, column): &(i64, i64)| ((column - left) as f64 * wide + margin, highest - up(row) + margin);
-        let (right, low) = bones.iter().map(place).fold((0f64, 0f64), |(right, low), (x, y)| (right.max(x), low.max(y)));
-        let mut big = Grid::new(((low + margin) * LARGER) as usize + 1, ((right + margin) * LARGER) as usize + 1);
-        let known: HashSet<(i64, i64)> = bones.iter().copied().collect();
-        let point = |bone: &(i64, i64)| {
-            let (x, y) = place(bone);
-            (round(x * LARGER), round(y * LARGER))
-        };
-        for bone in bones {
-            for (down, along) in [(0, 1), (1, 0), (1, 1), (1, -1)] {
-                let next = (bone.0 + down, bone.1 + along);
-                if known.contains(&next) {
-                    thick_line(&mut big, point(bone), point(&next), round(stroke * LARGER).max(1));
-                }
-            }
-            // A dot shrinks to one lonely pixel, which no line reaches.
-            let around = (-1..2).flat_map(|down| (-1..2).map(move |along| (bone.0 + down, bone.1 + along)));
-            if around.filter(|near| known.contains(near)).count() <= 1 {
-                disc(&mut big, point(bone), ((stroke * 2.4) as i64).max(1));
-            }
-        }
-        let size = (big.height / LARGER as usize, big.width / LARGER as usize);
-        let small = shrink(&big, size.0, size.1, scale_to((big.height, big.width), size));
-        (small.map(to_byte), highest + margin)
+        redraw(bones, *baseline, size, stroke)
     }
+}
+
+/// Draws a centre line larger or smaller with a new pen: the ink, and the row of its writing line.
+pub fn redraw(bones: &[(i64, i64)], baseline: i64, (wide, tall): (f64, f64), stroke: f64) -> (Grid<u8>, f64) {
+    if bones.is_empty() {
+        return (Grid::new(3, 3), 1.0);
+    }
+    let up = |row: i64| (baseline - row) as f64 * tall;
+    let highest = bones.iter().map(|&(row, _)| up(row)).fold(f64::MIN, f64::max);
+    let left = bones.iter().map(|&(_, column)| column).min().unwrap_or(0);
+    let margin = stroke + 3.0;
+    let place = |&(row, column): &(i64, i64)| ((column - left) as f64 * wide + margin, highest - up(row) + margin);
+    let (right, low) = bones.iter().map(place).fold((0f64, 0f64), |(right, low), (x, y)| (right.max(x), low.max(y)));
+    let mut big = Grid::new(((low + margin) * LARGER) as usize + 1, ((right + margin) * LARGER) as usize + 1);
+    let known: HashSet<(i64, i64)> = bones.iter().copied().collect();
+    let point = |bone: &(i64, i64)| {
+        let (x, y) = place(bone);
+        (round(x * LARGER), round(y * LARGER))
+    };
+    for bone in bones {
+        for (down, along) in [(0, 1), (1, 0), (1, 1), (1, -1)] {
+            let next = (bone.0 + down, bone.1 + along);
+            if known.contains(&next) {
+                thick_line(&mut big, point(bone), point(&next), round(stroke * LARGER).max(1));
+            }
+        }
+        // A dot shrinks to one lonely pixel, which no line reaches.
+        let around = (-1..2).flat_map(|down| (-1..2).map(move |along| (bone.0 + down, bone.1 + along)));
+        if around.filter(|near| known.contains(near)).count() <= 1 {
+            disc(&mut big, point(bone), ((stroke * 2.4) as i64).max(1));
+        }
+    }
+    let size = (big.height / LARGER as usize, big.width / LARGER as usize);
+    let small = shrink(&big, size.0, size.1, scale_to((big.height, big.width), size));
+    (small.map(to_byte), highest + margin)
 }

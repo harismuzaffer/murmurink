@@ -136,6 +136,7 @@ footer > #open-more { display: none; }
 }
 #sheet[data-ar="naskh"] { --ar: "Khatt Naskh"; }
 #sheet[data-ar="ruqaa"] { --ar: "Khatt Ruqaa"; }
+#sheet[data-en=""] { --en: "Noto Serif"; } /* a learned handwriting: the same as for Arabic */
 #sheet[data-en="joined"] { --en: "Khatt Joined"; }
 #sheet[data-en="print"] { --en: "Khatt Print"; }
 #sheet[data-ur="naskh"] { --ur: "Khatt Naskh"; }

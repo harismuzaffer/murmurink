@@ -14,9 +14,9 @@ def printed_hand(stroke: float = 4.0) -> Hand:
     return Hand(stroke, 90.0, 60.0, (0.45, 0.45), {"letter": [], "word": []}, {})
 
 
-def make_page(text: str = TEXT, height: int = 150, width: int = 1500) -> np.ndarray:
+def make_page(text: str = TEXT, height: int = 150, width: int = 1500, hand: Hand | None = None) -> np.ndarray:
     """Dark writing on white paper, one row of the picture per line of text."""
-    hand, lines = printed_hand(), text.splitlines()
+    hand, lines = hand or printed_hand(), text.splitlines()
     page = np.full((height * len(lines) + 60, width), 245.0)
     for row, line in enumerate(lines):
         right, baseline = width - 40, 30 + height * row + 75

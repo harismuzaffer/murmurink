@@ -3,12 +3,13 @@
 use crate::cutting::INK;
 use crate::font::BaseFont;
 use crate::grid::Grid;
-use crate::letters::{Letter, Side};
+use crate::letters::{Language, Letter, Side};
 use crate::numbers::{percentile, round};
 use crate::vision::runs_in;
 use std::collections::HashMap;
 
 const FONT_COST: f64 = 3.0; // how much readability the writer's own ink may lose before the base font steps in
+const URDU_FONT_COST: f64 = 2.0; // Urdu letters are harder to cut, and a tidy letter of the font is better than a wrong one
 
 /// Top and bottom row of a joining stroke.
 pub type Edge = (f64, f64);
@@ -41,6 +42,7 @@ pub struct Repair {
 
 /// Everything needed to write like one person.
 pub struct Hand {
+    pub language: Language, // what it writes
     pub stroke: f64, // pen width in pixels
     pub line_height: f64,
     pub darkness: f64, // grey level of the ink
@@ -68,10 +70,16 @@ impl Gaps {
 }
 
 impl Hand {
-    pub fn add(&mut self, letters: &[Letter], sample: Sample) {
+    /// Gives letters their place in the order, before there is a sample of them.
+    pub fn expect(&mut self, letters: &[Letter]) {
         if !self.options.contains_key(letters) {
             self.order.push(letters.to_vec());
+            self.options.insert(letters.to_vec(), Vec::new());
         }
+    }
+
+    pub fn add(&mut self, letters: &[Letter], sample: Sample) {
+        self.expect(letters);
         self.options.entry(letters.to_vec()).or_default().push(self.samples.len());
         self.samples.push(sample);
     }
@@ -110,7 +118,8 @@ impl Hand {
                 left_pad = cut;
             }
         }
-        Sample { letters: vec![letter], ink, base, entry, exit, right_pad, left_pad, cost: FONT_COST, from_font: true, tests: Vec::new() }
+        let cost = match self.language { Language::Arabic => FONT_COST, Language::Urdu => URDU_FONT_COST };
+        Sample { letters: vec![letter], ink, base, entry, exit, right_pad, left_pad, cost, from_font: true, tests: Vec::new() }
     }
 }
 

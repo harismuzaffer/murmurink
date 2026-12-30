@@ -85,7 +85,7 @@ async def test_a_language_that_is_not_installed_is_refused(client):
 
 
 async def test_abilities(client, marking_client):
-    assert await (await client.get("/api/abilities")).json() == {"languages": ["ar", "en", "ur"], "harakat": False, "fixes": True,
+    assert await (await client.get("/api/abilities")).json() == {"languages": ["ar", "en", "ur"], "hands": ["ar", "en", "ur"], "harakat": False, "fixes": True,
                                                                      "notice": False}
     assert (await (await marking_client.get("/api/abilities")).json())["harakat"] is True
 

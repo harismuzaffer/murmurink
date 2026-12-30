@@ -113,6 +113,14 @@ def check_ink(got: dict, ink, line_height: float) -> None:
     assert np.abs(mine.astype(int) - theirs).max() <= 1
 
 
+async def test_an_urdu_handwriting_says_so_and_writes_urdu(page, tmp_path):
+    made_hand(3, "ur").save(tmp_path)
+    added = await page.evaluate(ADD, files(tmp_path))
+    assert added["language"] == "ur"
+    inks = await page.evaluate("(id) => khatt.api.draw(id, ['گھر', 'ٹوپی', 'Khatt'].map((text) => ({ text, seed: 1 })))", added["id"])
+    assert [ink is None for ink in inks] == [False, False, True]
+
+
 async def test_a_handwriting_from_saving_to_removing(page, saved_hand):
     added = await page.evaluate(ADD, files(saved_hand))
     assert (added["name"], added["pages"], len(added["id"])) == ("My hand", 2, 12)
@@ -450,6 +458,24 @@ async def test_a_recording_that_goes_over_to_english(page, saved_hand):
         word["ink"] for message in messages if message["type"] == "harakat" for word in message["words"])
 
 
+async def test_each_language_has_its_own_handwriting(page, saved_hand):
+    ids = [(await page.evaluate(ADD, files(saved_hand)))["id"] for _ in range(2)]
+    await pretend(page)
+    await page.evaluate("""() => {
+        khatt.drawn = {};
+        const draw = khatt.inker.draw.bind(khatt.inker);
+        khatt.inker.draw = (hand, text, ...order) => { khatt.drawn[text] = hand; return draw(hand, text, ...order); };
+    }""")
+    hands = {"handwritings": {"ar": ids[0], "ur": ids[1]}, "fixes": False}
+    for wishes, drawn in (({"language": "ur"}, {"سلام": ids[1]}), ({"language": "en"}, {})):
+        await page.evaluate("khatt.drawn = {}")
+        await page.evaluate(RECORD, hands | wishes)
+        await page.evaluate("begun")
+        await page.evaluate("say(['سلام'], [], 'finished')")
+        assert await page.evaluate("ended")
+        assert await page.evaluate("khatt.drawn") == drawn
+
+
 async def test_late_ink_and_no_ink(page, saved_hand):
     """Text must never wait for ink; a handwriting that is gone only means the standard font."""
     added = await page.evaluate(ADD, files(saved_hand))
@@ -485,7 +511,7 @@ async def test_an_english_recording_corrects_own_words(page):
     assert "Assalamu alaikum" in await page.evaluate("khatt.words.ask('expected', { languages: ['en'], ownWords: [] }).then(({ en }) => en)")
 
 
-@pytest.mark.parametrize("start", ['{"type":"stop"}', "[]", "null", "{", '{"type":"start","handwriting":5}', '{"type":"start","language":"xx"}',
+@pytest.mark.parametrize("start", ['{"type":"stop"}', "[]", "null", "{", '{"type":"start","handwriting":5}', '{"type":"start","handwritings":{"ur":5}}', '{"type":"start","language":"xx"}',
                                    '{"type":"start","harakat":"yes"}'])
 async def test_a_wrong_start_is_refused(page, start):
     messages = await page.evaluate("""async (start) => {
@@ -521,7 +547,8 @@ async def test_a_real_recording(page, server, saved_hand):
     added = await page.evaluate(ADD, files(saved_hand))
     able = await page.evaluate("khatt.api.abilities()")
     assert able.pop("downloads").keys() == {"ar", "en", "ur"}  # nothing is there yet
-    assert able == {"languages": ["ar", "en", "ur"], "harakat": True, "fixes": True, "notice": True}
+    assert able == {"languages": ["ar", "en", "ur"], "harakat": True, "fixes": True, "notice": True,
+                    "hands": ["ar"]}  # this server has no files for learning
     assert await page.evaluate("khatt.api.addHarakat(['سلام', 'عليكم'])") != ["سلام", "عليكم"]
     assert (await page.evaluate("attempt(() => khatt.api.addHarakat(['a b']))"))["problem"] == "bad_request"
     messages = await page.evaluate("""async (handwriting) => {

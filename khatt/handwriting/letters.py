@@ -1,12 +1,16 @@
-"""Facts about Arabic writing: which letters join, which share a body, and where their dots go."""
+"""Facts about Arabic and Urdu writing: which letters join, which share a body, and where their dots go."""
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
 # Letters that never connect to the letter after them (to their left).
-NON_JOINING = set("اأإآٱدذرزوؤةىء")
+NON_JOINING = set("اأإآٱدذرزوؤةىء" "ڈڑژںےۓۂۃ")
 ALEFS = set("اأإآٱ")
 ARABIC_LETTERS = set("ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىيٱ")
+URDU_LETTERS = set("ءآأؤئابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓ")
+LETTERS = {"ar": ARABIC_LETTERS, "ur": URDU_LETTERS}
+# Text in Urdu is often typed with the Arabic characters, which look the same or almost the same.
+TYPED_IN_URDU = str.maketrans("كيىهةإٱ", "کییہۃاا")
 
 # Marks carried by each letter: (side of the body, kind).
 MARKS = {
@@ -16,13 +20,19 @@ MARKS = {
     "غ": ("above", "1"), "ف": ("above", "1"), "ق": ("above", "2"), "ة": ("above", "2"),
     "أ": ("above", "hamza"), "إ": ("below", "hamza"), "ؤ": ("above", "hamza"),
     "ئ": ("above", "hamza"), "آ": ("above", "madda"),
+    "ٹ": ("above", "tah"), "ڈ": ("above", "tah"), "ڑ": ("above", "tah"),
+    "پ": ("below", "3"), "چ": ("below", "3"), "ژ": ("above", "3"), "ۓ": ("above", "hamza"), "ۂ": ("above", "hamza"),
+    "ۃ": ("above", "2"),
 }
+# Marks that a letter has only where the next one joins.
+MARKS_OPEN = {"ی": ("below", "2"), "ہ": ("below", "hook")}
 
 # Letters whose body is the same stroke once the dots are removed.
 FAMILY_ANY = {"ت": "ب", "ث": "ب", "ح": "ج", "خ": "ج", "ذ": "د", "ز": "ر", "ش": "س",
-              "ض": "ص", "ظ": "ط", "غ": "ع", "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ؤ": "و"}
-FAMILY_OPEN = {"ن": "ب", "ي": "ب", "ئ": "ب", "ق": "ف"}      # at the start and in the middle only
-FAMILY_CLOSED = {"ي": "ى", "ئ": "ى", "ة": "ه"}             # at the end and alone only
+              "ض": "ص", "ظ": "ط", "غ": "ع", "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ؤ": "و",
+              "ٹ": "ب", "پ": "ب", "چ": "ج", "ڈ": "د", "ڑ": "ر", "ژ": "ر", "ۂ": "ہ", "ۃ": "ہ", "ۓ": "ے"}
+FAMILY_OPEN = {"ن": "ب", "ي": "ب", "ئ": "ب", "ق": "ف", "ی": "ب"}      # at the start and in the middle only
+FAMILY_CLOSED = {"ي": "ى", "ئ": "ى", "ة": "ه", "ی": "ى", "ں": "ن"}             # at the end and alone only
 
 # An opening bracket is the right-hand one in Arabic, so its shape is mirrored.
 MIRRORED = str.maketrans("()[]{}«»<>", ")(][}{»«><")
@@ -47,26 +57,42 @@ class Letter:
     @property
     def mark(self) -> tuple[str, str] | None:
         """Side and kind of the dots or hamza, if the letter has any."""
+        if self.joined_left and self.text in MARKS_OPEN:
+            return MARKS_OPEN[self.text]
         return MARKS.get(self.text[-1])
+
+    @property
+    def may_lack_mark(self) -> bool:
+        """Many people leave out the hook of the Urdu he, and nobody misses it."""
+        return self.text == "ہ"
+
+    @property
+    def turns_back(self) -> bool:
+        """Whether its tail runs back to the right, under the letters before it."""
+        return self.joined_right and self.text in ("ے", "ۓ")
 
     @property
     def is_arabic(self) -> bool:
         """False for digits, punctuation and Latin letters."""
-        return self.text[0] in ARABIC_LETTERS
+        return self.text[0] in ARABIC_LETTERS or self.text[0] in URDU_LETTERS
 
 
-def clean(text: str) -> str:
+def clean(text: str, language: str = "ar") -> str:
     """Drop vowel signs and tatweel, which are not drawn, and unfold ligature characters."""
-    # Farsi yeh and keheh look the same in the forms we draw.
-    text = unicodedata.normalize("NFKC", text).replace("ی", "ي").replace("ک", "ك")
+    text = unicodedata.normalize("NFKC", text)
+    if language == "ur":
+        text = text.translate(TYPED_IN_URDU)
+    else:
+        # Farsi yeh and keheh look the same in the forms we draw.
+        text = text.replace("ی", "ي").replace("ک", "ك")
     return "".join(c for c in text if unicodedata.category(c) not in ("Mn", "Cf") and c != "ـ")
 
 
-def split_groups(word: str) -> list[list[Letter]]:
+def split_groups(word: str, language: str = "ar") -> list[list[Letter]]:
     """Split a word into its connected groups of letters."""
-    groups, group = [], []
+    known, groups, group = LETTERS[language], [], []
     for token in split_tokens(word):
-        if token[0] not in ARABIC_LETTERS or token == "ء":
+        if token[0] not in known or token == "ء":
             if group:
                 groups.append(group)
             groups.append([token])
@@ -122,12 +148,17 @@ def as_drawn(word: str) -> str:
     return "".join(word[i] for i in order_on_paper(word)).translate(MIRRORED)
 
 
-@lru_cache(maxsize=1)
-def every_form() -> tuple[Letter, ...]:
-    """Every Arabic letter in every joining form."""
+# In this order they are practised.
+ALPHABETS = {"ar": [*"ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئ", "لا", "لأ", "لإ", "لآ"],
+             "ur": [*"ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓءأآؤئ", "لا", "لأ", "لآ"]}
+
+
+@lru_cache(maxsize=2)
+def every_form(language: str = "ar") -> tuple[Letter, ...]:
+    """Every letter of the language in every joining form."""
     forms = {}
-    for text in [*"ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئ", "لا", "لأ", "لإ", "لآ"]:
+    for text in ALPHABETS[language]:
         for word in (text, "ب" + text, text + "ب", "ب" + text + "ب"):
-            for group in split_groups(word):
+            for group in split_groups(word, language):
                 forms.update((letter, None) for letter in group if letter.text == text)
     return tuple(forms)

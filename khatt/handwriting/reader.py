@@ -27,6 +27,8 @@ THREADS = min(4, os.cpu_count() or 1)  # more threads than processors made learn
 class Reader:
     """Reads ink pictures: height x width arrays, 0 for paper and 1 for ink."""
 
+    height = HEIGHT  # of the pictures that the network takes
+
     def __init__(self, folder: Path = MODEL_FOLDER):
         if not (folder / MODEL_FILE).exists():
             raise FileNotFoundError(f"The handwriting reader is missing in {folder}. "
@@ -59,7 +61,7 @@ class Reader:
         """Drop the working memory, which is otherwise kept for the next line."""
         options = onnxruntime.RunOptions()
         options.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
-        self.run(np.zeros((1, 1, HEIGHT, 64), np.float32), 64, options)  # it is dropped at the end of a run
+        self.run(np.zeros((1, 1, self.height, 64), np.float32), 64, options)  # it is dropped at the end of a run
 
     def read(self, scores: np.ndarray) -> str:
         """The most likely text, without knowing what it should be."""

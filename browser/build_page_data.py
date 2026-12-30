@@ -25,16 +25,16 @@ import numpy as np  # noqa: E402  (these need the line above)
 from khatt.fixes import phrases  # noqa: E402
 from khatt.handwriting.base_font import BaseFont, thin  # noqa: E402
 from khatt.handwriting.letters import (  # noqa: E402
-    ALEFS, ARABIC_LETTERS, NON_JOINING, Letter, clean, runs_left_to_right)
+    ALEFS, ARABIC_LETTERS, NON_JOINING, URDU_LETTERS, Letter, clean, runs_left_to_right)
 
 TARGET = ROOT / "web" / "engine" / "data"
 EVERY_CHARACTER = [chr(code) for code in range(sys.maxunicode + 1) if not 0xD800 <= code < 0xE000]
 
 
-def arabic_forms() -> list[Letter]:
-    """Every Arabic letter in every form that it can have in a word."""
+def letter_forms() -> list[Letter]:
+    """Every Arabic and Urdu letter in every form that it can have in a word."""
     forms = [Letter("ء", False, False)]
-    for text in sorted(ARABIC_LETTERS - {"ء"}) + sorted("ل" + alef for alef in ALEFS):
+    for text in sorted((ARABIC_LETTERS | URDU_LETTERS) - {"ء"}) + sorted("ل" + alef for alef in ALEFS):
         for joined_right in (False, True):
             forms.append(Letter(text, joined_right, False))
             if text[-1] not in NON_JOINING:
@@ -72,7 +72,7 @@ def letters_file() -> dict:
     """What the browser knows about the base font."""
     font = BaseFont()
     return {"letters": {f"{one.text}|{one.joined_right:d}|{one.joined_left:d}": describe(one, font)
-                        for one in arabic_forms() + signs(font)},
+                        for one in letter_forms() + signs(font)},
             "leftToRight": left_to_right()}
 
 

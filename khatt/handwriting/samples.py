@@ -10,6 +10,7 @@ from khatt.handwriting.cutting import INK, runs_of
 from khatt.handwriting.letters import Letter
 
 FONT_COST = 3.0  # how much readability the writer's own ink may lose before the base font steps in
+URDU_FONT_COST = 2.0  # Urdu letters are harder to cut, and a tidy letter of the font is better than a wrong one
 Edge = tuple[float, float]  # top and bottom row of a joining stroke
 
 
@@ -50,6 +51,7 @@ class Hand:
     sway: float = 0.0  # how far words stray from a straight line, in pixels
     repairs: dict[str, Repair] = field(default_factory=dict)
     font: BaseFont = field(default_factory=BaseFont)
+    language: str = "ar"  # what it writes
 
     def options(self, letters: tuple[Letter, ...]) -> list[Sample]:
         """Samples for exactly these letters. A single letter always has at least the base font's."""
@@ -61,7 +63,7 @@ class Hand:
         """The base font's letter in the writer's size and pen width."""
         mask, baseline = self.font.mask(letter)
         ink, base = redraw(mask, baseline, *self.font_size, self.stroke) or (np.zeros((3, 3), np.float32), 1.0)
-        sample = Sample((letter,), ink, base, cost=FONT_COST, from_font=True)
+        sample = Sample((letter,), ink, base, cost=URDU_FONT_COST if self.language == "ur" else FONT_COST, from_font=True)
         solid = ink > 0.5
         # Joints sit on the writing line; higher parts, such as the arm of a kaf, may reach further out.
         band = solid[max(0, int(base - 2.5 * self.stroke)):int(base + 1.5 * self.stroke)]

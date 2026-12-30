@@ -30,7 +30,7 @@ export class Writer {
   // The ink of a word and what the page needs to place it, in ink pixels: { ink, baseline, advance }. Null for a word
   // that a handwriting cannot write; it is then shown in a ready-made style.
   draw(word, seed) {
-    if (!word || length(word) > LONGEST_WORD || hasSpace(word) || !isWritable(word)) return null;
+    if (!word || length(word) > LONGEST_WORD || hasSpace(word) || !isWritable(word, this.hand.language)) return null;
     try {
       return this.write(word, seed);
     } catch (error) {

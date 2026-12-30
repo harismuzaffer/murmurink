@@ -16,14 +16,14 @@ def with_harakat(word):
 class Speaker:
     """Takes the place of the speech engine for one page."""
 
-    def __init__(self, page, languages=("ar",), harakat=False, fixes=False, own_words=(), notice=False):
+    def __init__(self, page, languages=("ar",), harakat=False, fixes=False, own_words=(), notice=False, hands=("ar",)):
         self.page = page
         self.socket = None
         self.starts = []  # the start messages
         self.words = []
         self.asked = []  # the words of each POST /api/harakat
         self.own_words = [{"text": word, "heard": []} for word in own_words]
-        abilities = {"languages": list(languages), "harakat": harakat} | ({"fixes": True} if fixes else {})
+        abilities = {"languages": list(languages), "harakat": harakat, "hands": list(hands)} | ({"fixes": True} if fixes else {})
         abilities |= {"notice": True} if notice else {}
         page.route("**/api/abilities", lambda route: route.fulfill(json=abilities))
         page.route("**/api/words", self.answer_words)

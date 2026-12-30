@@ -59,7 +59,7 @@ export class DeviceKhatt {
         return null;
       },
       draw: (id, words) => this.draw(id, words),
-      startLearning: async (pages) => learning.start(pages),
+      startLearning: async (pages, language) => learning.start(pages, language),
       learning: async (id) => learning.find(id),
       discard: async (id) => learning.discard(id),
       save: (id, name) => learning.keep(id, name),
@@ -221,8 +221,8 @@ export class DeviceKhatt {
 
   // A new handwriting from what was learned: { profile, ink } are the bytes of profile.json and ink.npz.
   async addHandwriting({ name, pages, profile, ink }) {
-    await this.inker.check({ profile, ink });
-    return this.saved.add({ name, pages, profile, ink });
+    const language = await this.inker.check({ profile, ink });
+    return this.saved.add({ name, pages, language, profile, ink });
   }
 
   // { file, name }: a Blob for a download, and its name.
@@ -244,8 +244,7 @@ export class DeviceKhatt {
     const good = [];
     for (const one of handwritings) {
       try {
-        await this.inker.check(one);
-        good.push(one);
+        good.push({ ...one, language: await this.inker.check(one) });
       } catch (error) {
         if (!isEverything) throw problem("bad_backup", error);
         console.warn("A handwriting in the backup cannot be read", error); // the others can

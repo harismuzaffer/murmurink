@@ -22,7 +22,7 @@ os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(PROJECT / "tests" / "brows
 ISOLATION = ("Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy")
 
 # Keeps the results in the page's memory until the test asks for them.
-LEARN = """async ({ addresses, texts, threads, stopAfter }) => {
+LEARN = """async ({ addresses, texts, threads, stopAfter, language, writes }) => {
     const { learnHandwriting } = await import("/static/engine/learning/learn.js");
     const pages = [];
     for (const [i, address] of addresses.entries()) {
@@ -34,7 +34,8 @@ LEARN = """async ({ addresses, texts, threads, stopAfter }) => {
         if (share >= stopAfter) control.abort(new Error("stopped by the user"));
     };
     try {
-        const learned = await learnHandwriting(pages, { folder: "/learning-files/", onProgress, signal: control.signal, threads: threads ?? undefined });
+        const learned = await learnHandwriting(pages, { folder: "/learning-files/", onProgress, signal: control.signal, threads: threads ?? undefined,
+                                                          language, writes });
         const seconds = (performance.now() - start) / 1000;
         // In pieces, because the memory that this page uses is measured.
         const text = (bytes) => {
@@ -58,13 +59,14 @@ class LearningPage:
         self.page = page
         self.uploads = uploads
 
-    async def learn(self, pages: list[bytes], texts=(), threads: int | None = None, stop_after: float = 2.0) -> dict:
+    async def learn(self, pages: list[bytes], texts=(), threads: int | None = None, stop_after: float = 2.0,
+                    language: str = "ar", writes: str = "ar") -> dict:
         """What the page got: { profile, ink } in base64, or { problem, page }."""
         self.uploads.clear()
         self.uploads.update({f"{number}": content for number, content in enumerate(pages)})
         addresses = [f"/uploads/{name}" for name in self.uploads]
         return await self.page.evaluate(LEARN, {"addresses": addresses, "texts": list(texts), "threads": threads,
-                                                "stopAfter": stop_after})
+                                                "stopAfter": stop_after, "language": language, "writes": writes})
 
 
 @asynccontextmanager

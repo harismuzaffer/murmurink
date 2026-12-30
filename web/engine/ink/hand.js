@@ -7,14 +7,16 @@
 import { letter } from "./letters.js";
 import { Shape } from "./shapes.js";
 
-const FONT_COST = 3; // how much readability the writer's own ink may lose before the base font steps in
+// How much readability the writer's own ink may lose before the base font steps in. Urdu letters are harder to cut out of a
+// page, and a tidy letter of the font is better than a wrong one.
+const FONT_COST = { ar: 3, ur: 2 };
 const LEVELS = Float32Array.from({ length: 256 }, (_, byte) => byte / 255);
 
 export class Hand {
   // `profile` comes from readProfile(), `font` is a BaseLetters.
   constructor(profile, font) {
-    const { stroke, lineHeight, darkness, fontSize, gaps, sway } = profile;
-    Object.assign(this, { stroke, lineHeight, darkness, fontSize, gaps, sway, font });
+    const { language, stroke, lineHeight, darkness, fontSize, gaps, sway } = profile;
+    Object.assign(this, { language, stroke, lineHeight, darkness, fontSize, gaps, sway, font });
     const samples = profile.samples.map((sample) => this.readSample(sample));
     this.samples = grouped(samples);
     this.repairs = new Map();
@@ -47,7 +49,7 @@ export class Hand {
     let found = this.samples.get(name);
     if (!found && letters.length > 1) return [];
     if (!found) {
-      found = [{ letters, cost: FONT_COST, isFromFont: true, isDrawn: false }];
+      found = [{ letters, cost: FONT_COST[this.language], isFromFont: true, isDrawn: false }];
       this.samples.set(name, found);
     }
     for (const sample of found) if (sample.isDrawn === false) this.drawFromFont(sample);

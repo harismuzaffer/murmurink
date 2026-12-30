@@ -50,6 +50,22 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - Older handwritings may have `page_N.png`, `texts` and a `revision` (part of the ink addresses). They keep working and the program
   never removes these. A replacement that an older version left unfinished (`.<id>.new`) is still finished at the start.
 
+## Handwritings for more than one language
+- A handwriting is for the language of its pages. `learn(pages, texts, progress, language="ar")` gets it, `Profile.language` says it, and
+  `method.languages()` lists what can be learned. `GET /api/abilities` gains `"hands": ["ar","en","ur"]`, those whose reader is installed; without it only Arabic is offered.
+- `POST /api/learn` has a form field `language` (`ar`). `profile.json` and `meta.json`, also in a backup, have `"language"`; a missing one
+  means Arabic, and an Arabic `profile.json` or backup does not have it.
+- Start message: `"handwritings": {"ar":"<id>","en":"<id>","ur":"<id>"}` instead of `"handwriting"`, which still means the one for Arabic. The page
+  sends both once a handwriting for another language is chosen. Each word is drawn in the handwriting of its own language.
+- English has its own way in `khatt/handwriting/english/`; samples, joining, variation, ruled lines and page cleaning are shared. Latin
+  samples are kept mirrored, so the shared code sees writing from right to left. docs/research/english-handwriting.md has the results.
+
+- Urdu goes the Arabic way (`learn_hand(…, language="ur")`) with its own reader (`urdu_reader.py`), letters (`letters.py`) and built letters
+  (`urdu.py`). docs/research/urdu-handwriting.md has the results.
+- On the page a line is Urdu if it was spoken in Urdu or if more than one word in eight has a letter that only Urdu has (`isUrdu` in `paper.js`). A
+  typed line without such letters is taken for Arabic, until one comes; then the whole line is drawn again.
+- A page that cannot be read gives `unreadable_page`, one that does not fit its text `text_mismatch`. The page names the chosen language in both.
+
 ## Accounts (L1)
 - `khatt/accounts/` knows people, passwords, sessions and links; its docstring is the interface. `--accounts` switches it on. Without
   it nothing asks for a login, and there is one place for all data, on the old folder.
@@ -76,7 +92,7 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
   picture is drawn or loaded again. One filter for each picture made new words late on a page full of small writing. What lies
   behind a word is therefore see-through there. A dark background always uses light ink.
 - `paper.toPicture()` reads the same CSS values. The colours of the filters are the same as `--one-ink`: change both together.
-- `web/styles.js` holds the "Handwriting" menu: learned handwritings (Arabic only) and ready-made styles. Each language remembers its
+- `web/styles.js` holds the "Handwriting" menu: learned handwritings and ready-made styles. Each language remembers its
   own style (`khatt-styles`). A style is a web font in `web/fonts/`, loaded only when a word is shown in it. The word stands there at
   once in the normal font.
 - No font can move a line. The font "Khatt Line" has only a space and comes first in every font list, so it alone decides the height
@@ -104,8 +120,8 @@ Python side: `khatt/harakat/` with `load() -> Vowels` and `Vowels.add(words: lis
 harakat gives the input back exactly. `installed() -> bool`; without the model the option is hidden, not broken.
 
 **Languages.** `GET /api/abilities -> {"languages":["ar",…],"harakat":bool}` says what is installed. Words the handwriting cannot
-write have `ink: null` and are shown in a ready-made style. A dictation in English or Urdu gets no ink at all, and the page shows a line
-of Urdu in such a style as a whole, because a mix looks untidy. Harakat are for Arabic only.
+write have `ink: null` and are shown in a ready-made style. A language without a learned handwriting gets no ink at all, and the page shows a line
+of Urdu as a whole in one handwriting or style, because a mix looks untidy. Harakat are for Arabic only.
 
 **Two directions in one line.** A line runs in the direction of its first letter. Arabic words and words in ink are boxes, in which
 the browser sees no letters, so in a line of the other direction the page puts invisible direction marks around them
@@ -133,7 +149,7 @@ another installed language when that is clearly better; the docstring there says
   the language has changed. Words of a phrase whose language is not certain are not settled, so they may still be replaced as a whole.
 - Python: `SpeechEngine.notices()`, and `open(language, expected, others)` with `others`: what is expected in each other language.
   `Transcript` has `languages` (one for each word, settled and newest) and `language`; both are empty in an ordinary recording.
-- Ink and harakat are for Arabic words only. Fixes are looked for in each run of words of one language by itself.
+- Harakat are for Arabic words only, and ink is for words of a language with a learned handwriting. Fixes are looked for in each run of words of one language by itself.
 - Page: `web/turns.js` starts a line where the direction changes, also after a change by hand. It goes by the language of the words, not by
   their letters. `SpeechOptions.follow()` shows the language in use; the user's choice is kept, and the next recording starts with it.
 
