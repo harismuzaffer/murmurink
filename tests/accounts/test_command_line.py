@@ -1,9 +1,9 @@
-"""python -m khatt.accounts"""
+"""python -m murmurink.accounts"""
 import re
 
 import pytest
 
-from khatt.accounts.__main__ import main
+from murmurink.accounts.__main__ import main
 
 from account_tools import PASSWORD
 

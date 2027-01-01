@@ -3,8 +3,8 @@ import re
 import string
 from pathlib import Path
 
-from khatt.handwriting.letters import clean, every_form, split_groups
-from khatt.server.problems import MESSAGES
+from murmurink.handwriting.letters import clean, every_form, split_groups
+from murmurink.server.problems import MESSAGES
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 JOINS_BOTH_SIDES = "بتثجحخسشصضطظعغفقكلمنهيئ"

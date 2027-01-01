@@ -4,12 +4,12 @@ import dataclasses
 import numpy as np
 import pytest
 
-from khatt.handwriting import PageProblem, imitation, learning
-from khatt.handwriting.reader import MODEL_FILE, MODEL_FOLDER, Reader, scale_line
+from murmurink.handwriting import PageProblem, imitation, learning
+from murmurink.handwriting.reader import MODEL_FILE, MODEL_FOLDER, Reader, scale_line
 from tests.handwriting.make_page import TEXT, make_page
 
 pytestmark = pytest.mark.skipif(not (MODEL_FOLDER / MODEL_FILE).exists(),
-                                reason="run `python -m khatt.handwriting.download` first")
+                                reason="run `python -m murmurink.handwriting.download` first")
 # The full list makes learning slow, and what it does is the same for a few words.
 FEW_WORDS = ["كتب", "إلى", "الكتب"]
 

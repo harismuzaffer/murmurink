@@ -1,4 +1,4 @@
-# V1: a new design for Khatt
+# V1: a new design for Murmurink
 
 Status: **A, Sheet** was chosen, built and is live. After the first use some of it changed: see "V2". Where the rest of this file, or the
 mock-up, says something else, V2 is right. B and C stay here for comparison only.
@@ -71,11 +71,11 @@ exercise paper and has no use here. About ten controls of the same weight stand 
 | Correction made (tint, thin line, "X is now Y", Undo), suggestion (dots, Yes / No), words removed (small mark), Put back | On the sheet, as now, with new colours |
 | "Remember X?" after respelling a word | Message line |
 | Handwriting: choose | "Handwriting" at the top, with a sample of each |
-| Add: photos (1 to 5), what the page says (Khatt reads it / suggested text / own text), text to copy, progress, cancel, preview, name, other photos | Same menu, then a window |
+| Add: photos (1 to 5), what the page says (Murmurink reads it / suggested text / own text), text to copy, progress, cancel, preview, name, other photos | Same menu, then a window |
 | Rename, delete with a question | Same menu, "Rename or delete" |
 | Writing size, line spacing, lined or plain, background, ink colour | "Paper" at the top, shown as pictures |
 | Interface in Arabic or English | Top, written in the other language; phone: under More |
-| Messages and errors: microphone blocked, missing, in use or lost; nothing heard; too quiet; Khatt not running; slow computer; not stored; copy or picture failed; bad photos | A row of its own under the sheet, on every screen. Only a long problem grows, up over the end of the sheet |
+| Messages and errors: microphone blocked, missing, in use or lost; nothing heard; too quiet; Murmurink not running; slow computer; not stored; copy or picture failed; bad photos | A row of its own under the sheet, on every screen. Only a long problem grows, up over the end of the sheet |
 | Text kept after closing; choices remembered; what the server cannot do is not shown | As now |
 | Account menu, people, passwords, login page (switched off) | "Account" at the end of the top row, only when switched on. The login page is not redesigned |
 
@@ -114,7 +114,7 @@ What I changed after looking at my own pictures:
 3. The message and its Undo button touched the Stop button. More room.
 4. In English the handwriting menu began with things that only work for Arabic. The styles that can be used now come first.
 5. Between 560 and 1100 px the dock ran out of the window. It gets smaller there, and up to 820 px it is the phone layout.
-6. The add window showed English pages, but Khatt learns Arabic only. Now it says so and shows Arabic.
+6. The add window showed English pages, but Murmurink learns Arabic only. Now it says so and shows Arabic.
 7. A title stood between two lines. It now stands on one.
 8. The button was not in the middle in English, and moved with its text. It now has one size and one place in all states and languages.
 9. On a phone the message covered the last lines of the text. It now has its own row under the sheet.
@@ -127,16 +127,16 @@ What I changed after looking at my own pictures:
 - Later, offline: a language that is not on the device shows its size. Choosing it asks first, says which other languages use the same file, then shows
   progress with Cancel. A failed download offers "Try again". "Remove downloads" lists files, not languages, because some languages share one.
   The sizes in the mock-up are examples.
-- If Khatt later changes the language by itself, the button already shows the current one at all times.
+- If Murmurink later changes the language by itself, the button already shows the current one at all times.
 - First download of the app: the message line. Backup file: two more rows in the handwriting menu, "Save a backup" and "Open a backup".
 
 ## Ready-made styles
 
 Judged by eye in a specimen. The files were downloaded from the `google/fonts` repository on GitHub. Each licence was then confirmed in the
-font's own source project. No chosen font reserves its own name. The app uses smaller WOFF2 copies without the letters Khatt does not need:
+font's own source project. No chosen font reserves its own name. The app uses smaller WOFF2 copies without the letters Murmurink does not need:
 together 404 KB, each loaded only when it is used.
 
-| Language | Name in Khatt | Font, version | TTF, WOFF2 | Licence, source project |
+| Language | Name in Murmurink | Font, version | TTF, WOFF2 | Licence, source project |
 |---|---|---|---|---|
 | English | Quick (first choice) | Caveat 2.000 | 404, 52 KB | OFL 1.1, github.com/googlefonts/caveat |
 | English | Joined | Homemade Apple | 110, 48 KB | Apache 2.0, github.com/googlefonts/homemadeapple |
@@ -153,7 +153,7 @@ together 404 KB, each loaded only when it is used.
   (look like fonts), Cedarville (hard to read), Playwrite (a school model, not a person).
 - Aref Ruqaa reserves the name "EURM10" for a part of it.
 - The choice is remembered per script group: Arabic, Urdu, English. Switching the language brings back the style chosen for it.
-- With English and a learned hand the menu says: "Khatt learns Arabic letters only. This language is written in the style chosen above."
+- With English and a learned hand the menu says: "Murmurink learns Arabic letters only. This language is written in the style chosen above."
 - Nastaliq needs more height: 80 px between lines instead of 58 (phone 66 instead of 48). The height changes once, when the style or language is chosen,
   before the first word, never when a word arrives. A page with any Nastaliq on it keeps the larger height.
 

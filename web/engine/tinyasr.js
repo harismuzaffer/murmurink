@@ -1,11 +1,11 @@
-// TinyASR in WebAssembly: the same recogniser as on the server (khatt/speech/tinyasr.py), called through the
+// TinyASR in WebAssembly: the same recogniser as on the server (murmurink/speech/tinyasr.py), called through the
 // same C interface. Runs in a worker, because reading a sentence keeps the thread busy.
 import { FollowingRecording } from "./following.js";
 import { Recording } from "./recording.js";
 
 const ERROR_LENGTH = 512;
 const DEFAULT_BEAM = 0;
-const EXPECTED_BONUS = 1.25; // as in khatt/speech/tinyasr.py; the measurements are in docs/tickets/S3.md
+const EXPECTED_BONUS = 1.25; // as in murmurink/speech/tinyasr.py; the measurements are in docs/tickets/S3.md
 
 export class EngineError extends Error {}
 

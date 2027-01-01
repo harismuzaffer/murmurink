@@ -1,4 +1,4 @@
-//! Name the written words: khatt/handwriting/english/words.py once more. The reader's own spelling is corrected with a word list,
+//! Name the written words: murmurink/handwriting/english/words.py once more. The reader's own spelling is corrected with a word list,
 //! and doubtful words are left out.
 use crate::numbers::sum;
 use crate::reader::{Reader, Scores, best_path, highest};

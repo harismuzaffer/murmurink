@@ -1,4 +1,4 @@
-// One person's English handwriting, ready to write any word: a port of khatt/handwriting/english/{samples,drawing,profile}.py,
+// One person's English handwriting, ready to write any word: a port of murmurink/handwriting/english/{samples,drawing,profile}.py,
 // where the reasons for the numbers are. tests/engine/test_ink.py compares them: change both together.
 //
 // A Latin word seen in a mirror runs from right to left, like an Arabic one. So samples are kept mirrored, and the code that

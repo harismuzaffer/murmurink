@@ -53,7 +53,7 @@ def recognise(engine, samples, paced):
 def run(paced):
     """Recognise every clip of the manifest."""
     sys.path.insert(0, str(PROJECT))
-    from khatt.speech.tinyasr import TinyEngine
+    from murmurink.speech.tinyasr import TinyEngine
 
     engine = TinyEngine()
     rows = [json.loads(line) for line in (SPEECH / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]

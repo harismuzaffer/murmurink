@@ -13,8 +13,8 @@ import likeness
 
 from khatt_data import load
 from module_sheet import write_page
-from khatt.handwriting import imitation
-from khatt.handwriting.page import read_page
+from murmurink.handwriting import imitation
+from murmurink.handwriting.page import read_page
 
 
 def as_grey(ink):
@@ -23,7 +23,7 @@ def as_grey(ink):
 
 def without_font(profile, words):
     """Words that are drawn without any letter of the base font."""
-    from khatt.handwriting.drawing import draw_word
+    from murmurink.handwriting.drawing import draw_word
     return [w for w in words if not any(s.from_font for s in draw_word(profile.hand, w, 0).samples)]
 
 

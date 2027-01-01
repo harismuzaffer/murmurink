@@ -1,5 +1,5 @@
-// Reads what a learned handwriting is saved as: profile.json and ink.npz, written by khatt/handwriting/imitation.py and, for
-// English, by khatt/handwriting/english/profile.py.
+// Reads what a learned handwriting is saved as: profile.json and ink.npz, written by murmurink/handwriting/imitation.py and, for
+// English, by murmurink/handwriting/english/profile.py.
 //
 // Such files may be damaged, or come from somebody else as a backup. So everything is checked here, before it is stored
 // and again before anything is drawn. The limits are far above what a real handwriting has (five pages by ten writers:
@@ -133,5 +133,5 @@ function numbers(values, most, low, high, least = 0) {
 }
 
 function check(isRight, reason) {
-  if (!isRight) throw new Error(`This is not a handwriting of Khatt: ${reason}`);
+  if (!isRight) throw new Error(`This is not a handwriting of Murmurink: ${reason}`);
 }

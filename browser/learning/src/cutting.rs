@@ -1,4 +1,4 @@
-//! Cut a written line, whose text is known, into the ink of its single letters: khatt/handwriting/cutting.py once more.
+//! Cut a written line, whose text is known, into the ink of its single letters: murmurink/handwriting/cutting.py once more.
 use crate::font::BaseFont;
 use crate::grid::{Grid, Sparse};
 use crate::letters::{Kind, Language, Letter, Side, is_letter_or_number, order_on_paper, split_groups};

@@ -1,4 +1,4 @@
-//! Write words with a hand's samples: khatt/handwriting/drawing.py once more, as far as learning needs it. The page draws
+//! Write words with a hand's samples: murmurink/handwriting/drawing.py once more, as far as learning needs it. The page draws
 //! with web/engine/ink/ instead.
 use crate::cutting::INK;
 use crate::font::BaseFont;

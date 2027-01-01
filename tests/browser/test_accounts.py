@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from browser_tools import OWN, open_more, wait_for_words, wait_until_still
-from khatt.accounts import Accounts
+from browser_tools import CHOSEN, OWN, open_more, wait_for_words, wait_until_still
+from murmurink.accounts import Accounts
 from test_page import add_handwriting, shoot, speak
 
 PASSWORD = "three green lamps"
@@ -64,8 +64,9 @@ def write(page, text):
 
 
 def stored(page):
-    """The names and contents of what the browser keeps."""
-    return page.evaluate("({ ...localStorage, ...sessionStorage })")
+    """The names and contents of what the browser keeps, without the switches that the tests put on every page."""
+    kept = page.evaluate("({ ...localStorage, ...sessionStorage })")
+    return {name: content for name, content in kept.items() if (name, content) != ("khatt-speech", CHOSEN)}
 
 
 def written(page):

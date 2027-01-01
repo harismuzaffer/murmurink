@@ -1,4 +1,4 @@
-"""Corrections exist twice, in Python (khatt/fixes) and in JavaScript (web/engine/fixes). Both must find the same."""
+"""Corrections exist twice, in Python (murmurink/fixes) and in JavaScript (web/engine/fixes). Both must find the same."""
 import asyncio
 import gzip
 import json
@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from khatt.fixes import Heard, phrases, slips
-from khatt.fixes.expected import expected
-from khatt.server.dictation import Dictation
-from khatt.server.fixer import Fixer
-from khatt.server.own_words import MAX_OWN_WORDS, clean
-from khatt.server.problems import Problem
-from khatt.speech import Transcript
+from murmurink.fixes import Heard, phrases, slips
+from murmurink.fixes.expected import expected
+from murmurink.server.dictation import Dictation
+from murmurink.server.fixer import Fixer
+from murmurink.server.own_words import MAX_OWN_WORDS, clean
+from murmurink.server.problems import Problem
+from murmurink.speech import Transcript
 from test_ink import node
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "browser"))
@@ -25,7 +25,7 @@ import build_page_data  # noqa: E402  (found by the line above)
 OWN = {
     "en": [("Muzaffar", ["muzaffer", "moose affair"]), ("Ambreen", ["embree in"]), ("Zyx", []), ("there", ["their"]),
            ("Noman", ["no man"]), ("Muzaffar", ["muzaffer", "moose affair"]), ("Ünal Çelik", ["oon all", "İnal"]), ("...", [])],
-    "ar": [("خطّ", ["خط"]), ("مظفر", ["مزفر"]), ("Khatt", ["خت"])],
+    "ar": [("خطّ", ["خط"]), ("مظفر", ["مزفر"]), ("Murmurink", ["خت"])],
     "ur": [("عنبرین", ["امبرین"]), ("خط", [])],
 }
 MARKS = [",", ".", "?", "!", "…", "،", "؟", "’s", "'s", "\"", "?!"]
@@ -136,7 +136,7 @@ def test_the_packed_lists_are_those_of_the_server():
 
 
 def test_the_same_expected_phrases():
-    jobs = [[language, own] for language in ("en", "ar", "ur", "xx") for own in ([], ["Muzaffar", "خطاط", "Ünal Çelik Xyzzy", "Khatt"])]
+    jobs = [[language, own] for language in ("en", "ar", "ur", "xx") for own in ([], ["Muzaffar", "خطاط", "Ünal Çelik Xyzzy", "Murmurink"])]
     assert node("corrections.mjs", "expected", given=jobs) == [expected(language, own) for language, own in jobs]
 
 
@@ -184,7 +184,7 @@ class NoFiles:
 
 def recordings(count: int) -> list[dict]:
     """Recordings whose settled words grow, with some words after them that may still change. In every third one the
-    speaker goes over to other languages, and Khatt notices it."""
+    speaker goes over to other languages, and Murmurink notices it."""
     speaker, made = Speaker(2), []
     for number in range(count):
         language, is_mixed = ("ar", "ar", "en", "ur")[number % 4], number % 3 == 0

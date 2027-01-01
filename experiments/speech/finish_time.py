@@ -11,7 +11,7 @@ import jiwer
 import numpy as np
 
 import data
-from khatt.speech import tinyasr
+from murmurink.speech import tinyasr
 from textnorm import normalise
 
 

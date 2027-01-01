@@ -6,8 +6,8 @@ import stat
 
 import pytest
 
-from khatt.accounts import Accounts, BadDatabase, passwords, store
-from khatt.accounts.store import DAY
+from murmurink.accounts import Accounts, BadDatabase, passwords, store
+from murmurink.accounts.store import DAY
 
 from account_tools import PASSWORD, at_once, code_of
 

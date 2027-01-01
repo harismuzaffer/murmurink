@@ -6,18 +6,18 @@ import cv2
 import numpy as np
 import pytest
 
-from khatt.handwriting import PageProblem, imitation
-from khatt.handwriting.english import drawing, learning
-from khatt.handwriting.english.cutting import CutWord, tidy
-from khatt.handwriting.english.pages import Place, drop_dirt, find_slant, given_words, lean, read_written_page
-from khatt.handwriting.english.profile import EnglishProfile
-from khatt.handwriting.english.reader import EnglishReader
-from khatt.handwriting.english.words import changed_letters, word_list
-from khatt.handwriting.installed import is_installed
+from murmurink.handwriting import PageProblem, imitation
+from murmurink.handwriting.english import drawing, learning
+from murmurink.handwriting.english.cutting import CutWord, tidy
+from murmurink.handwriting.english.pages import Place, drop_dirt, find_slant, given_words, lean, read_written_page
+from murmurink.handwriting.english.profile import EnglishProfile
+from murmurink.handwriting.english.reader import EnglishReader
+from murmurink.handwriting.english.words import changed_letters, word_list
+from murmurink.handwriting.installed import is_installed
 from tests.handwriting.make_english_page import TEXT, make_page, printed_hand
 from tests.handwriting.make_page import make_page as make_arabic_page
 
-needs_reader = pytest.mark.skipif(not is_installed("en"), reason="run `python -m khatt.handwriting.download` first")
+needs_reader = pytest.mark.skipif(not is_installed("en"), reason="run `python -m murmurink.handwriting.download` first")
 # The full list makes learning slow, and what it does is the same for a few words.
 FEW_WORDS = ["market", "friend", "bread", "tree", "with"]
 
@@ -279,7 +279,7 @@ def test_a_dot_is_seen_above_its_letter():
 # --- Beside Arabic
 
 def test_a_profile_without_a_language_is_arabic(tmp_path):
-    from khatt.handwriting.imitation import ImitatedHand
+    from murmurink.handwriting.imitation import ImitatedHand
     from tests.handwriting.make_page import printed_hand as arabic_hand
     ImitatedHand(arabic_hand()).save(tmp_path)
     assert "language" not in json.loads((tmp_path / "profile.json").read_text())

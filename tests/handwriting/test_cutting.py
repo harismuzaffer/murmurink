@@ -3,10 +3,10 @@ import cv2
 import numpy as np
 import pytest
 
-from khatt.handwriting.base_font import BaseFont
-from khatt.handwriting.cutting import INK, Found, cut_line
-from khatt.handwriting.drawing import draw_word
-from khatt.handwriting.learning import has_vowel_marks
+from murmurink.handwriting.base_font import BaseFont
+from murmurink.handwriting.cutting import INK, Found, cut_line
+from murmurink.handwriting.drawing import draw_word
+from murmurink.handwriting.learning import has_vowel_marks
 from tests.handwriting.make_page import printed_hand
 
 STROKE = 4.0

@@ -1,4 +1,4 @@
-"""The server that only hands out files: `python -m khatt --on-device`."""
+"""The server that only hands out files: `python -m murmurink --on-device`."""
 import hashlib
 import json
 import re
@@ -7,9 +7,9 @@ import sys
 import pytest
 from aiohttp import WSServerHandshakeError
 
-from khatt import __main__, parts
-from khatt.server import app as khatt
-from khatt.server import on_device
+from murmurink import __main__, parts
+from murmurink.server import app as server
+from murmurink.server import on_device
 
 
 @pytest.fixture
@@ -30,9 +30,9 @@ async def test_the_page_says_who_does_the_work(client):
 
 
 async def test_the_usual_app_is_as_before(aiohttp_client, data):
-    from khatt.handwriting import stand_in
-    from khatt.speech.stand_in import ScriptedEngine
-    client = await aiohttp_client(khatt.create_app(ScriptedEngine(), stand_in, data))
+    from murmurink.handwriting import stand_in
+    from murmurink.speech.stand_in import ScriptedEngine
+    client = await aiohttp_client(server.create_app(ScriptedEngine(), stand_in, data))
     page = await client.get("/")
     assert on_device.SERVER_DOES_IT in await page.text()
     assert "Cross-Origin-Embedder-Policy" not in page.headers and "wasm" not in page.headers["Content-Security-Policy"]
@@ -67,7 +67,7 @@ async def test_headers(client, path):
 
 
 async def test_parts_of_models_may_be_kept_for_good(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(khatt, "ENGINE_FILES", tmp_path)
+    monkeypatch.setattr(server, "ENGINE_FILES", tmp_path)
     (tmp_path / "ar.0.abc.gz").write_bytes(b"\x1f\x8bpart")
     (tmp_path / "manifest.json").write_text("{}")
     assert "immutable" in (await client.get("/engine-files/ar.0.abc.gz", auto_decompress=False)).headers["Cache-Control"]
@@ -89,7 +89,7 @@ async def test_every_kept_file_is_there_with_its_checksum(client):
 async def test_a_change_of_any_file_is_a_new_version(client, tmp_path, monkeypatch):
     before = await kept(client)
     assert (await kept(client))["version"] == before["version"]
-    monkeypatch.setattr(khatt, "ENGINE_FILES", tmp_path)
+    monkeypatch.setattr(server, "ENGINE_FILES", tmp_path)
     (tmp_path / "manifest.json").write_text("{}")
     after = await kept(client)
     assert after["version"] != before["version"]
@@ -99,15 +99,15 @@ async def test_a_change_of_any_file_is_a_new_version(client, tmp_path, monkeypat
 
 def test_it_starts_without_the_models_of_the_server(monkeypatch):
     monkeypatch.setattr(parts, "SpeechEngine", lambda: pytest.fail("loaded the speech model"))
-    monkeypatch.setattr(sys, "argv", ["khatt", "--port", "0", "--on-device"])
+    monkeypatch.setattr(sys, "argv", ["murmurink", "--port", "0", "--on-device"])
     served = []
     monkeypatch.setattr(__main__.web, "run_app", lambda app, **_: served.append(app))
     __main__.main()
-    assert len(served) == 1 and khatt.PLACES not in served[0]
+    assert len(served) == 1 and server.PLACES not in served[0]
 
 
 def test_not_together_with_accounts(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["khatt", "--on-device", "--accounts"])
+    monkeypatch.setattr(sys, "argv", ["murmurink", "--on-device", "--accounts"])
     with pytest.raises(SystemExit):
         __main__.main()
     assert "leave out --accounts" in capsys.readouterr().err

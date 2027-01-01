@@ -1,7 +1,7 @@
 """Pack what drawing and corrections need in the browser: `uv run python browser/build_page_data.py`. No network.
 
 Both files are made from the files that the server uses, so there is nothing to keep in step by hand. Run it again
-after a change to `khatt/fixes/phrases*.txt`, `khatt/handwriting/base_font.py` or its font; a test in tests/engine/
+after a change to `murmurink/fixes/phrases*.txt`, `murmurink/handwriting/base_font.py` or its font; a test in tests/engine/
 fails until then. They are gzip files named .bin, because servers treat the ending .gz in a special way.
 
     web/engine/data/fixes.bin     {"phrases": text of the file, "commonWords": text of the file}
@@ -22,9 +22,9 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402  (these need the line above)
 
-from khatt.fixes import phrases  # noqa: E402
-from khatt.handwriting.base_font import BaseFont, thin  # noqa: E402
-from khatt.handwriting.letters import (  # noqa: E402
+from murmurink.fixes import phrases  # noqa: E402
+from murmurink.handwriting.base_font import BaseFont, thin  # noqa: E402
+from murmurink.handwriting.letters import (  # noqa: E402
     ALEFS, ARABIC_LETTERS, NON_JOINING, URDU_LETTERS, Letter, clean, runs_left_to_right)
 
 TARGET = ROOT / "web" / "engine" / "data"
@@ -83,7 +83,7 @@ def letters_file() -> dict:
 
 
 def fixes_file() -> dict:
-    """The lists of khatt/fixes, as they are."""
+    """The lists of murmurink/fixes, as they are."""
     return {"phrases": phrases.PHRASES.read_text(encoding="utf-8"),
             "commonWords": phrases.COMMON_WORDS.read_text(encoding="utf-8")}
 

@@ -1,4 +1,4 @@
-//! Urdu letters that a page does not have, built from strokes of the same hand: khatt/handwriting/urdu.py once more, where
+//! Urdu letters that a page does not have, built from strokes of the same hand: murmurink/handwriting/urdu.py once more, where
 //! the reasons for the numbers are.
 use crate::cutting::Line;
 use crate::drawing::join;
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 pub const PRACTICE_LETTERS: &str = "ابپتٹثجچحخدڈذرڑزسشصضطظعغفقکگلمنہویھ";
 pub const PRACTICE_ENDINGS: [&str; 5] = ["", "", "ے", "ں", "ی"];
 pub const PRACTICE_LINES: usize = 160;
-pub const COMMON_WORDS: &str = include_str!("../../../khatt/handwriting/common_words_urdu.txt");
+pub const COMMON_WORDS: &str = include_str!("../../../murmurink/handwriting/common_words_urdu.txt");
 const SMALL_TAH: f64 = 0.42; // of the size of a normal tah
 const BUILT_COST: f64 = 0.8; // like a letter made from another letter's body
 const KAF_BOWL: f64 = 0.55; // width of the bowl of a last kaf, of the width of a ba

@@ -1,5 +1,5 @@
 """Serves web/browser-test.html with the headers it needs: `uv run python tests/engine/page_server.py`, then open the
-address that it prints. In the app itself khatt/server/app.py does the same."""
+address that it prints. In the app itself murmurink/server/app.py does the same."""
 import asyncio
 import json
 from pathlib import Path

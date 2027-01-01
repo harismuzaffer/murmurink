@@ -1,4 +1,4 @@
-//! Learns a handwriting from page photos in the browser. The Python code in khatt/handwriting/ is the model for every
+//! Learns a handwriting from page photos in the browser. The Python code in murmurink/handwriting/ is the model for every
 //! step, and each file here names the one it follows. web/engine/learning/worker.js calls the functions below.
 
 mod cutting;

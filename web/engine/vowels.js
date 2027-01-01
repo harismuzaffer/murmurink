@@ -1,4 +1,4 @@
-// Adds harakat to Arabic words. A port of khatt/harakat/vowels.py and of the outer part of network.py; the network itself
+// Adds harakat to Arabic words. A port of murmurink/harakat/vowels.py and of the outer part of network.py; the network itself
 // is WebAssembly (browser/harakat). Only marks are ever inserted: no letter can change.
 // tests/engine/ compares the two: change both together.
 

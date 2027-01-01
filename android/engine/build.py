@@ -1,6 +1,6 @@
-"""Build Khatt's native engine: `uv run python android/engine/build.py`.
+"""Build Murmurink's native engine: `uv run python android/engine/build.py`.
 
-Needs what `khatt.speech.setup`, `khatt.harakat.setup` and `khatt.handwriting.download` have installed, the Android NDK
+Needs what `murmurink.speech.setup`, `murmurink.harakat.setup` and `murmurink.handwriting.download` have installed, the Android NDK
 (ANDROID_NDK_HOME), and Rust with the target aarch64-linux-android; README.md says how to get one
 without touching your own. The first time cargo fetches serde_json, later there is no network.
 
@@ -28,7 +28,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "browser"), str(ROOT / "browser" / "learni
 BUILT = HERE / "build"
 WORK = BUILT / "work"
 CRATES = WORK / "crates"
-WORDS = [Path("khatt/handwriting") / name for name in ("common_words.txt", "common_words_urdu.txt", "english/common_words.txt")]
+WORDS = [Path("murmurink/handwriting") / name for name in ("common_words.txt", "common_words_urdu.txt", "english/common_words.txt")]
 SOURCES = BUILT / "sources.txt"
 ANDROID = 29  # the oldest version that the app runs on
 PLATFORMS = {"arm64-v8a": "aarch64-linux-android"}  # an emulator would also need "x86_64": "x86_64-linux-android"
@@ -58,7 +58,7 @@ def put_together() -> None:
     """The sources in one folder, with the changes that each needs. What cargo has built stays."""
     for name in ("tinyasr", "harakat", "learning", "engine"):
         shutil.rmtree(CRATES / name, ignore_errors=True)
-    shutil.copytree(ROOT / "models" / "speech" / "tinyasr" / "source", CRATES / "tinyasr")  # has khatt/speech/tinyasr.patch already
+    shutil.copytree(ROOT / "models" / "speech" / "tinyasr" / "source", CRATES / "tinyasr")  # has murmurink/speech/tinyasr.patch already
     apply(ROOT / "browser" / "browser.patch", CRATES / "tinyasr")
     apply(HERE / "tinyasr.patch", CRATES / "tinyasr")
     for name in ("harakat", "learning"):

@@ -1,5 +1,5 @@
 // Follows the settled words of a recording at a distance: looks for fixes, then adds harakat to the words as they stand
-// after the sure ones. A port of `improve` and what it calls in khatt/server/dictation.py, where the reasons are.
+// after the sure ones. A port of `improve` and what it calls in murmurink/server/dictation.py, where the reasons are.
 // tests/engine/test_corrections.py compares the two on made-up recordings: change both together.
 
 const VARIANTS = 4; // different drawings of a repeated word

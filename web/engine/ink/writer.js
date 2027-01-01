@@ -1,4 +1,4 @@
-// One person's Arabic or Urdu handwriting, ready to write any word: a port of ImitatedHand in khatt/handwriting/imitation.py.
+// One person's Arabic or Urdu handwriting, ready to write any word: a port of ImitatedHand in murmurink/handwriting/imitation.py.
 import { PythonRandom, clip, crc32, hasSpace, length, percentile } from "../like-python.js";
 import { CannotDraw, drawWord, trim } from "./drawing.js";
 import { Hand } from "./hand.js";

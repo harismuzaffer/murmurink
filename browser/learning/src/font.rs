@@ -1,5 +1,5 @@
 //! Letters that the page does not have: a base font redrawn with the writer's pen width and letter size. The first half
-//! of khatt/handwriting/base_font.py ran in browser/learning/build.py, so neither the font nor HarfBuzz is needed here.
+//! of murmurink/handwriting/base_font.py ran in browser/learning/build.py, so neither the font nor HarfBuzz is needed here.
 use crate::grid::Grid;
 use crate::letters::Letter;
 use crate::numbers::round;

@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from khatt.handwriting import PageProblem, imitation
-from khatt.server.uploads import decode_page
+from murmurink.handwriting import PageProblem, imitation
+from murmurink.server.uploads import decode_page
 from test_learning_browser import FILES, learning_page
 from tests.handwriting.make_english_page import TEXT as ENGLISH_TEXT
 from tests.handwriting.make_english_page import make_page as make_english_page

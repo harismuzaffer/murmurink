@@ -4,7 +4,7 @@ Speech in three languages, following the speaker into another one, harakat, and 
 without Java. `docs/ANDROID.md` has the decisions, `docs/tickets/A1.md` the measurements.
 
 - `rust/engine/`: the library. `rust/harakat/` and `rust/learning/`: small covers around the code of `browser/`.
-- `tinyasr.patch`: goes on top of `khatt/speech/tinyasr.patch` and `browser/browser.patch`. `learning.patch`: the multiplication of
+- `tinyasr.patch`: goes on top of `murmurink/speech/tinyasr.patch` and `browser/browser.patch`. `learning.patch`: the multiplication of
   `browser/learning/src/kernel.rs` for ARM and x86, which exists there for WebAssembly only.
 - `kotlin/`: the class `NativeEngine`. `build.py` builds everything into `build/` (not in git). `phone-speed.sh` compares two paces on a phone.
 - The page's side is `web/engine/native-*.js`, the tests are in `tests/android/engine/`.
@@ -13,7 +13,7 @@ without Java. `docs/ANDROID.md` has the decisions, `docs/tickets/A1.md` the meas
 In `web/engine/` (JavaScript), once: settling (`settling.js`), when is read again and how much (`pace.js`, with the app's settings in `native-pace.js`), which words get harakat, what
 a photo must be. The native side gets the pace, computes, and says what it heard. Reasons: the browser has these rules there
 already with tests against Python; and a change reaches website and app together.
-Two rules came with this engine: the part of `khatt/speech/noticing.py` that listens (`following.rs`: it looks at the sound
+Two rules came with this engine: the part of `murmurink/speech/noticing.py` that listens (`following.rs`: it looks at the sound
 ten times a second, so it must be beside it), and the part that shows words (`web/engine/following.js`). The browser has both too: `browser/build.py` takes `following.rs`, `reading.rs` and `messages.rs` from here.
 
 ## Building

@@ -10,9 +10,9 @@ from playwright.sync_api import expect
 
 from browser_tools import OWN, SWITCHES, add_button, choose_handwriting, open_handwritings, open_settings, show_in, wait_until_still
 from device_page import NATIVE, DeviceFiles
-from khatt.fixes.expected import expected
-from khatt.handwriting import imitation
-from khatt.server.uploads import decode_page
+from murmurink.fixes.expected import expected
+from murmurink.handwriting import imitation
+from murmurink.server.uploads import decode_page
 from scripted_server import shown_lines, write
 from test_page import WRITERS, shoot
 
@@ -440,7 +440,7 @@ def test_every_problem_has_a_text():
         assert code in found["ar"]["errors"] or f"{code}:" in arabic, code
     shared = {"save_failed"}  # its English and Arabic are in strings.js
     assert set(found["ur"]["errors"]) - shared <= set(found["ar"]["errors"]) <= set(found["en"]["errors"])
-    new = {code for code in found["en"]["errors"] if code not in (project / "khatt/server/problems.py").read_text() + page}
+    new = {code for code in found["en"]["errors"] if code not in (project / "murmurink/server/problems.py").read_text() + page}
     assert new | {"storage_failed"} <= set(found["ur"]["errors"])
 
 

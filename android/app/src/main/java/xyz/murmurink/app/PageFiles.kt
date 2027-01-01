@@ -8,7 +8,7 @@ import java.io.FileNotFoundException
 const val ORIGIN = "https://appassets.androidplatform.net"
 const val PAGE = "$ORIGIN/"
 
-/** Answers the page's requests from the app's own files, with the addresses and headers of khatt/server/app.py. */
+/** Answers the page's requests from the app's own files, with the addresses and headers of murmurink/server/app.py. */
 class PageFiles(private val assets: AssetManager) {
 
     /** The answer to a request, or null if it is not for this app's own origin. */
@@ -41,7 +41,7 @@ class PageFiles(private val assets: AssetManager) {
     }
 
     private companion object {
-        // The same as HEADERS in khatt/server/app.py.
+        // The same as HEADERS in murmurink/server/app.py.
         val HEADERS = mapOf(
             "Content-Security-Policy" to "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; " +
                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

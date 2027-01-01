@@ -13,9 +13,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from khatt.speech import SAMPLE_RATE
-from khatt.speech.noticing import HoldingSettler, Judge, NoticingSession
-from khatt.speech.settling import Word
+from murmurink.speech import SAMPLE_RATE
+from murmurink.speech.noticing import HoldingSettler, Judge, NoticingSession
+from murmurink.speech.settling import Word
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
@@ -130,11 +130,11 @@ def stuttering(tmp_path_factory) -> Path:
 
 @needs_engine
 def test_follows_the_speaker_as_python_does(mixed, stuttering):
-    from khatt.speech.tinyasr import Reader, TinyEngine
+    from murmurink.speech.tinyasr import Reader, TinyEngine
 
     engine = TinyEngine()
     if not engine.notices():
-        pytest.skip("not all models are installed: uv run python -m khatt.speech.setup")
+        pytest.skip("not all models are installed: uv run python -m murmurink.speech.setup")
     start = json.dumps({"language": "ar", "others": {"en": [], "ur": []}})
     turned, paths = 0, [*mixed, stuttering]
     for path, line in zip(paths, node("raw.mjs", start, *paths).splitlines(), strict=True):
@@ -292,7 +292,7 @@ def test_harakat_are_those_of_the_browser(tmp_path):
     chance = random.Random(3)
     sentences = [entry["transcript"].split() for line in (SPEECH / "manifest.jsonl").read_text().splitlines()
                  if (entry := json.loads(line)).get("transcript")]
-    odd = ["كِتاب", "مُحمّد", "ـعـلم", "Khatt", "٢٠٢٦", "شكرًا", "شكراً", "ّ", "پاکستان", "ٱلله", "😀سلام"]
+    odd = ["كِتاب", "مُحمّد", "ـعـلم", "Murmurink", "٢٠٢٦", "شكرًا", "شكراً", "ّ", "پاکستان", "ٱلله", "😀سلام"]
     sentences += [chance.sample(odd + VOCABULARY, 8) for _ in range(60)] + [[], [""], chance.choices(VOCABULARY[:2], k=300)]
     given = tmp_path / "sentences.json"
     given.write_text(json.dumps(sentences))

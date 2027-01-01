@@ -7,8 +7,8 @@ import pytest
 from aiohttp import FormData
 
 from helpers import picture, wait_for_job
-from khatt.server.inker import is_writable
-from khatt.speech import Transcript
+from murmurink.server.inker import is_writable
+from murmurink.speech import Transcript
 from test_dictation import VOICE, FakeEngine, dictate, use
 
 MIXED = Transcript(["قال", "good", "17", "morning"], languages=["ar", "en", "en", "en"])

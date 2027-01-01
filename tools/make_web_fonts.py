@@ -62,7 +62,7 @@ def make_line_font():
     build.setupGlyf({".notdef": pen.glyph(), "space": TTGlyphPen(None).glyph()})
     build.setupHorizontalMetrics({".notdef": (500, 50), "space": (260, 0)})
     build.setupHorizontalHeader(ascent=1069, descent=-634)
-    build.setupNameTable({"familyName": "Khatt Line", "styleName": "Regular"})
+    build.setupNameTable({"familyName": "Murmurink Line", "styleName": "Regular"})
     build.setupOS2(sTypoAscender=1069, sTypoDescender=-634, sTypoLineGap=0, usWinAscent=1069, usWinDescent=634)
     build.setupPost()
     build.font.flavor = "woff2"

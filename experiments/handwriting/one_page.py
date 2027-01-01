@@ -17,11 +17,11 @@ import likeness
 from demo import label
 from khatt_data import load
 from module_sheet import font_share, write_page
-from khatt.handwriting import imitation
-from khatt.handwriting.drawing import draw_word
-from khatt.handwriting.learning import COMMON_WORDS, LOST, read_back
-from khatt.handwriting.letters import clean
-from khatt.handwriting.reader import Reader
+from murmurink.handwriting import imitation
+from murmurink.handwriting.drawing import draw_word
+from murmurink.handwriting.learning import COMMON_WORDS, LOST, read_back
+from murmurink.handwriting.letters import clean
+from murmurink.handwriting.reader import Reader
 
 TEXT = ["نص حكيم له سر قاطع وذو شأن عظيم مكتوب على ثوب", "أخضر ومغلف بجلد أزرق خرج الشيخ صباحا إلى السوق مع ضيف كريم",
         "فاشترى خبزا وتفاحا وبيضا وثلاث حبات من الجوز", "الماء والغذاء والسماء شاحبا يضحك الصديق ويكتب"]

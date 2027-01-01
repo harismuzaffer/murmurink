@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from browser_tools import wait_for_words
-from khatt.speech.stand_in import SCRIPT, SECONDS_PER_WORD, SECONDS_TO_CORRECT, VOICE_LEVEL
+from murmurink.speech.stand_in import SCRIPT, SECONDS_PER_WORD, SECONDS_TO_CORRECT, VOICE_LEVEL
 from test_page import add_handwriting
 from test_page_look import choose
 from written_pages import learn_real_hand, needs_written_pages

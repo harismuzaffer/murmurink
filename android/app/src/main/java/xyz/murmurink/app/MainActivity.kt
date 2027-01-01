@@ -35,7 +35,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.util.Locale
 
-const val TAG = "Khatt"
+const val TAG = "Murmurink"
 private const val OLDEST_WEBVIEW = 125 // Chrome's version; the page uses features that older ones lack
 private val NEEDED_OF_WEBVIEW = listOf(
     WebViewFeature.WEB_MESSAGE_LISTENER,
@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
     fun tell(text: Int) = Toast.makeText(this, say(text), Toast.LENGTH_LONG).show()
 
     /** A dialog that reads in the direction of the page's language. */
-    fun dialog() = AlertDialog.Builder(ContextThemeWrapper(this, R.style.Theme_Khatt).apply {
+    fun dialog() = AlertDialog.Builder(ContextThemeWrapper(this, R.style.Theme_Murmurink).apply {
         applyOverrideConfiguration(pageLanguage())
     })
 

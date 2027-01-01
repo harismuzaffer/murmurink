@@ -15,7 +15,7 @@ from aiohttp import web
 
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT))  # when it is started as a program
-from khatt.server.app import DEVICE_TEST_HEADERS, HEADERS  # noqa: E402
+from murmurink.server.app import DEVICE_TEST_HEADERS, HEADERS  # noqa: E402
 
 FILES = Path(os.environ.get("KHATT_LEARNING_FILES", PROJECT / "models" / "browser-learning"))
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(PROJECT / "tests" / "browser" / ".browsers"))

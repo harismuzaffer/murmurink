@@ -46,7 +46,7 @@ def test_a_style_on_the_page(page, language, style):
     speaker.say(TEXT[language])
     speaker.stop()
     page.evaluate("document.fonts.ready")
-    assert f"Khatt {style}" in loaded_fonts(page)
+    assert f"Murmurink {style}" in loaded_fonts(page)
     rows = page.evaluate(ROWS)
     assert all(abs(row - round(row)) < 0.02 for row in rows), rows  # each line is exactly as high as the ruling
     # A click between two letters puts the cursor there, on the line of the word.
@@ -118,11 +118,11 @@ def test_text_never_waits_for_a_font_and_does_not_move_when_it_comes(page):
     speaker.start()
     speaker.say(TEXT["ur"][:30])
     pitch, rows = page.evaluate(PITCH), page.evaluate(ROWS)
-    assert "Khatt Nastaliq" not in loaded_fonts(page)
+    assert "Murmurink Nastaliq" not in loaded_fonts(page)
     assert word_at(page, 0).evaluate("(word) => word.checkVisibility() && word.offsetWidth > 5")
     held[0].continue_()
     page.wait_for_timeout(700)
-    assert "Khatt Nastaliq" in loaded_fonts(page)
+    assert "Murmurink Nastaliq" in loaded_fonts(page)
     assert (page.evaluate(PITCH), page.evaluate(ROWS)) == (pitch, rows)
 
 

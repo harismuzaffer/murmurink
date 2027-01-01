@@ -1,4 +1,4 @@
-//! Facts about Arabic and Urdu writing: khatt/handwriting/letters.py once more. Texts that the user typed are cleaned by the
+//! Facts about Arabic and Urdu writing: murmurink/handwriting/letters.py once more. Texts that the user typed are cleaned by the
 //! page itself (web/engine/learning/text.js); here only what the reader reads must be.
 
 const NON_JOINING: &str = "اأإآٱدذرزوؤةىءڈڑژںےۓۂۃ";

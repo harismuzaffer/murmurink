@@ -1,13 +1,13 @@
 # Learning an English handwriting (ticket E1)
 
-**Yes, it works, with one small new model and mostly the code that Khatt has.** Reader: PP-OCRv6 small (Apache 2.0),
+**Yes, it works, with one small new model and mostly the code that Murmurink has.** Reader: PP-OCRv6 small (Apache 2.0),
 cut down to English letters: **6.1 MB**. It says where each letter is; the page is then cut and drawn as for Arabic.
 Without being told the text, the prototype learned nine writers from three scanned pages each. New sentences drawn from
 them were nearer to the right writer than to the eight others **in 9 of 9**. By eye, separate writing looks like the
 person's own. Joined writing has the style, but, by my eye, about one word in five to ten has a visible fault.
 **Not tested: real phone photos of real handwriting, a phone, the browser.** No generator can be used on a phone.
 
-**Update, 30 December: built into the app in Python** (`khatt/handwriting/english/`), with the 6.1 MB reader. The numbers of section 2 are those
+**Update, 30 December: built into the app in Python** (`murmurink/handwriting/english/`), with the 6.1 MB reader. The numbers of section 2 are those
 of the first trial with the full reader; those of the app are in docs/tickets/E1-english.md.
 
 Pictures: `out/overview_test_read_1.png` and `_2.png` (page left, new text right), `out/photo_Cedarville-Cursive.png`.
@@ -48,18 +48,18 @@ which is the part that a generator would solve, and it would invent shapes inste
 
 ### Tools and data
 - Font makers: [draw-your-font](https://github.com/danilo-znamerovszkij/draw-your-font) (MIT) and [handwrite](https://github.com/yashlamba/handwrite) (MIT) want
-  separate letters or a printed form. One shape per letter; nothing for joined writing. Khatt's own cutting is already further.
-- Word finder [WordDetector](https://github.com/githubharald/WordDetector) (MIT), line finder PP-OCRv6 tiny det (1.8 MB, Apache 2.0): not needed, Khatt's line finder works.
+  separate letters or a printed form. One shape per letter; nothing for joined writing. Murmurink's own cutting is already further.
+- Word finder [WordDetector](https://github.com/githubharald/WordDetector) (MIT), line finder PP-OCRv6 tiny det (1.8 MB, Apache 2.0): not needed, Murmurink's line finder works.
 - **Free to use, also in a product, with the source named:** [CSAFE](https://doi.org/10.25380/iastate.10062203.v2) (CC BY 4.0; 475 writers, 27 scanned pages each, known text;
   used here), [GNHK](https://github.com/GoodNotes/GNHK-dataset) (CC BY 4.0; camera photos), [ScaDS German](https://doi.org/10.5281/zenodo.18301532) (CC BY 4.0).
   NIST SD 19 (single hand-printed letters): terms not clear to me, not used.
 - **Not for a product:** IAM, CVL and IMGUR5K (non-commercial).
 
 ## 2. The trial
-Photo -> Khatt's cleaning and lines -> slant taken out -> reader (lines stretched 1.6 times) -> words corrected with a list of
+Photo -> Murmurink's cleaning and lines -> slant taken out -> reader (lines stretched 1.6 times) -> words corrected with a list of
 107,000 -> cut along the path with the least ink -> samples of single letters **and of every run of letters up to whole
 words** -> odd samples dropped -> trial words read back -> drawing. A Latin word in a mirror runs like an Arabic one,
-so Khatt's joining, spacing and variation are used unchanged on mirrored samples.
+so Murmurink's joining, spacing and variation are used unchanged on mirrored samples.
 
 **Not finished:** the same test of cuts with DE-HTR, and the lines of all test pages by hand. The code runs on scans that lie the right way up only.
 
@@ -82,7 +82,7 @@ separate hands, 3 to 7% on joined ones, up to 16% on hasty ones, 28 and 45% on w
 
 - "Misread": letters read wrongly by a second reader (PP-OCRv5 English) that has no part in learning. The figure for own pages is too high,
   because some writers left words out.
-- Likeness is Khatt's measure (`evaluation/likeness.py`), smaller is nearer. It ranks writers; it is not a percentage.
+- Likeness is Murmurink's measure (`evaluation/likeness.py`), smaller is nearer. It ranks writers; it is not a percentage.
 - Pages used for the likeness were not learned from, but have the same words as those that were.
 - Three of the nine (w0032, w0080, w0087) had been seen while building. The six unseen alone, text not given: distance 0.096, first in 6 of 6, misread 6.5%.
 - Weak case: w0345 writes small letters as capitals. 7 small letters missing, 25% misread; with the text given 53%, probably because capitals then stand for small letters.
@@ -121,7 +121,7 @@ width, size and slant, and a careful eye sees them. Better, in this order:
 
 ## 3. Plan
 1. **Reader:** PP-OCRv6 small, only the 74 letters and signs of English, 16-bit weights: 6.1 MB (3.0 million weights). It read 16 of 16 lines like the full one; single uncertain steps differ (by up to 0.78 in share), so repeat the tests with it.
-2. **Python** (about a week, a guess): move `code/` into `khatt/handwriting/latin/` (letters, words, cutting, hand), a profile with its script (`"script": "latin"`),
+2. **Python** (about a week, a guess): move `code/` into `murmurink/handwriting/latin/` (letters, words, cutting, hand), a profile with its script (`"script": "latin"`),
    checks for sideways pages, cancel, progress, `PageProblem`s, tests. Page cleaning and drawing stay shared.
 3. **Browser and Android (Rust):** both come from `browser/learning/`. `network.rs` holds one fixed network, so the new one must be written: 57 convolutions, a small attention part, no LSTM.
    Then ports of word list, cutting and choosing. The drawing in JavaScript (`web/engine/ink/`) needs the mirror and slant only. This is the larger half of the work.

@@ -4,14 +4,14 @@ import random
 import cv2
 import numpy as np
 
-from khatt.handwriting.drawing import draw_word
-from khatt.handwriting.english import samples as english
-from khatt.handwriting.english.drawing import draw_word as draw_english
-from khatt.handwriting.english.profile import EnglishProfile
-from khatt.handwriting.english.reader import LETTERS as ENGLISH_LETTERS
-from khatt.handwriting.imitation import ImitatedHand
-from khatt.handwriting.letters import every_form
-from khatt.handwriting.samples import Hand, Repair, Sample
+from murmurink.handwriting.drawing import draw_word
+from murmurink.handwriting.english import samples as english
+from murmurink.handwriting.english.drawing import draw_word as draw_english
+from murmurink.handwriting.english.profile import EnglishProfile
+from murmurink.handwriting.english.reader import LETTERS as ENGLISH_LETTERS
+from murmurink.handwriting.imitation import ImitatedHand
+from murmurink.handwriting.letters import every_form
+from murmurink.handwriting.samples import Hand, Repair, Sample
 
 RUNS = "محمد سلام كتاب بيت على لا الشمس يكتب صديق جميل ثم نحن في الله ينتظر مدرسة تفاحة".split()
 URDU_RUNS = "پاکستان ہے گھر ٹوپی چھوٹی لڑکی میں نہیں بہت کتابیں یہ گاڑی".split()

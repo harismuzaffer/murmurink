@@ -26,7 +26,7 @@ def drawn_line(language: str, height: int, columns: int) -> np.ndarray:
     """Some words in the base font, from 0 (paper) to 1 (ink)."""
     import cv2
 
-    from khatt.handwriting.samples import Hand
+    from murmurink.handwriting.samples import Hand
     from tests.handwriting.make_page import make_page
     if language == "en":
         line = np.zeros((height, columns), np.uint8)

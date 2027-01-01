@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 
-from khatt.speech import SAMPLE_RATE
-from khatt.speech.noticing import Judge, NoticingSession
-from khatt.speech.settling import Word
+from murmurink.speech import SAMPLE_RATE
+from murmurink.speech.noticing import Judge, NoticingSession
+from murmurink.speech.settling import Word
 from speech_clips import chunks, read_clip
 
 # Made-up sound: silence is 0, and each language has a loudness of its own. A word takes 0.4 seconds.
@@ -208,7 +208,7 @@ def test_nothing_after_the_end(record):
 def follow(engine):
     """Recorded clips one after the other with pauses, in a recording that begins in `language`."""
     if not engine.notices():
-        pytest.skip("not all models are installed: uv run python -m khatt.speech.setup")
+        pytest.skip("not all models are installed: uv run python -m murmurink.speech.setup")
     pause = np.zeros(round(0.8 * SAMPLE_RATE), np.float32)
 
     def play(language, *clips):

@@ -13,7 +13,7 @@ const SETTINGS = "settings"; // any value by its name
 const WORDS = "own-words";
 
 const LONGEST_NAME = 40;
-const MOST_WORDS = 500; // the limits of khatt/server/own_words.py
+const MOST_WORDS = 500; // the limits of murmurink/server/own_words.py
 const MOST_HEARD = 10;
 const LONGEST_WORD = 60;
 
@@ -188,7 +188,7 @@ function openDatabase(name) {
   });
 }
 
-// Asks the browser never to delete Khatt's data by itself. Without that it may, when the device runs out of room; Safari
+// Asks the browser never to delete Murmurink's data by itself. Without that it may, when the device runs out of room; Safari
 // also does after 7 days of use without a visit. Firefox asks the user, so call it after a click, for example when a
 // handwriting is saved. Returns whether the data is safe now, but only when the user has answered: do not let anything
 // wait for it. Only for a page, not for a worker.
@@ -222,7 +222,7 @@ export function cleanName(name) {
   return cleaned;
 }
 
-// Own words as a tidy list of { text, heard }, or a Problem: the rules of khatt/server/own_words.py.
+// Own words as a tidy list of { text, heard }, or a Problem: the rules of murmurink/server/own_words.py.
 export function cleanWords(words) {
   const isObject = (word) => typeof word === "object" && word !== null && !Array.isArray(word);
   if (!Array.isArray(words) || !words.every(isObject)) throw new Problem("bad_request");

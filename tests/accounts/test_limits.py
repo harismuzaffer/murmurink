@@ -1,8 +1,8 @@
 """Limits against guessing."""
 import pytest
 
-from khatt.accounts import AccountProblem, limits
-from khatt.accounts.limits import Limit, take_all
+from murmurink.accounts import AccountProblem, limits
+from murmurink.accounts.limits import Limit, take_all
 
 
 def test_tries_run_out_and_come_back_one_by_one(clock):

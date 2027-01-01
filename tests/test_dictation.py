@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 
 from helpers import add_handwriting, place
-from khatt.handwriting import stand_in as handwriting
-from khatt.server import dictation
-from khatt.server.app import ENGINE, TURNS
-from khatt.speech import Transcript
-from khatt.speech.stand_in import SCRIPT, SECONDS_PER_WORD
+from murmurink.handwriting import stand_in as handwriting
+from murmurink.server import dictation
+from murmurink.server.app import ENGINE, TURNS
+from murmurink.speech import Transcript
+from murmurink.speech.stand_in import SCRIPT, SECONDS_PER_WORD
 
 VOICE = (np.sin(np.arange(320) / 5) * 8000).astype("<i2").tobytes()  # 20 ms
 SILENCE = bytes(640)

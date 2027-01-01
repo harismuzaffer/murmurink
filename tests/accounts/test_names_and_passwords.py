@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from khatt.accounts import AccountProblem, passwords
-from khatt.accounts.names import clean_name, name_key
+from murmurink.accounts import AccountProblem, passwords
+from murmurink.accounts.names import clean_name, name_key
 
 
 @pytest.mark.parametrize("given, kept", [

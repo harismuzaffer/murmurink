@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 
 from helpers import picture, place, wait_for_job
-from khatt.handwriting import PageProblem, stand_in
-from khatt.server import learning
-from khatt.server.app import tidy
+from murmurink.handwriting import PageProblem, stand_in
+from murmurink.server import learning
+from murmurink.server.app import tidy
 from test_uploads import TEXT, form
 
 SIZE = (1234, 901)  # no other picture in the tests has this

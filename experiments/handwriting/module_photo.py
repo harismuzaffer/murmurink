@@ -13,7 +13,7 @@ from demo import label
 from module_sheet import font_share, write_page
 from photo_demo import NEW_TEXT, PAGES
 from rough_photo import LEVELS, rough
-from khatt.handwriting import imitation
+from murmurink.handwriting import imitation
 
 if __name__ == "__main__":
     number, out = int(sys.argv[1]), sys.argv[2]

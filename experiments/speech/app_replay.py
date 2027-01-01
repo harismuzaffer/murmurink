@@ -10,7 +10,7 @@ from pathlib import Path
 import jiwer
 import numpy as np
 
-from khatt.speech.settling import Settler, Word
+from murmurink.speech.settling import Settler, Word
 from settle import matched, replaced
 from textnorm import normalise
 

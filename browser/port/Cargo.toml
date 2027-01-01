@@ -3,7 +3,7 @@ name = "khatt-engine"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "TinyASR for Khatt's web page: its C interface, plus what JavaScript needs to call it."
+description = "TinyASR for Murmurink's web page: its C interface, plus what JavaScript needs to call it."
 
 [lib]
 crate-type = ["cdylib"]

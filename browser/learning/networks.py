@@ -78,7 +78,7 @@ class Network:
 
 # ---------- Arabic ----------
 def arabic(folder: Path, in_bytes: bool = False) -> bytes:
-    """khatt/handwriting/convert.py once more: convolutions, then a transformer that looks along the line."""
+    """murmurink/handwriting/convert.py once more: convolutions, then a transformer that looks along the line."""
     from safetensors.numpy import load_file
     weights = load_file(folder / "model.safetensors")
     unused = {name for name in weights if not name.endswith("num_batches_tracked")}

@@ -1,4 +1,4 @@
-//! Khatt's engine for Android: speech, harakat and learning behind text messages. android/engine/README.md lists them.
+//! Murmurink's engine for Android: speech, harakat and learning behind text messages. android/engine/README.md lists them.
 //!
 //! Which words are shown, when they settle and when harakat are added is decided in JavaScript (web/engine/), once for
 //! the browser and for this engine. Here is only what takes computing time.

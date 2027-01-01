@@ -1,5 +1,5 @@
 """Following the speaker into another language, in the browser's program: the same turns and nearly the same words as in
-Python (khatt/speech/noticing.py). The rules in the program are those of the Android app: following.rs."""
+Python (murmurink/speech/noticing.py). The rules in the program are those of the Android app: following.rs."""
 import json
 import subprocess
 import wave
@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from khatt.speech import SAMPLE_RATE
-from khatt.speech.noticing import Judge, NoticingSession
+from murmurink.speech import SAMPLE_RATE
+from murmurink.speech.noticing import Judge, NoticingSession
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
@@ -59,10 +59,10 @@ def clips() -> dict[str, list[Path]]:
 @pytest.fixture(scope="module")
 def in_python():
     """Reads a recording with the server's engine: turns, words and their languages."""
-    from khatt.speech.tinyasr import Reader, TinyEngine
+    from murmurink.speech.tinyasr import Reader, TinyEngine
     engine = TinyEngine()
     if not engine.notices():
-        pytest.skip("not all models are installed: uv run python -m khatt.speech.setup")
+        pytest.skip("not all models are installed: uv run python -m murmurink.speech.setup")
 
     def read_all(path: Path, chosen: str, languages=("ar", "en", "ur")) -> tuple[list, list[str], list[str]]:
         turns = []

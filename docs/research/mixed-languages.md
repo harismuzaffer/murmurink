@@ -149,13 +149,13 @@ Tried in Firefox with a small page:
   in lines where every word has it.
 
 ## 7. What would change in the app
-- `khatt/speech/setup.py`: fetch `models/tinylid.bin.gz` (3.9 MB, SHA-256 of the unpacked file `fd453584…e64bc`). The library already has its functions.
-- `khatt/speech/tinyasr.py`: a session that keeps the sound of the open phrase, asks tinylid, and starts a second TinyASR session from the phrase's start.
+- `murmurink/speech/setup.py`: fetch `models/tinylid.bin.gz` (3.9 MB, SHA-256 of the unpacked file `fd453584…e64bc`). The library already has its functions.
+- `murmurink/speech/tinyasr.py`: a session that keeps the sound of the open phrase, asks tinylid, and starts a second TinyASR session from the phrase's start.
   It needs quick test passes with scores; today's C interface has none, so one small Rust function (about 20 lines) joins `tinyasr.patch`.
   `TinyEngine` keeps only one pack besides Arabic; it must keep the packs in use.
 - `settling.py`: words of the open phrase must not settle before the last check (3 s). My first version lost words here when a hold ended late: the
   pause rule must count from the last word, not from now.
-- `khatt/server/dictation.py`: the language becomes a property of each word (`"language"` in the text message) for harakat, fixes and ink, which now go by
+- `murmurink/server/dictation.py`: the language becomes a property of each word (`"language"` in the text message) for harakat, fixes and ink, which now go by
   the recording. `web/`: the marks and line rule above.
 
 ## Prototype

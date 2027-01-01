@@ -18,8 +18,8 @@ header counts only on requests from this machine. No secrets, tokens or personal
 belong to one account; what is somebody else's answers 404, like what does not exist. Ending a session closes its open dictation.
 The browser's own store (kept text, choices) is separate per account and cleared at logout.
 
-**Stage A, now, new files only** (S2 and E2 still change `khatt/server/app.py` and `web/`): `khatt/accounts/` with tests: storage, passwords,
-sessions, links, limits, command line `python -m khatt.accounts` (first owner link, list, reset link). `web/login.html`, `login.css`, `login.js`
+**Stage A, now, new files only** (S2 and E2 still change `murmurink/server/app.py` and `web/`): `murmurink/accounts/` with tests: storage, passwords,
+sessions, links, limits, command line `python -m murmurink.accounts` (first owner link, list, reset link). `web/login.html`, `login.css`, `login.js`
 in English and Arabic. A written list of every route and shared object in the server, and what each needs.
 **Stage B, after the present release:** connect it to the server and the page, move the existing handwriting to the owner's account
 (copy, check, only then switch; the old folder stays until the user agrees to delete it), limits per account (handwritings, disk, one dictation).

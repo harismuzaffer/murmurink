@@ -1,5 +1,5 @@
-// Facts about Arabic, Urdu and English writing. A port of the part of khatt/handwriting/letters.py that drawing needs, of clean
-// in khatt/handwriting/english/drawing.py and of is_writable in khatt/server/inker.py; tests/engine/test_ink.py compares them: change both together.
+// Facts about Arabic, Urdu and English writing. A port of the part of murmurink/handwriting/letters.py that drawing needs, of clean
+// in murmurink/handwriting/english/drawing.py and of is_writable in murmurink/server/inker.py; tests/engine/test_ink.py compares them: change both together.
 import { split } from "../like-python.js";
 
 const NON_JOINING = new Set("اأإآٱدذرزوؤةىءڈڑژںےۓۂۃ"); // letters that never connect to the letter after them
@@ -30,7 +30,7 @@ const NOT_LETTERS = /[\P{L}ـ]/gu;
 const DIGIT = /\p{Nd}/u;
 const IS_LETTER_OR_NUMBER = /^[\p{L}\p{N}]/u;
 
-export const LONGEST_WORD = 60; // as in khatt/server/inker.py
+export const LONGEST_WORD = 60; // as in murmurink/server/inker.py
 
 export const isAlnum = (text) => IS_LETTER_OR_NUMBER.test(text);
 

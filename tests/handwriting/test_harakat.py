@@ -3,12 +3,12 @@ import cv2
 import numpy as np
 import pytest
 
-from khatt.handwriting.drawing import FAINT, draw_word, trim
-from khatt.handwriting.harakat import (
+from murmurink.handwriting.drawing import FAINT, draw_word, trim
+from murmurink.handwriting.harakat import (
     HARAKAT, ROOM_ABOVE, HarakatPen, find_letters, marks_of, stacks, without_harakat)
-from khatt.handwriting.imitation import ImitatedHand
-from khatt.handwriting.letters import clean, split_groups
-from khatt.handwriting.samples import Hand, Sample
+from murmurink.handwriting.imitation import ImitatedHand
+from murmurink.handwriting.letters import clean, split_groups
+from murmurink.handwriting.samples import Hand, Sample
 from tests.handwriting.make_page import printed_hand
 
 WORDS = ["مُدَرِّسَةٌ", "الشَّيْخُ", "لَأُعَلِّمَنَّكُمْ", "إِنَّ", "كِتَابًا", "يَتَثَاءَبُ", "جِدًّا", "هُدًى", "سُؤَالٍ", "لَا"]

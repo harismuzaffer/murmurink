@@ -122,7 +122,7 @@ function page({ size, paper, lines }) {
   return { size: within(size), paper: known, lines: lines >= 0 && lines < 20 ? lines : PAPERS[known] };
 }
 
-// Khatt had three sizes and three spacings before. The page must look the same as then, so its lines may have a
+// Murmurink had three sizes and three spacings before. The page must look the same as then, so its lines may have a
 // distance that no paper has, until another paper is chosen.
 function pageBefore(stored) {
   const paper = stored?.paper === "plain" ? "plain" : "normal";

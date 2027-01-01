@@ -2,7 +2,7 @@
 name = "khatt-learning"
 version = "0.1.0"
 edition = "2024"
-description = "Learns a handwriting from page photos, for Khatt's web page. A port of khatt/handwriting/."
+description = "Learns a handwriting from page photos, for Murmurink's web page. A port of murmurink/handwriting/."
 
 [lib]
 crate-type = ["cdylib"]

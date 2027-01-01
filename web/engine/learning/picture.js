@@ -1,4 +1,4 @@
-// Opens photos of pages: the checks of khatt/server/uploads.py, and the grey picture in strips.
+// Opens photos of pages: the checks of murmurink/server/uploads.py, and the grey picture in strips.
 import { Problem } from "../../problem.js";
 
 const MOST_BYTES = 25 * 1024 * 1024;

@@ -1,4 +1,4 @@
-// Everything needed to write like one person: a port of khatt/handwriting/samples.py, without what only learning needs.
+// Everything needed to write like one person: a port of murmurink/handwriting/samples.py, without what only learning needs.
 //
 // A sample is ink that stands for one or more letters: { letters, ink, base, entry, exit, rightPad, leftPad, cost,
 // isFromFont }. Rows count from the top of `ink`; `base` is the row of the writing line; `entry` and `exit` are the

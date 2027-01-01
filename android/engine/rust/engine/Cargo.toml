@@ -3,7 +3,7 @@ name = "khatt-native"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "The recogniser, the harakat and the learning of Khatt as one library for Android."
+description = "The recogniser, the harakat and the learning of Murmurink as one library for Android."
 
 [lib]
 name = "khatt_engine"

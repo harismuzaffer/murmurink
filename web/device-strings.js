@@ -1,4 +1,4 @@
-// Texts for Khatt without a server, on a phone. They are added to those of strings.js, or take their place where those
+// Texts for Murmurink without a server, on a phone. They are added to those of strings.js, or take their place where those
 // speak of a server, a browser or a computer. Problems on the device bring no English text of their own, so all are here.
 //
 // The page itself cannot be shown in Urdu yet. The Urdu texts of the problems that only the device has wait here for that.

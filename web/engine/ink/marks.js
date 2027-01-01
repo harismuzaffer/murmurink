@@ -1,4 +1,4 @@
-// Harakat over and under a drawn word, as strokes of the writer's pen: a port of khatt/handwriting/harakat.py, where the
+// Harakat over and under a drawn word, as strokes of the writer's pen: a port of murmurink/handwriting/harakat.py, where the
 // reasons for the rules are. tests/engine/test_ink.py compares the two: change both together.
 //
 // The letters come first and are never touched: a word looks the same with and without harakat.

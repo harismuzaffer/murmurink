@@ -3,9 +3,9 @@ import pytest
 from aiohttp import WSServerHandshakeError
 from yarl import URL
 
-from khatt.handwriting import stand_in
-from khatt.server.app import create_app
-from khatt.speech.stand_in import ScriptedEngine
+from murmurink.handwriting import stand_in
+from murmurink.server.app import create_app
+from murmurink.speech.stand_in import ScriptedEngine
 
 
 @pytest.mark.parametrize("host", ["evil.example", "evil.example:8765", "127.0.0.1.evil.example", "192.168.1.5:8765",

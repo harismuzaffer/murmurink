@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import pytest
 
-from khatt.handwriting.page import SOLID, line_centres, read_page, split_lines
+from murmurink.handwriting.page import SOLID, line_centres, read_page, split_lines
 from tests.handwriting.make_page import make_page, rule_page
 
 

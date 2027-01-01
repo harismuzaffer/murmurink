@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from khatt.harakat import installed, load
-from khatt.server.dictation import Dictation
-from khatt.speech.settling import Settler, Word
+from murmurink.harakat import installed, load
+from murmurink.server.dictation import Dictation
+from murmurink.speech.settling import Settler, Word
 
 HERE = Path(__file__).parent
 BUILT = HERE.parents[1] / "models" / "browser" / "manifest.json"
@@ -142,7 +142,7 @@ def test_harakat(tmp_path):
     chance = random.Random(3)
     sentences = [entry["transcript"].split() for line in (HERE.parents[1] / "testdata/speech/manifest.jsonl").read_text().splitlines()
                  if (entry := json.loads(line)).get("transcript")]
-    odd = ["كِتاب", "مُحمّد", "ـعـلم", "Khatt", "٢٠٢٦", "شكرًا", "شكراً", "ّ", "پاکستان", "ٱلله", "😀سلام", "طويل" * 200]
+    odd = ["كِتاب", "مُحمّد", "ـعـلم", "Murmurink", "٢٠٢٦", "شكرًا", "شكراً", "ّ", "پاکستان", "ٱلله", "😀سلام", "طويل" * 200]
     sentences += [chance.sample(odd + VOCABULARY, 8) for _ in range(60)] + [[], [""], chance.choices(VOCABULARY[:2], k=300)]
     given = tmp_path / "sentences.json"
     given.write_text(json.dumps(sentences))

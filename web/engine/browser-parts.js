@@ -1,4 +1,4 @@
-// What Khatt needs besides drawing, corrections and storage, done by this browser itself: speech, harakat and learning.
+// What Murmurink needs besides drawing, corrections and storage, done by this browser itself: speech, harakat and learning.
 // native-engine.js has the same four functions for the Android app, where the phone's own programs do it.
 import { Problem } from "../problem.js";
 import { canRun } from "./abilities.js";

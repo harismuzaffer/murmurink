@@ -13,10 +13,10 @@ import cv2
 import numpy as np
 import pytest
 
-from khatt.handwriting import imitation
-from khatt.handwriting.english.drawing import clean as clean_english
-from khatt.handwriting.letters import clean, runs_left_to_right
-from khatt.server.inker import MAX_WORD, is_writable
+from murmurink.handwriting import imitation
+from murmurink.handwriting.english.drawing import clean as clean_english
+from murmurink.handwriting.letters import clean, runs_left_to_right
+from murmurink.server.inker import MAX_WORD, is_writable
 from made_hand import made_english_hand, made_hand
 
 HERE = Path(__file__).parent
@@ -29,10 +29,10 @@ LETTERS = "ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآ�
 URDU_LETTERS = "ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھیےۓءأآؤئكيىهةإٱ"  # with those that Arabic keys type
 ENGLISH_LETTERS = "etaoinshrdlucmfwypvbgkjqxzETAOINSHR"
 ENGLISH_WORDS = [
-    "", " ", "a", "Khatt", "the", "The", "thing", "queen", "don't", "don’t", "“Well,”", "2026", "12:30", "(brackets)", "a—b", "café", "naïve", "ﬁne", "½",
+    "", " ", "a", "Murmurink", "the", "The", "thing", "queen", "don't", "don’t", "“Well,”", "2026", "12:30", "(brackets)", "a—b", "café", "naïve", "ﬁne", "½",
     "e\u0301", "x\u00a0y", "\u200d", "😀", "ok😀", "محمد", "aم", "...", "-", "a" * 60, "a" * 61, "&", "£5", "Straße", "µ", "ª"]
 ODD_WORDS = [
-    "", " ", "a", "Khatt", "محمدx", "😀", "٢٠٢٦ً", "(نَصٌّ)", "«نصّ»،", "كـــتَاب", "َكتب", "هَٰذَا", "ﷲِ", "ﷺ", "ءَ", "ىً", "12:30", "٣٫١٤", "1.5.",
+    "", " ", "a", "Murmurink", "محمدx", "😀", "٢٠٢٦ً", "(نَصٌّ)", "«نصّ»،", "كـــتَاب", "َكتب", "هَٰذَا", "ﷲِ", "ﷺ", "ءَ", "ىً", "12:30", "٣٫١٤", "1.5.",
     "ا" * 60, "ا" * 61, "لَلَلَلَلَلَلَ", "شَّ" * 20, "پاکستان", "کتاب", "علی", "ﻼ", "بّّّ", "بًٌٍَُِّْ", "!!!", "...", "-", "كِتَابًا", "هُدًى", "ّ", "\u200d", "½", "②",
     "بيت✅", "ب\u0301", "\u0e3f", "ـ", "لآ", "أٱ", "(2026)", "نص\u2067", "؟!", "&", "طويل" * 15]
 

@@ -2,9 +2,10 @@
 from playwright.sync_api import expect
 
 # Most tests begin without harakat, and follow the speaker into other languages. Usual is the other way round.
-SWITCHES = """() => {
-  if (!localStorage.getItem("khatt-speech")) localStorage.setItem("khatt-speech", '{"version":2,"harakat":"off","notice":"on"}');
-}"""
+CHOSEN = '{"version":2,"harakat":"off","notice":"on"}'
+SWITCHES = f"""() => {{
+  if (!localStorage.getItem("khatt-speech")) localStorage.setItem("khatt-speech", '{CHOSEN}');
+}}"""
 
 
 def wait_for_words(page, count):

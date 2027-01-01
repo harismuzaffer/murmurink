@@ -1,4 +1,4 @@
-// Texts for the website without a server: khatt/server/on_device.py. They are added to those of strings.js, or take their
+// Texts for the website without a server: murmurink/server/on_device.py. They are added to those of strings.js, or take their
 // place where those speak of the server. Problems in the browser bring no English text of their own; those that are the
 // same on a phone come from device-strings.js.
 import { DEVICE_STRINGS } from "./device-strings.js";

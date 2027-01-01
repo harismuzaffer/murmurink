@@ -6,7 +6,7 @@ Final code on a quiet laptop, three clips without pauses that were not used in t
 Final numbers, and behaviour on a busy laptop, are in `docs/tickets/B1.md`; the tables below are how it was chosen.
 
 - Code and weights: [GitHub](https://github.com/dkaraush/tinyasr) commit `39021c5`, [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR).
-  No account needed. Installed in `models/speech/tinyasr/` (50 MB) by `uv run python -m khatt.speech.setup`.
+  No account needed. Installed in `models/speech/tinyasr/` (50 MB) by `uv run python -m murmurink.speech.setup`.
 - **Licence: GPL-3.0-or-later, code and weights.** Private use is free. Anyone who passes the app on must offer
   the app's source under the GPL too.
 - Checked before building: no build script, no dependencies, no network or process calls. The Arabic pack is identical on both sites.
@@ -86,7 +86,7 @@ Those are real voices, so a voice detector cannot reject them. A loudness thresh
 
 TinyASR runs a streaming pass in 320 ms steps, and re-reads the open sentence with full context every few hundred
 milliseconds. The re-reading gives the accuracy. Published settings re-read up to 20 s, then wait twice as long as that took.
-`khatt/speech/tinyasr.patch` changes five values: refresh 320 -> 120 ms, wait 2.0 -> 0.5 times the last re-read,
+`murmurink/speech/tinyasr.patch` changes five values: refresh 320 -> 120 ms, wait 2.0 -> 0.5 times the last re-read,
 live limit 20 -> 5 s, left context 4 -> 2 s, and greedy search for live re-reads.
 It also skips re-reads while catching up; without that, these values fall behind for good on a busy CPU (see B1).
 
@@ -105,7 +105,7 @@ It also skips re-reads while catching up; without that, these values fall behind
 ## Minimal streaming snippet
 
 ```python
-from khatt.speech.tinyasr import TinyEngine
+from murmurink.speech.tinyasr import TinyEngine
 
 session = TinyEngine().open()
 for chunk in microphone():            # float32, 16 kHz, 20 ms each

@@ -4,8 +4,8 @@
 on Android.** Why these parts were chosen: docs/research/english-handwriting.md.
 
 ## How
-`khatt/handwriting/english/`: page to lines and words (`pages`, `words`), reader (`reader`, 6.1 MB), cutting (`cutting`), samples kept in the mirror
-(`samples`), drawing (`drawing`), checks (`learning`), saved form (`profile`). Page cleaning, line finding, joining and variation are Khatt's own, unchanged.
+`murmurink/handwriting/english/`: page to lines and words (`pages`, `words`), reader (`reader`, 6.1 MB), cutting (`cutting`), samples kept in the mirror
+(`samples`), drawing (`drawing`), checks (`learning`), saved form (`profile`). Page cleaning, line finding, joining and variation are Murmurink's own, unchanged.
 - **Doubtful samples:** every piece is read alone. Runs of letters that look like something else are dropped; single letters cost more. Then trial
   words are read back. The next sample is used, then the base font.
 - **Direction of the page:** a page on its side can give clear letters, so it must also give known words.

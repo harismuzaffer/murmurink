@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from khatt.accounts import Accounts, passwords
+from murmurink.accounts import Accounts, passwords
 
 from account_tools import PASSWORD
 

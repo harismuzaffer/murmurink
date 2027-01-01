@@ -43,7 +43,7 @@ def test_dictate_in_a_learned_hand(page):
 
 
 def test_learn_from_two_pages_at_once(page, server):
-    """Both are read by Khatt itself, and neither is kept."""
+    """Both are read by Murmurink itself, and neither is kept."""
     add_button(page).click()
     began = time.monotonic()
     upload(page, [written_page()[0], written_page("AHTD3A0315_Para1")[0]])

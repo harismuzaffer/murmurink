@@ -2,10 +2,10 @@
 import numpy as np
 import pytest
 
-from khatt.handwriting.drawing import bend_to, draw_word, trim
-from khatt.handwriting.imitation import ImitatedHand, load
-from khatt.handwriting.letters import Letter
-from khatt.handwriting.samples import Repair, Sample
+from murmurink.handwriting.drawing import bend_to, draw_word, trim
+from murmurink.handwriting.imitation import ImitatedHand, load
+from murmurink.handwriting.letters import Letter
+from murmurink.handwriting.samples import Repair, Sample
 from tests.handwriting.make_page import printed_hand
 
 WORDS = ["كلمة", "إلى،", "٢٠٢٦", "2026", "نصّ", ".", "؟", "Firefox", "(نص)", "وأصحابها", "العرب", "ء", "لا", "على"]

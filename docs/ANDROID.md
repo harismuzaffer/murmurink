@@ -19,7 +19,7 @@ Decided by the user on 29 December 2026.
 |---|---|---|
 | A1 | `android/engine/` (Rust, its build script, Kotlin class), `web/engine/native-*.js`, `tests/android/engine/` | Native engine and its bridge |
 | A2 | the rest of `android/`, `tests/android/app/` | The app around it |
-| A3 | `web/` except `web/engine/native-*.js`, the export route in `khatt/server/` | The page without a server |
+| A3 | `web/` except `web/engine/native-*.js`, the export route in `murmurink/server/` | The page without a server |
 
 ## The seams
 1. **Kotlin to engine (A1 writes, A2 calls), package `xyz.murmurink.engine`:**
@@ -29,7 +29,7 @@ Decided by the user on 29 December 2026.
    for the app's own origin. Text goes to `message`, an ArrayBuffer to `sound`, every reply comes back as text. If a WebView cannot send
    ArrayBuffers, A1 and A2 agree on a replacement and note it here.
 3. **Page to engine (A1 writes, A3 calls):** `web/engine/native-engine.js` offers the same methods and messages as `BrowserEngine` in
-   `web/engine/browser-engine.js` as `DeviceKhatt` uses it; for learning, `learnHandwriting` with the interface in `docs/tickets/O2.md`.
+   `web/engine/browser-engine.js` as `DeviceMurmurink` uses it; for learning, `learnHandwriting` with the interface in `docs/tickets/O2.md`.
 4. **Which one is used (A3):** `window.khattNative` exists: native engine. Otherwise the server, as today. The browser's own offline
    version goes through the same place later and must stay possible.
 5. **Files out and in (A2, called by A3):** choosing photos and backups is the normal `<input type="file">`. For saving, the message
@@ -59,7 +59,7 @@ Decided by the user on 29 December 2026.
 - `learnHandwriting(pages, { onProgress, signal })`, as in `docs/tickets/O2.md`.
 
 **The app (A2)**
-- `web/` at `/static/…`, `web/index.html` at `/`; the Content-Security-Policy of `HEADERS` in `khatt/server/app.py`.
+- `web/` at `/static/…`, `web/index.html` at `/`; the Content-Security-Policy of `HEADERS` in `murmurink/server/app.py`.
 - The WebView must be Chrome 125 or newer: check at start and ask for an update of "Android System WebView" otherwise.
 - Android pads the WebView by system bars, cutout and keyboard; window background `#e4e2de`; `textZoom` 100.
 - `khattApp` also saves pictures (`murmurink.png`), not only backups (`*.murmurink`). The backup field has no `accept`; photos have one and `multiple`.
@@ -67,4 +67,4 @@ Decided by the user on 29 December 2026.
 
 ## Testing (decision of the user, 29 December 2026)
 No emulator: it is too slow. Android tests run on the user's own phone, by cable, when the orchestrator says that it is connected; only the arm64 build is
-made. Only Khatt and its test package may be touched there. Tests use a separate application id, so that they never clear the user's own data.
+made. Only Murmurink and its test package may be touched there. Tests use a separate application id, so that they never clear the user's own data.

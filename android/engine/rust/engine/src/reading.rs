@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tinyasr::{Event, Models, Options, Pace, SAMPLE_RATE, Session, Word};
 
-const EXPECTED_BONUS: f32 = 1.25; // as in khatt/speech/tinyasr.py; the measurements are in docs/tickets/S3.md
+const EXPECTED_BONUS: f32 = 1.25; // as in murmurink/speech/tinyasr.py; the measurements are in docs/tickets/S3.md
 
 /// How a recording is read, in whichever language.
 pub struct Manner {

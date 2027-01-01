@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from khatt.fixes import Fix, Heard, phrases
-from khatt.fixes.phrases import OwnWord, distance, find, letters, read_phrases, simple, sounds
+from murmurink.fixes import Fix, Heard, phrases
+from murmurink.fixes.phrases import OwnWord, distance, find, letters, read_phrases, simple, sounds
 
 
 def heard(text):
@@ -201,7 +201,7 @@ def test_own_words_win_over_the_list():
 
 def test_own_words_work_in_arabic_and_urdu():
     assert fixed("ذهبت مع شهنواظ اليوم", "ar", [OwnWord("شهنواز", ["شهنواظ"])]) == "ذهبت مع شهنواز اليوم"
-    assert fixed("میں نے خت کھولا", "ur", [OwnWord("Khatt", ["خت"])], also_unsure=True) == "میں نے Khatt کھولا"
+    assert fixed("میں نے خت کھولا", "ur", [OwnWord("Murmurink", ["خت"])], also_unsure=True) == "میں نے Murmurink کھولا"
 
 
 def test_sound_alone_only_suggests_in_arabic_script():

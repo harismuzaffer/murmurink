@@ -43,7 +43,7 @@ def manifest():
 
 def learn(rows, method):
     """Learn from manifest rows the way the app does: upload checks first, then the method."""
-    from khatt.server.uploads import check_text, decode_page
+    from murmurink.server.uploads import check_text, decode_page
 
     pages = [decode_page((TESTDATA / row["file"]).read_bytes(), number) for number, row in enumerate(rows, 1)]
     texts = [check_text(row["transcript"], number) for number, row in enumerate(rows, 1)]
@@ -99,7 +99,7 @@ def draw_line(profile, text):
 
 def draw(writers):
     """Learn each writer and draw the held-out text; for modern writers also all seven lines."""
-    from khatt.handwriting import imitation
+    from murmurink.handwriting import imitation
 
     rows = manifest()
     for writer in writers:
@@ -164,8 +164,8 @@ def read(writers):
 
 def bad():
     """Give every bad input to the app's own checks and compare with what the manifest expects."""
-    from khatt.handwriting import PageProblem, imitation
-    from khatt.server.problems import Problem
+    from murmurink.handwriting import PageProblem, imitation
+    from murmurink.server.problems import Problem
 
     rows = manifest()
     # A user must type a text with every page; pages without one get the text of a normal page.

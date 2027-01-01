@@ -5,16 +5,16 @@ import stat
 
 import pytest
 
-from khatt.accounts import adopt as adopting
-from khatt.accounts.adopt import CannotAdopt, adopt
-from khatt.accounts.store import make_private_folder
+from murmurink.accounts import adopt as adopting
+from murmurink.accounts.adopt import CannotAdopt, adopt
+from murmurink.accounts.store import make_private_folder
 
 ONE, TWO = "0123456789ab", "ba9876543210"
 
 
 @pytest.fixture
 def old(folder):
-    """A made-up data folder of an older Khatt."""
+    """A made-up data folder of an older Murmurink."""
     for number, name in enumerate((ONE, TWO)):
         one = folder / "handwritings" / name
         one.mkdir(parents=True)
@@ -25,7 +25,7 @@ def old(folder):
             {"name": "خطي", "created": 5.0, "texts": ["secret text"], "revision": "abc"}, ensure_ascii=False))
     (folder / "handwritings" / f".{ONE}").mkdir()  # unfinished
     (folder / "handwritings" / "notes").mkdir()
-    (folder / "words.json").write_text('{"words": [{"text": "Khatt", "heard": []}]}')
+    (folder / "words.json").write_text('{"words": [{"text": "Murmurink", "heard": []}]}')
     return folder
 
 

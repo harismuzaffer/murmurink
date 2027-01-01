@@ -195,7 +195,7 @@ I recommend 1 now, with the hint "best for Naskh"; then 2, behind a "trial" labe
 Ask for the language of the page, as planned for the other languages: the two readers do not judge each other's pages.
 
 ### Changes
-`out/urdu.patch` holds the change to `khatt/handwriting/` used here (a trial, no tests written).
+`out/urdu.patch` holds the change to `murmurink/handwriting/` used here (a trial, no tests written).
 - **Python**: `letters.py` (letters, families, marks), `cutting.py` (marks, loose arm of ک and گ), new `urdu.py`, `learning.py`, a second reader class
   (`scripts/pg_reader.py`, 45 lines). `clean()` may no longer turn ی and ک into ي and ك, which touches Arabic: **the Arabic tests must be run; I did not.**
   In the steps for practising, letters and common words must be those of the page's language.

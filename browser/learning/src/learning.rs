@@ -1,4 +1,4 @@
-//! Learn a hand from written pages: khatt/handwriting/learning.py once more. The limits were measured there, and its
+//! Learn a hand from written pages: murmurink/handwriting/learning.py once more. The limits were measured there, and its
 //! comments say how.
 use crate::cutting::{Group, Hints, INK, Line, Part, Piece, cut_line, has_arm, row_at};
 use crate::drawing::{Drawing, Placed, draw_word, gap, left_of, paste};
@@ -52,10 +52,10 @@ const WORDS_PER_LINE: usize = 4; // reading single words would mostly read empty
 const PRACTICE_LETTERS: &str = "ابتثجحخدذرزسشصضطظعغفقكلمنهويأإؤئ";
 const PRACTICE_ENDINGS: [&str; 6] = ["", "", "", "ة", "ى", "لا"];
 const SITTING: &str = "ابتثفكهطظدذ"; // their lowest point is on the writing line, whatever the hand
-const COMMON_WORDS: &str = include_str!("../../../khatt/handwriting/common_words.txt");
+const COMMON_WORDS: &str = include_str!("../../../murmurink/handwriting/common_words.txt");
 const MOST_SCORES: usize = 10_000_000; // numbers, 40 MB: what the splitter remembers
 
-/// The code of a problem that the user can act on, as in khatt/server/problems.py.
+/// The code of a problem that the user can act on, as in murmurink/server/problems.py.
 pub type Problem = &'static str;
 
 /// Learns from one page after the other.

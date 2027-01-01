@@ -29,7 +29,7 @@ export class History {
     this.push({ undo, redo });
   }
 
-  // A change by Khatt itself, which may come while the user is typing. The letters before and after it must stay
+  // A change by Murmurink itself, which may come while the user is typing. The letters before and after it must stay
   // one step, so it goes below that step. `change` makes the same change in the lists of the other steps; it
   // returns null for a list in which it is not possible.
   addBelow(act, change, isTyping) {

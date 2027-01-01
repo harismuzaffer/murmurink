@@ -1,4 +1,4 @@
-//! Write English words with a hand's samples: khatt/handwriting/english/drawing.py once more, as far as learning needs it. The page
+//! Write English words with a hand's samples: murmurink/handwriting/english/drawing.py once more, as far as learning needs it. The page
 //! draws with web/engine/ink/ instead.
 use super::samples::{Hand, LONGEST};
 use crate::drawing::{Drawing, KEPT_PATHS, Placed, gap, join, joint_cost, left_of, paste, vary};

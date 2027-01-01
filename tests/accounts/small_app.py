@@ -1,4 +1,4 @@
-"""A small app around the account routes, with the real `guard` and headers of khatt/server/app.py.
+"""A small app around the account routes, with the real `guard` and headers of murmurink/server/app.py.
 
 Started as a program it serves the login page for the browser tests.
 """
@@ -7,9 +7,9 @@ from pathlib import Path
 
 from aiohttp import web
 
-from khatt.accounts import Accounts
-from khatt.accounts.web import SESSION, connect
-from khatt.server.app import SITE, WEB, add_headers, explain_problems, guard
+from murmurink.accounts import Accounts
+from murmurink.accounts.web import SESSION, connect
+from murmurink.server.app import SITE, WEB, add_headers, explain_problems, guard
 
 ENDED = web.AppKey("test_ended", list)
 

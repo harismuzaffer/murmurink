@@ -1,8 +1,8 @@
 """A written English page made from the app's base font, so that the tests need no private handwriting."""
 import numpy as np
 
-from khatt.handwriting.english.drawing import as_written, draw_word
-from khatt.handwriting.english.samples import EnglishHand
+from murmurink.handwriting.english.drawing import as_written, draw_word
+from murmurink.handwriting.english.samples import EnglishHand
 
 TEXT = """Dear Anna, we went to the market
 with a very good friend and bought

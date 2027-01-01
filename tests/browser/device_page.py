@@ -1,4 +1,4 @@
-"""The page as the Android app has it: only files, and no Khatt server behind them.
+"""The page as the Android app has it: only files, and no Murmurink server behind them.
 
 The server here knows the page's own files and nothing else, and notes every request. With `native=True` the page finds
 `khattNative` as in the app, and gets the stand-in native_stand_in.js for the phone's programs. Otherwise it works with those
@@ -9,7 +9,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from khatt.server.app import ENGINE_FILES, HEADERS, LEARNING_FILES, WEB
+from murmurink.server.app import ENGINE_FILES, HEADERS, LEARNING_FILES, WEB
 
 HERE = Path(__file__).parent
 NATIVE = "/static/engine/native-engine.js"

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from khatt.handwriting import PageProblem, stand_in
+from murmurink.handwriting import PageProblem, stand_in
 
 PAGE = np.full((900, 1200), 255, np.uint8)
 PAGE[100:110, 200:900] = 0

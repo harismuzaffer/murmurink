@@ -1,4 +1,4 @@
-"""Khatt without a server, in a real Firefox: storage, backup files, drawing and whole recordings (web/engine/device/)."""
+"""Murmurink without a server, in a real Firefox: storage, backup files, drawing and whole recordings (web/engine/device/)."""
 import asyncio
 import base64
 import io
@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from aiohttp import web
 
-from khatt.handwriting import imitation
+from murmurink.handwriting import imitation
 from made_hand import made_english_hand, made_hand
 from page_server import BUILT, PageServer
 from test_ink import by_python, made_up_words, picture
@@ -23,13 +23,13 @@ from playwright.async_api import async_playwright  # noqa: E402  (reads the path
 MINUTE = 60_000
 # Puts on the page what the tests need: `khatt`, and `attempt`, which gives a result or the code of a problem.
 PREPARE = """async () => {
-    const { DeviceKhatt } = await import("/static/engine/device/khatt.js");
-    window.DeviceKhatt = DeviceKhatt;
+    const { DeviceMurmurink } = await import("/static/engine/device/murmurink.js");
+    window.DeviceMurmurink = DeviceMurmurink;
     window.parts = { ...(await import("/static/engine/browser-parts.js")) };
     window.attempt = (work) => Promise.resolve().then(work).catch((error) => ({ problem: error.code ?? `no code: ${error.message}`, message: error.message }));
     window.bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
     window.text = async (blob) => btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""));
-    window.khatt = await DeviceKhatt.open({ parts });
+    window.khatt = await DeviceMurmurink.open({ parts });
 }"""
 ADD = """({ profile, ink, name = "My hand" }) => attempt(() =>
     khatt.addHandwriting({ name, pages: 2, profile: bytes(profile), ink: bytes(ink) }))"""
@@ -38,7 +38,7 @@ OPEN = "(file) => attempt(() => khatt.importBackup(new Blob([bytes(file)])))"
 
 
 class DeviceServer(PageServer):
-    """Also gives an empty page, and allows pictures in the page as khatt/server/app.py does."""
+    """Also gives an empty page, and allows pictures in the page as murmurink/server/app.py does."""
 
     async def start(self, port: int = 0) -> str:
         self.replaced["/static/empty.html"] = ""
@@ -117,7 +117,7 @@ async def test_an_urdu_handwriting_says_so_and_writes_urdu(page, tmp_path):
     made_hand(3, "ur").save(tmp_path)
     added = await page.evaluate(ADD, files(tmp_path))
     assert added["language"] == "ur"
-    inks = await page.evaluate("(id) => khatt.api.draw(id, ['گھر', 'ٹوپی', 'Khatt'].map((text) => ({ text, seed: 1 })))", added["id"])
+    inks = await page.evaluate("(id) => khatt.api.draw(id, ['گھر', 'ٹوپی', 'Murmurink'].map((text) => ({ text, seed: 1 })))", added["id"])
     assert [ink is None for ink in inks] == [False, False, True]
 
 
@@ -154,7 +154,7 @@ async def test_a_handwriting_from_saving_to_removing(page, saved_hand):
     added = await page.evaluate(ADD, files(saved_hand))
     assert (added["name"], added["pages"], len(added["id"])) == ("My hand", 2, 12)
     hand = imitation.load(saved_hand)
-    words = [{"text": word, "seed": 1} for word in [*made_up_words(random.Random(1), 60), "Khatt", "", "😀", "ا" * 61]]
+    words = [{"text": word, "seed": 1} for word in [*made_up_words(random.Random(1), 60), "Murmurink", "", "😀", "ا" * 61]]
     inks = await page.evaluate("([id, words]) => khatt.api.draw(id, words)", [added["id"], words])
     for word, got in zip(words, inks, strict=True):
         ink = by_python(hand, word["text"], 1)
@@ -180,8 +180,8 @@ async def test_a_handwriting_from_saving_to_removing(page, saved_hand):
 
 async def test_own_words_and_settings(page):
     assert await page.evaluate("khatt.api.ownWords()") == []
-    kept = await page.evaluate("khatt.api.keepOwnWords([{ text: ' Khatt  app ' }])")
-    assert kept == [{"text": "Khatt app", "heard": []}]
+    kept = await page.evaluate("khatt.api.keepOwnWords([{ text: ' Murmurink  app ' }])")
+    assert kept == [{"text": "Murmurink app", "heard": []}]
     assert (await page.evaluate("attempt(() => khatt.api.keepOwnWords([{ text: '' }]))"))["problem"] == "bad_own_words"
     await page.evaluate("khatt.saved.keepSetting('style', { size: 3 })")
     await page.reload()
@@ -197,7 +197,7 @@ async def test_own_words_and_settings(page):
 @pytest.mark.parametrize("browser", [{"dom.storageManager.prompt.testing.allow": False}], indirect=True)
 async def test_the_user_refuses_to_keep_the_data(page):
     assert await page.evaluate("khatt.keepSafe()") is False
-    assert len(await page.evaluate("khatt.api.keepOwnWords([{ text: 'Khatt' }])")) == 1  # it is still saved
+    assert len(await page.evaluate("khatt.api.keepOwnWords([{ text: 'Murmurink' }])")) == 1  # it is still saved
 
 
 async def test_a_backup_goes_to_the_server_and_back(page, saved_hand, tmp_path):
@@ -293,7 +293,7 @@ async def test_a_backup_of_everything(page, saved_hand):
     """Goes out and in again. Damaged and hostile files change nothing; one unreadable handwriting does not stop the rest."""
     for number in range(2):
         await page.evaluate(ADD, files(saved_hand) | {"name": f"Hand {number}"})
-    own = [{"text": "مظفر", "heard": ["مضفر"]}, {"text": "Khatt", "heard": []}]
+    own = [{"text": "مظفر", "heard": ["مضفر"]}, {"text": "Murmurink", "heard": []}]
     await page.evaluate("(words) => khatt.api.keepOwnWords(words)", own)
     good = base64.b64decode(await page.evaluate("async () => text(await khatt.api.backupAll())"))
     with zipfile.ZipFile(io.BytesIO(good)) as archive:
@@ -361,7 +361,7 @@ async def test_storage_that_is_refused(page):
         const codes = [];
         for (const name of ["SecurityError", "InvalidStateError", "UnknownError"]) {
             IDBFactory.prototype.open = () => { throw new DOMException("no", name); };
-            codes.push((await attempt(() => DeviceKhatt.open({ parts, database: "other" }))).problem);
+            codes.push((await attempt(() => DeviceMurmurink.open({ parts, database: "other" }))).problem);
         }
         IDBFactory.prototype.open = real;
         return codes;

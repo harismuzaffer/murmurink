@@ -1,4 +1,4 @@
-// The user's own words and names, which Khatt writes the way the user does: the list of them, and the offer to
+// The user's own words and names, which Murmurink writes the way the user does: the list of them, and the offer to
 // remember a word that was corrected by hand.
 import { api } from "./backend.js";
 import { difference, lettersOf } from "./breaks.js";
@@ -11,7 +11,7 @@ import { isLine } from "./tokens.js";
 const DECLINED = "khatt-declined-words";
 const MOST_DECLINED = 300;
 const ANOTHER_WORD = 0.5; // from this share of different letters on it is a change of mind, not of spelling
-const MOST_HEARD = 10; // the same number as in khatt/server/own_words.py
+const MOST_HEARD = 10; // the same number as in murmurink/server/own_words.py
 const LONGEST = 60;
 
 // Add one to the list. The list is read first: another tab may have changed it.

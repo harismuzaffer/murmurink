@@ -27,7 +27,7 @@ def written_page(name=PAGE):
 
 
 def upload(page, picture, text=None):
-    """Choose a picture in the open dialog and start learning. Without a text, Khatt reads the page itself."""
+    """Choose a picture in the open dialog and start learning. Without a text, Murmurink reads the page itself."""
     page.locator("#photos").set_input_files(picture)
     if text:
         page.get_by_label("This page says").select_option(label="Something else")

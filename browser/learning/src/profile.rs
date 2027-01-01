@@ -1,4 +1,4 @@
-//! Writes a learned hand as khatt/handwriting/imitation.py saves it: profile.json, and the ink that goes into ink.npz.
+//! Writes a learned hand as murmurink/handwriting/imitation.py saves it: profile.json, and the ink that goes into ink.npz.
 use crate::font::BaseFont;
 use crate::letters::{Language, Letter};
 use crate::samples::{Edge, Hand, Sample};

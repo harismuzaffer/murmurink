@@ -1,4 +1,4 @@
-//! The network that chooses the harakat: khatt/harakat/network.py step by step, for the browser. The weights are Ichkil 0.3
+//! The network that chooses the harakat: murmurink/harakat/network.py step by step, for the browser. The weights are Ichkil 0.3
 //! by Maaouia BenHamed (MIT). Texts, letters and marks stay in JavaScript (web/engine/vowels.js); here are only numbers.
 //!
 //! Tables are flat lists, row after row. There is one row per character of the text.

@@ -6,7 +6,7 @@ use std::ops::Range;
 
 // ---------- thinning ----------
 /// Peels a shape until lines of one pixel remain (Zhang and Suen), and returns their rows and columns. This one is not from
-/// OpenCV but from khatt/handwriting/base_font.py.
+/// OpenCV but from murmurink/handwriting/base_font.py.
 pub fn thin(shape: &Grid<u8>) -> Vec<(i64, i64)> {
     // The eight neighbours, clockwise from the one above.
     const AROUND: [(i64, i64); 8] = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)];

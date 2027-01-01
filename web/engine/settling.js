@@ -1,6 +1,6 @@
 // Decide which recognised words to show, and which will never change again.
 //
-// A port of khatt/speech/settling.py, line by line; the reasons for the rules and their numbers are there.
+// A port of murmurink/speech/settling.py, line by line; the reasons for the rules and their numbers are there.
 // tests/engine/ compares the two: change both together.
 
 const SHOW_AFTER = 0.14;

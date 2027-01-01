@@ -1,4 +1,4 @@
-# NOT IN USE: for a later release with accounts, see docs/tickets/L1.md. Khatt with its own accounts. Use this instead of murmurink.caddy only when the app runs with --accounts and the login
+# NOT IN USE: for a later release with accounts, see docs/tickets/L1.md. Murmurink with its own accounts. Use this instead of murmurink.caddy only when the app runs with --accounts and the login
 # has been tried: without the shared password nothing else protects it.
 #
 # Leave trusted_proxies out: Caddy must write X-Forwarded-For itself, because the limits on tries go by that address.

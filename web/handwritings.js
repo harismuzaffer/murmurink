@@ -10,11 +10,11 @@ import { LANGUAGES } from "./speech-options.js";
 import { localNumber, localPercent, t } from "./strings.js";
 import { languageOf } from "./styles.js";
 
-const MAX_PAGES = 5; // the same limits as in khatt/server/uploads.py
+const MAX_PAGES = 5; // the same limits as in murmurink/server/uploads.py
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const POLL_EVERY = 300;
 const ASK_AGAIN = 5 * 60 * 1000; // ms; the server drops a preview after half an hour without a question
-const FROM_PHOTO = "photo"; // Khatt reads the page itself
+const FROM_PHOTO = "photo"; // Murmurink reads the page itself
 const SUGGESTED = "suggested";
 const OWN_TEXT = "own";
 const RENAME = 1; // places of the buttons in a row of the list

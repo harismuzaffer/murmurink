@@ -1,4 +1,4 @@
-// Writes words with a hand's samples: a port of khatt/handwriting/drawing.py, where the reasons for the numbers are.
+// Writes words with a hand's samples: a port of murmurink/handwriting/drawing.py, where the reasons for the numbers are.
 // The same word and seed give the same ink on both sides; tests/engine/test_ink.py compares them: change both together.
 //
 // A drawing is { ink, base, samples, moves }: the ink, the row of its writing line, the samples in drawing order, and

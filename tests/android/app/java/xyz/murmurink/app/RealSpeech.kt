@@ -28,7 +28,7 @@ class RealSpeech {
         repeat(asked.getString("times", "1").toInt()) { time ->
             val before = screen.text()
             screen.tap("#speak")
-            screen.waitFor("Khatt listens", 60_000) { screen.speakState() == "listening" }
+            screen.waitFor("Murmurink listens", 60_000) { screen.speakState() == "listening" }
             screen.waitFor("the first words", 60_000) { screen.text() != before }
             screen.waitFor("the recording is over", 90_000) { screen.js("window.testEnded === ${time + 1}") == true || screen.speakState() == "idle" }
             if (screen.speakState() == "listening") screen.tap("#speak")

@@ -8,7 +8,7 @@ import sys
 import jiwer
 
 import data
-from khatt.speech import tinyasr
+from murmurink.speech import tinyasr
 from textnorm import normalise
 
 

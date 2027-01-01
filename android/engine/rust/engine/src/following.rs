@@ -1,4 +1,4 @@
-//! Notices that the speaker has gone over to another language, and follows. A port of khatt/speech/noticing.py, where the
+//! Notices that the speaker has gone over to another language, and follows. A port of murmurink/speech/noticing.py, where the
 //! reasons for the rules and their numbers are; tests/android/engine/ and tests/engine/ compare them: change them together.
 //! browser/build.py builds this file into the program for the browser too.
 //!

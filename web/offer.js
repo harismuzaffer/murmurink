@@ -1,4 +1,4 @@
-// A short offer under the page, in the place of the message there: what Khatt has just done or could do, with
+// A short offer under the page, in the place of the message there: what Murmurink has just done or could do, with
 // buttons. It goes away by itself and never takes the keyboard.
 import { make } from "./dialogs.js";
 

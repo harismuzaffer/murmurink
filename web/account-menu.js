@@ -7,7 +7,7 @@ import { Problem } from "./problem.js";
 import { forgetAll } from "./storage.js";
 import { t } from "./strings.js";
 
-const SHORTEST = 10; // characters of a password, as in khatt/accounts/passwords.py
+const SHORTEST = 10; // characters of a password, as in murmurink/accounts/passwords.py
 
 // The ways to leave: what the question says, and what is asked of the server.
 const WAYS = {

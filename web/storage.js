@@ -47,7 +47,7 @@ export function forgetAll() {
   for (const store of ["localStorage", "sessionStorage"]) keys(store).forEach((key) => write(key, null, store));
 }
 
-// What this browser kept before Khatt had accounts, the text above all, goes to the owner: until then the owner's
+// What this browser kept before Murmurink had accounts, the text above all, goes to the owner: until then the owner's
 // data and everybody's were the same. Runs before anything else reads the storage.
 function adoptOld() {
   try {

@@ -1,105 +1,111 @@
 # Murmurink
 
-Speak Arabic and watch it being written, while you speak, in your own handwriting.
-Everything runs on your computer. Nothing is sent to the internet.
+Speak, and watch your words being written in your own handwriting while you are still talking.
 
-## Start
+Murmurink understands **Arabic, English and Urdu**, and learns your handwriting in each of them from a photo of a page you wrote.
+Speech, text, photos and handwriting stay on your device. After a first download it also works without the internet.
 
-```
-cd /home/tux/code/me/khatt
-uv run python -m khatt
-```
+## Three ways to use it
 
-Open http://127.0.0.1:8765 in Firefox, allow the microphone, press **Start speaking**, and talk.
-Lighter words may still change. Press Ctrl+C in the terminal to stop Murmurink.
+| | How |
+|---|---|
+| **Website** | Open [murmurink.xyz](https://murmurink.xyz) and press **Start speaking**. There is no account. The first time, your browser downloads the language: 44 MB for Arabic, about 35 MB for English or Urdu. |
+| **Android app** | Needs Android 10 or newer. It is not in a store: [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md) says how to build and install it. Everything is inside the app, so it downloads nothing. |
+| **Your own computer** | See [Run it yourself](#run-it-yourself). |
+
+It was tried in Firefox on Linux, in Brave on Android, and as the app on two Android phones. Safari, iPhones, Chrome and Edge are
+not tested.
+
+## Dictate
+
+1. Choose the language you speak, beside **Start speaking**.
+2. Press **Start speaking**, allow the microphone, and talk. The lighter words at the end may still change.
+3. Click a word to correct it, or click anywhere and type. Both also work while you speak. Ctrl+Z takes back any change.
+
+What helps:
+
+- Speak close to the microphone in a quiet room: other voices nearby can add false words.
+- Standard Arabic works best. Dialects are clearly weaker.
+- Arabic is written with harakat (the small vowel marks). About 1 word in 6 gets a wrong mark, mostly on its ending, so read them
+  through, or switch them off in **Settings**.
+- To change languages without touching anything, switch on **Follow my language** in **Settings**, and pause for half a second
+  before you go on in the other language. Murmurink notices after about two seconds.
+- **Line**, **Paragraph** and **Title** at the top shape the text, also while you speak.
 
 ## Add your handwriting
 
-1. Take a photo of any Arabic, English or Urdu page you have written: dark pen, plain paper, flat, in even light, filling the picture.
-   JPG, PNG or WebP; iPhone HEIC is not supported. Two pages give a closer result than one; five is the most.
-2. Open **Handwriting** at the top (on a phone in **More**), click **Add my handwriting**, choose the photo, and press **Learn my handwriting**. It takes about half a minute for three photos, once.
-3. Check the preview, name it and save it. It is then in use.
+1. Take a photo of a page you wrote: dark pen, plain paper, flat, in even light, filling the picture. JPG, PNG or WebP; HEIC, the
+   usual format of iPhones, does not work. Two pages give a closer result than one; five is the most.
+2. Open **Handwriting** at the top (on a phone it is in **More**) and choose **Add my handwriting**. Choose the language of the
+   page, then the photo, and press **Learn my handwriting**. One page takes under a minute on a laptop and about two
+   on a phone. On the website the first time downloads up to 39 MB more.
+3. Look at the preview, give it a name and save it. Murmurink uses it from then on for that language.
 
-Murmurink reads the page itself. If the preview has wrong letters, choose **Something else** under *This page says* and type
-what the page says. No written page yet? The same window has a text to copy that contains
-every form of every letter. For English or Urdu choose the language in that window first; each has its own text to copy.
+No page yet? The same window has a text to copy for each language, with the letters that Murmurink needs to see.
+If the preview has wrong letters, choose **Something else** under *This page says* and type what the page says.
 
-## Good to know
+Without a handwriting of your own, **Handwriting** offers ready-made styles. **Paper** changes the lines, the colours and the size.
 
-- Your text stays in Firefox on this computer, unencrypted, until you press **Clear**.
-- Handwritings are stored in `data/handwritings/`. **Manage my handwritings** in the menu **Handwriting** changes them. Your photos are not kept: once learning has
-  ended only the learned ink is left. Handwritings from older versions still have their photos in their folder, `page_1.png` and so on.
-- **Handwriting** at the top also has ready-made styles for each language. Murmurink learns Arabic, English and Urdu
-  handwriting, each from pages in that language. Each language remembers its own style or handwriting.
-- **Paper** at the top changes the kind of paper, the writing size, the paper colour and the ink. The browser remembers it, and
-  **Save picture** looks the same. It is locked while you speak, so that the words stay where they are.
-- A saved handwriting does not change. For a better one, add a new handwriting from more or better photos, then delete the old one.
-- Click a word to correct it, or click anywhere and type. This also works while you speak; only the lighter words are locked.
-  Ctrl+Z takes back any change.
-- **Line**, **Paragraph** and **Title** at the top work while you speak and afterwards. The small bar shows where the
-  next word will go.
-- The language beside **Start speaking** is the one you speak (Arabic, English or Urdu). You can change it while you speak; nothing
-  you say is lost. Arabic is written with harakat, which **Settings** at
-  the top can switch off. About 1 word in 6 gets
-  a wrong mark, mostly on its ending, so read them through.
-- **To go on in another language while you speak**, switch on "Follow my language" in **Settings**, and pause for half a second
-  before you change. Murmurink notices after about two seconds, writes the
-  phrase again in that language, and starts a new line where the writing direction changes. One undo takes that line back.
-- Speak close to the microphone in a quiet room: other voices nearby can add false words.
-- Standard Arabic works best. Dialects are clearly weaker.
+## Where your data is
 
-## Set up on a new computer
+- **Website and app:** in that browser or app only. Clearing the browser's data or uninstalling the app deletes it. **Save everything**
+  makes a backup file of your handwritings and own words, and **Open a backup** brings it to another device.
+- **On your own computer:** handwritings in the folder `data/`, the text in the browser.
+- The photos are not kept once learning has ended.
 
-Needs Linux, [uv](https://docs.astral.sh/uv/), git and Rust's `cargo`. Internet is needed for this step only.
+## Run it yourself
+
+Needs Linux, [uv](https://docs.astral.sh/uv/), git and Rust's `cargo`. Only the setup needs the internet.
 
 ```
+git clone git@github.com:harismuzaffer/murmurink.git
+cd murmurink
 uv sync
-uv run python -m khatt.speech.setup
-uv run python -m khatt.handwriting.download
-uv run python -m khatt.harakat.setup     # optional: harakat
+uv run python -m murmurink.speech.setup          # recognises speech
+uv run python -m murmurink.handwriting.download  # reads handwriting
+uv run python -m murmurink.harakat.setup         # adds harakat; optional
+uv run python -m murmurink
 ```
 
-This was only run on the computer Murmurink was built on. A fresh install is not tested.
+Then open http://127.0.0.1:8765 in your browser. Ctrl+C in the terminal stops it. Here the computer does the work and not the
+browser; `--on-device` changes that, after the steps in [browser/README.md](browser/README.md).
 
-## On the server
-
-`deploy/ship.sh` uploads this folder to the server and restarts Murmurink there. `deploy/murmurink.caddy` is the Caddy part.
-The site has no password. The data on the server is kept in `~/khatt/data`, and the site does not show it.
-
-The server only hands out files (`--on-device` in `deploy/compose.yml`): each browser downloads the models once, does all the work
-and keeps the handwritings itself. "Save everything" and "Open a backup" carry them to another browser. See `docs/tickets/O3.md`.
-
-Murmurink can also ask everybody to log in with an account of their own (`--accounts`). This is built but switched off, and not released:
-`docs/tickets/L1.md` says how to use it and what is left to do. Without `--on-device` and without accounts, a password in Caddy must protect the server.
-
-## If something goes wrong
+The setup was only ever run on the computer that Murmurink was built on. A fresh install is not tested.
 
 | What you see | What to do |
 |---|---|
-| Murmurink says the speech model is missing | Run the setup commands above |
-| The page cannot reach Murmurink | Check that it is still running in the terminal, then reload; your text is kept |
-| Murmurink could not read this page | Use a sharper, brighter photo of an Arabic page, or type what it says |
-| Text appears late | Close heavy programs; speech needs about 2 of 16 processor threads |
-
-## Before giving Murmurink to anyone else
-
-- TinyASR, the speech engine, is GPL-3.0: you must offer the app's source under the same licence.
-- The handwriting reader model states no licence. Get permission or replace it first.
-- The harakat model is MIT, but part of its training text was for non-commercial use only. `docs/tickets/H2.md` names an alternative.
+| The speech model is missing | Run the setup commands above |
+| The page cannot reach Murmurink | Check that it still runs in the terminal, then reload; your text is kept |
+| Murmurink could not read this page | Check the language you chose, use a sharper and brighter photo, or type what the page says |
+| Text appears late | Close heavy programs |
 
 ## For developers
 
-| Folder or file | What it holds |
+Speech recognition is [TinyASR](https://github.com/dkaraush/tinyasr) in Rust. Handwriting is not generated by a model: Murmurink cuts the
+letters out of your page and joins them again. The Python code is the original; `browser/` and `web/engine/` are its port for the
+browser and the app, and the tests compare the two.
+
+| Folder | What it holds |
 |---|---|
-| `khatt/speech/` | Live recognition |
-| `khatt/handwriting/` | Learning a hand and drawing words |
-| `khatt/harakat/` | Adding harakat to Arabic words |
-| `khatt/server/`, `web/` | Server and page |
-| `khatt/accounts/` | Login, invitations and limits, for a server that several people use |
-| `tests/` | Tests: `uv run pytest`, or without the slow part `uv run pytest --ignore tests/browser` |
-| `evaluation/`, `testdata/` | Final exams and their data. Some of it is non-commercial: do not ship it |
-| `experiments/` | Research code; the app does not use it |
-| `docs/ARCHITECTURE.md` | How the parts connect |
-| `docs/BOARD.md` | Tickets, decisions and what is left |
-| `docs/DEPENDENCIES.md` | Every dependency, its reason and licence |
-| `docs/TESTING.md` | Test data and pass limits |
+| `murmurink/` | The Python program: `speech/`, `handwriting/`, `harakat/`, `fixes/` (corrections), `server/`, `accounts/` (login, switched off) |
+| `web/` | The page. `web/engine/` is what it needs to work without a server |
+| `browser/` | Builds the recogniser, the harakat and the learning for the browser, from Rust |
+| `android/` | The Android app and its engine |
+| `tests/` | Tests; the commands are below |
+| `deploy/` | `ship.sh` puts the website on its server |
+| `evaluation/`, `experiments/` | Final exams, and research code that the program does not use |
+
+Run the tests in parts, because some test files in different folders have the same name:
+
+```
+uv run pytest tests --ignore tests/browser --ignore tests/engine --ignore tests/android
+uv run pytest tests/engine           # the browser's port
+uv run pytest tests/browser          # the page in Firefox; slow
+uv run pytest tests/android/engine   # after uv run python android/engine/build.py
+```
+
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), which says how the parts connect. [docs/TESTING.md](docs/TESTING.md) has the
+limits that Murmurink must keep, [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) every dependency with its licence, and
+[docs/BOARD.md](docs/BOARD.md) the decisions and what is left.
+
+The project was once called Khatt. That name is still in stored data, such as settings and backups, so that older ones can be opened.

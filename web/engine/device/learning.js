@@ -1,4 +1,4 @@
-// Learning a handwriting on the device, asked for in the same way as on the server (khatt/server/learning.py): start a job,
+// Learning a handwriting on the device, asked for in the same way as on the server (murmurink/server/learning.py): start a job,
 // ask how far it is, look at the preview, save it or drop it. There is one job at a time.
 import { keepSafe } from "../store/saved.js";
 import { Problem } from "../../problem.js";

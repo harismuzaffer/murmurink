@@ -1,4 +1,4 @@
-//! Samples of an English hand: khatt/handwriting/english/samples.py once more. They are kept mirrored.
+//! Samples of an English hand: murmurink/handwriting/english/samples.py once more. They are kept mirrored.
 use super::cutting::CutWord;
 use crate::font::BaseFont;
 use crate::grid::Grid;

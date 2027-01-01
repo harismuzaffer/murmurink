@@ -1,4 +1,4 @@
-// How words are compared: the part of khatt/fixes/phrases.py about letters and sounds. tests/engine/test_corrections.py
+// How words are compared: the part of murmurink/fixes/phrases.py about letters and sounds. tests/engine/test_corrections.py
 // compares the two: change both together.
 import { split } from "../like-python.js";
 

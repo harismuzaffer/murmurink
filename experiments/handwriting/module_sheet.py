@@ -1,4 +1,4 @@
-"""Judge the real module (khatt.handwriting.imitation) on KHATT writers: sheets, likeness, speed.
+"""Judge the real module (murmurink.handwriting.imitation) on KHATT writers: sheets, likeness, speed.
 
 usage: module_sheet.py WRITER [WRITER ...]     writes out/module_XXXX.png and appends to out/module.jsonl
 """
@@ -18,8 +18,8 @@ import likeness
 
 from demo import label
 from khatt_data import load
-from khatt.handwriting import imitation
-from khatt.handwriting.drawing import draw_word
+from murmurink.handwriting import imitation
+from murmurink.handwriting.drawing import draw_word
 
 
 def write_page(profile, lines, width):

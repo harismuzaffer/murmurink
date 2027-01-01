@@ -13,8 +13,8 @@ from PIL import Image
 from yarl import URL
 
 from helpers import add_handwriting, picture, place, wait_for_job
-from khatt.handwriting import stand_in
-from khatt.server import app, handwritings, learning, uploads
+from murmurink.handwriting import stand_in
+from murmurink.server import app, handwritings, learning, uploads
 
 TEXT = "نص حكيم"
 
@@ -225,7 +225,7 @@ async def test_missing_reader_is_explained(client, monkeypatch):
 
     monkeypatch.setattr(stand_in, "learn", fail)
     problem = await problem_with(client, form(picture()))
-    assert problem["code"] == "reader_missing" and "khatt.handwriting.download" in problem["message"]
+    assert problem["code"] == "reader_missing" and "murmurink.handwriting.download" in problem["message"]
 
 
 async def test_dictation_and_learning_exclude_each_other(client, monkeypatch):

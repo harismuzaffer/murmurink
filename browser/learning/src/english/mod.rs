@@ -1,4 +1,4 @@
-//! Learns an English handwriting: khatt/handwriting/english/ once more, one file here for each there. The cleaning of the page,
+//! Learns an English handwriting: murmurink/handwriting/english/ once more, one file here for each there. The cleaning of the page,
 //! the network and the joining of samples are those of the other languages.
 //!
 //! A Latin word seen in a mirror runs from right to left, like an Arabic one. So samples are kept mirrored, and the code that

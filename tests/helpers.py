@@ -5,8 +5,8 @@ import io
 from aiohttp import FormData
 from PIL import Image, ImageDraw
 
-from khatt.server.app import PLACES
-from khatt.server.places import ONLY_ONE
+from murmurink.server.app import PLACES
+from murmurink.server.places import ONLY_ONE
 
 
 def picture(kind="PNG", size=(1200, 900), blank=False, mode="L", **options) -> bytes:

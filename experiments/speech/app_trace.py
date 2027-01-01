@@ -12,9 +12,9 @@ from pathlib import Path
 import numpy as np
 
 import data
-from khatt.speech import settling
-from khatt.speech.setup import FOLDER
-from khatt.speech.tinyasr import TinyEngine
+from murmurink.speech import settling
+from murmurink.speech.setup import FOLDER
+from murmurink.speech.tinyasr import TinyEngine
 from finish_time import busy
 
 CHUNK = 320

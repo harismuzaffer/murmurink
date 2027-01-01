@@ -2,7 +2,7 @@
 // the server has in data/handwritings/<id>/: meta.json, profile.json and ink.npz.
 //
 // "Save everything" gives one ZIP with all of it: meta.json, words.json, and for each handwriting a folder 1/, 2/… with those
-// three files. khatt/server/backup.py writes both kinds too.
+// three files. murmurink/server/backup.py writes both kinds too.
 //
 // A file that is brought back may come from anybody. It is only taken if it is small enough, has exactly these parts, and
 // both readProfile() and a few drawn words find nothing wrong.
@@ -19,7 +19,7 @@ const LARGEST_META = 10_000;
 const LARGEST = LARGEST_INK + LARGEST_PROFILE + LARGEST_META;
 const MOST_PAGES = 1000;
 const A_DAY = 24 * 60 * 60;
-// The most in one file; khatt/server/backup.py has the same numbers, so that whatever is saved can be opened.
+// The most in one file; murmurink/server/backup.py has the same numbers, so that whatever is saved can be opened.
 const MOST_HANDS = 100;
 const LARGEST_WORDS = 2 * 1024 * 1024; // 500 words with ten misspellings each, all of the greatest length, are half of it
 const LARGEST_OF_ALL = 200 * 1024 * 1024; // a learned handwriting has 1 to 3 MB

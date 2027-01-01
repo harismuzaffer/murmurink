@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "khatt"
+rootProject.name = "murmurink"
 
 include(":app")

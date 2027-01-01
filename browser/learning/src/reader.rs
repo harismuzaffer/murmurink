@@ -1,4 +1,4 @@
-//! Tells where each letter of a known text is, and how readable it is: khatt/handwriting/reader.py, urdu_reader.py and
+//! Tells where each letter of a known text is, and how readable it is: murmurink/handwriting/reader.py, urdu_reader.py and
 //! english/reader.py once more.
 use crate::grid::Grid;
 use crate::letters::{Language, order_on_paper};

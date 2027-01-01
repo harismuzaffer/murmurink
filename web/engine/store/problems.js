@@ -1,14 +1,14 @@
 // Problems of keeping things on the device, besides those of the server. The page translates them by code, as those in
-// khatt/server/problems.py; `message` is the English text.
+// murmurink/server/problems.py; `message` is the English text.
 import { Problem } from "../../problem.js";
 
 const MESSAGES = {
-  storage_full: "There is no more room for Khatt in this browser. Free some space on the device, or delete a handwriting, and try again.",
-  storage_refused: "This browser does not let Khatt keep anything. Leave the private window, or allow this site to store data.",
+  storage_full: "There is no more room for Murmurink in this browser. Free some space on the device, or delete a handwriting, and try again.",
+  storage_refused: "This browser does not let Murmurink keep anything. Leave the private window, or allow this site to store data.",
   storage_failed: "The browser could not store or read this. Try again, and restart the browser if it goes on.",
-  storage_old: "Khatt was updated in another tab. Reload this page.",
-  bad_backup: "This file is not a handwriting saved by Khatt, or it is damaged. Choose another file.",
-  backup_too_big: "This file is too big to be a handwriting saved by Khatt. Choose another file.",
+  storage_old: "Murmurink was updated in another tab. Reload this page.",
+  bad_backup: "This file is not a handwriting saved by Murmurink, or it is damaged. Choose another file.",
+  backup_too_big: "This file is too big to be a handwriting saved by Murmurink. Choose another file.",
 };
 
 export const problem = (code, cause) => new Problem(code, { message: MESSAGES[code], cause });

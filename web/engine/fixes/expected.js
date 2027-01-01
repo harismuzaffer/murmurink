@@ -1,5 +1,5 @@
 // What the recogniser is told to expect: the phrases of the list, and the user's own words. A port of
-// khatt/fixes/expected.py; tests/engine/test_corrections.py compares the two.
+// murmurink/fixes/expected.py; tests/engine/test_corrections.py compares the two.
 import { length, split } from "../like-python.js";
 import { simple } from "./letters.js";
 

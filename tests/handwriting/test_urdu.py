@@ -2,13 +2,13 @@
 import numpy as np
 import pytest
 
-from khatt.handwriting import PageProblem, imitation, learning, urdu
-from khatt.handwriting.cutting import Group, Line, Piece, tail_below
-from khatt.handwriting.letters import Letter, clean, every_form, split_groups
-from khatt.handwriting.reader import MODEL_FILE
-from khatt.handwriting.reader import MODEL_FOLDER as ARABIC_READER
-from khatt.handwriting.samples import Hand, Sample
-from khatt.handwriting.urdu_reader import MODEL_FOLDER, UrduReader
+from murmurink.handwriting import PageProblem, imitation, learning, urdu
+from murmurink.handwriting.cutting import Group, Line, Piece, tail_below
+from murmurink.handwriting.letters import Letter, clean, every_form, split_groups
+from murmurink.handwriting.reader import MODEL_FILE
+from murmurink.handwriting.reader import MODEL_FOLDER as ARABIC_READER
+from murmurink.handwriting.samples import Hand, Sample
+from murmurink.handwriting.urdu_reader import MODEL_FOLDER, UrduReader
 from tests.handwriting.make_page import TEXT as ARABIC_TEXT
 from tests.handwriting.make_page import make_page
 
@@ -17,7 +17,7 @@ TEXT = """آج میرے گھر میں بچے کھیل رہے ہیں
 اپنی گاڑی سے بڑا شہر دیکھا"""
 FEW_WORDS = ["کے", "میں", "گھر"]
 needs_reader = pytest.mark.skipif(not (MODEL_FOLDER / MODEL_FILE).exists(),
-                                  reason="run `python -m khatt.handwriting.download` first")
+                                  reason="run `python -m murmurink.handwriting.download` first")
 
 
 def urdu_hand(stroke: float = 4.0) -> Hand:
@@ -160,7 +160,7 @@ def test_letters_that_were_guessed_and_unsure_are_not_learned():
 
 
 @needs_reader
-@pytest.mark.skipif(not (ARABIC_READER / MODEL_FILE).exists(), reason="run `python -m khatt.handwriting.download` first")
+@pytest.mark.skipif(not (ARABIC_READER / MODEL_FILE).exists(), reason="run `python -m murmurink.handwriting.download` first")
 def test_an_arabic_page_can_teach_urdu(monkeypatch):
     monkeypatch.setattr(urdu, "COMMON_WORDS", FEW_WORDS)
     hand = learning.learn_hand([make_page()], [ARABIC_TEXT], lambda done: None, "ar", writes="ur")

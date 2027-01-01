@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from khatt.accounts import Accounts
+from murmurink.accounts import Accounts
 
 PASSWORD = "three green lamps"
 SHOTS = Path(__file__).parent / "screenshots"
@@ -168,7 +168,7 @@ def test_a_link_from_another_website_finds_the_login(page, server, accounts, sar
     fill(page, name="Sara")
     expect(page.locator("#who")).to_be_visible()
     page.route("http://chat.example/", lambda route: route.fulfill(
-        content_type="text/html", body=f"<a href='{server.address}/'>Khatt</a>"))
+        content_type="text/html", body=f"<a href='{server.address}/'>Murmurink</a>"))
     page.goto("http://chat.example/")
     seen = []
     page.on("framenavigated", lambda frame: seen.append(frame.url))

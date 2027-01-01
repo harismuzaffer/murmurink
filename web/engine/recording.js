@@ -1,4 +1,4 @@
-// One recording: audio in, transcripts out. A port of TinySession in khatt/speech/tinyasr.py.
+// One recording: audio in, transcripts out. A port of TinySession in murmurink/speech/tinyasr.py.
 import { Pacer } from "./pace.js";
 import { Settler } from "./settling.js";
 

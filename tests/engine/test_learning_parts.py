@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from khatt.handwriting.english.drawing import clean as clean_english
-from khatt.handwriting.letters import clean
-from khatt.server.problems import Problem
-from khatt.server.uploads import check_text, decode_page
+from murmurink.handwriting.english.drawing import clean as clean_english
+from murmurink.handwriting.letters import clean
+from murmurink.server.problems import Problem
+from murmurink.server.uploads import check_text, decode_page
 
 HERE = Path(__file__).parent
 

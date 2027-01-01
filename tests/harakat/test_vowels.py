@@ -4,7 +4,7 @@ import unicodedata
 
 import pytest
 
-from khatt.harakat.vowels import FATHA, FATHATAN, HARAKAT, LONGEST, SHADDA, SUKUN, Vowels, without_harakat
+from murmurink.harakat.vowels import FATHA, FATHATAN, HARAKAT, LONGEST, SHADDA, SUKUN, Vowels, without_harakat
 
 WORDS = ["كتب", "الدرسَ", "نصّ", "جدًا", "جداً", "2026", "٢٥،", "Firefox", "(نص)", "كـــتاب", "هٰذا", "ی", "لأنّ؟", "",
          "😀", "أ\u0654", "\u064e", "ﷲ", "كتاب\u200c", "كَّتب"]

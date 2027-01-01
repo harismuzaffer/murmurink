@@ -1,5 +1,5 @@
 // Keeps the page itself in the browser, so that it opens at once and without a connection. The models are kept by
-// engine/files.js. Only for the page without a server; khatt/server/on_device.py puts the list of files before this:
+// engine/files.js. Only for the page without a server; murmurink/server/on_device.py puts the list of files before this:
 //   const PAGE = { version, files: { address: checksum } };
 //
 // All files of a version come from one cache, never some from the old one and some from the new one. A new version is

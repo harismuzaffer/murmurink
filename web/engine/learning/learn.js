@@ -1,7 +1,7 @@
-// Learns a handwriting from photos of pages on the device itself: the job of khatt/server/learning.py without a server.
+// Learns a handwriting from photos of pages on the device itself: the job of murmurink/server/learning.py without a server.
 //
 //   const learned = await learnHandwriting([{ file, text }], { folder: "/learning-files/", onProgress, onDownload, signal });
-//   await khatt.addHandwriting({ name, pages: 1, ...learned });      // web/engine/device/khatt.js
+//   await khatt.addHandwriting({ name, pages: 1, ...learned });      // web/engine/device/murmurink.js
 //
 // `file` is a Blob, `text` what the page says, or "". Nothing leaves the device, and nothing is stored.
 import { Problem } from "../../problem.js";

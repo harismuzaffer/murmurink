@@ -3,7 +3,7 @@ import threading
 
 import pytest
 
-from khatt.accounts import AccountProblem
+from murmurink.accounts import AccountProblem
 
 PASSWORD = "three green lamps"
 

@@ -20,7 +20,7 @@ export async function addHarakat(paper, { isFor = () => true, isWanted = () => t
   }
 }
 
-// All of them, or only those that Khatt is known to have added since the page was opened.
+// All of them, or only those that Murmurink is known to have added since the page was opened.
 export function removeHarakat(paper, { onlyAdded = false } = {}) {
   const words = paper.wordsByLine().filter((line) => !isUrdu(line)).flat().filter((word) => word.plain || !onlyAdded);
   paper.rewrite(words, words.map(plainText), (word, text) => Object.assign(word, { text, plain: null }));

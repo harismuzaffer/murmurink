@@ -1,4 +1,4 @@
-//! From a photo or scan of a page to one clean ink picture per written line: khatt/handwriting/page.py once more, where
+//! From a photo or scan of a page to one clean ink picture per written line: murmurink/handwriting/page.py once more, where
 //! the reasons for the numbers are. Large pictures are given up as soon as possible, because a phone has little memory.
 use crate::grid::{Grid, Sparse};
 use crate::numbers::{interpolate, median, median_f32, percentile, round, sum};

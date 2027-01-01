@@ -1,4 +1,4 @@
-"""The website as `python -m khatt --on-device` gives it, with a recorder between it and Firefox.
+"""The website as `python -m murmurink --on-device` gives it, with a recorder between it and Firefox.
 
 Firefox reaches everything through the recorder, as through a company's proxy, so a request to any other address is seen as
 well. It can also be slow, or lose the connection.
@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from conftest import FAKE_MICROPHONE, PROJECT, REAL_PARTS, Server
-from khatt.server.on_device import HEADERS
+from murmurink.server.on_device import HEADERS
 
 PIECE = 64 * 1024
 # Firefox asks the user whether to keep the data. This answers the question with yes.
@@ -84,7 +84,7 @@ class Recorder(BaseHTTPRequestHandler):
             return
         if self.site.password and self.headers.get("Authorization") != self.site.password:
             asked.status = 401
-            self.answer(asked, {"WWW-Authenticate": 'Basic realm="Khatt"', "Content-Length": "0"}, [])
+            self.answer(asked, {"WWW-Authenticate": 'Basic realm="Murmurink"', "Content-Length": "0"}, [])
             return
         for pattern, content in self.site.replaced.items():
             if re.search(pattern, asked.path):

@@ -78,7 +78,7 @@ A plain list of single words is probably not protected text [R]. Naming the sour
 
 ### With the new licence
 - Own code may stay closed, the app may cost money, and the Play Store is no conflict [R]. Duties: the licence text, and a note that we changed files.
-- **To do:** move the pin in `khatt/speech/setup.py` to `ded454f` or later; build again, so that `engine-source.tar.gz` and the two copies of `LICENSE` are new;
+- **To do:** move the pin in `murmurink/speech/setup.py` to `ded454f` or later; build again, so that `engine-source.tar.gz` and the two copies of `LICENSE` are new;
   change our own GPL marks (`browser/README.md`, `android/engine/rust/engine/Cargo.toml`, `browser/port/`, `web/engine/threads.js`, test page). I changed nothing.
 - **Keep a copy** of that commit with its date. The Apache grant is "irrevocable" (sections 2 and 3), so a later change should not take it back [R].
 - **Left over:** three other people contributed (GitHub: `bigbruno` to the x86 kernels, `morethanwords` to the web demo, `miletskiy` to the package file). I found no public word that

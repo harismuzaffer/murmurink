@@ -7,8 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
-from khatt.speech.setup import LIBRARY
-from khatt.speech.tinyasr import SpeechError, TinyEngine
+from murmurink.speech.setup import LIBRARY
+from murmurink.speech.tinyasr import SpeechError, TinyEngine
 from speech_clips import chunks, read_clip
 
 MARKS = re.compile(r"[^\w\s]")
@@ -117,10 +117,10 @@ def test_expected_phrases_are_preferred(engine):
 def test_an_old_installation_is_explained(tmp_path):
     (tmp_path / LIBRARY).touch()
     (tmp_path / "version.txt").write_text("older")
-    with pytest.raises(SpeechError, match="too old.*khatt.speech.setup"):
+    with pytest.raises(SpeechError, match="too old.*murmurink.speech.setup"):
         TinyEngine(tmp_path)
 
 
 def test_a_missing_installation_is_explained(tmp_path):
-    with pytest.raises(SpeechError, match="khatt.speech.setup"):
+    with pytest.raises(SpeechError, match="murmurink.speech.setup"):
         TinyEngine(tmp_path)

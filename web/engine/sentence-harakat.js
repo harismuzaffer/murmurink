@@ -1,5 +1,5 @@
 // Which words get their harakat when, while somebody speaks. A port of add_harakat and ready in
-// khatt/server/dictation.py, without the fixes; tests/engine/ compares the two: change both together.
+// murmurink/server/dictation.py, without the fixes; tests/engine/ compares the two: change both together.
 //
 // Words are read with their whole sentence so far, because that gives far better harakat. So words of this sentence
 // may get other marks than before. Those are sent again only when a phrase ends or the speaker makes a pause, so that

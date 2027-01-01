@@ -1,4 +1,4 @@
-//! Samples: pieces of ink that stand for one or more letters, and the hand that keeps them. khatt/handwriting/samples.py
+//! Samples: pieces of ink that stand for one or more letters, and the hand that keeps them. murmurink/handwriting/samples.py
 //! once more.
 use crate::cutting::INK;
 use crate::font::BaseFont;

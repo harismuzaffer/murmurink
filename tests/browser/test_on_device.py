@@ -13,8 +13,8 @@ from playwright.sync_api import Error, expect
 
 from browser_tools import OWN, SWITCHES, add_button, choose_handwriting, open_handwritings, open_settings, show_in
 from conftest import PROJECT, STAND_INS, Server
-from khatt.handwriting import imitation
-from khatt.server.app import ENGINE_FILES, LEARNING_FILES, WEB
+from murmurink.handwriting import imitation
+from murmurink.server.app import ENGINE_FILES, LEARNING_FILES, WEB
 from on_device_site import Site, copy_of_web, way
 from scripted_server import shown_lines, write
 from test_page import WRITERS, shoot
@@ -674,7 +674,7 @@ def test_everything_moves_from_the_server_to_the_browser(open_site, tmp_path, ha
             imitation.load(hand).save(folder)
             (folder / "meta.json").write_text(json.dumps({"name": name, "created": 1766900000.5 + number, "pages": 3}))
         (folder / "profile.json").write_text("{}")
-        (old.data / "words.json").write_text(json.dumps({"words": [{"text": "مظفر", "heard": ["مضفر"]}, {"text": "Khatt", "heard": []}]}))
+        (old.data / "words.json").write_text(json.dumps({"words": [{"text": "مظفر", "heard": ["مضفر"]}, {"text": "Murmurink", "heard": []}]}))
         site.address, new = old.address + "/", site.address
         page = visit(site)
         file = save_everything(page, tmp_path / "server.murmurink")
@@ -693,7 +693,7 @@ def test_everything_moves_from_the_server_to_the_browser(open_site, tmp_path, ha
     expect(page.locator(OWN)).to_have_count(2)
     expect(page.locator("#hand-name")).to_have_text("Second")
     words = page.evaluate("""async () => (await import("/static/backend.js")).api.ownWords()""")
-    assert words == [{"text": "مظفر", "heard": ["مظفّر", "مضفر"]}, {"text": "نور", "heard": []}, {"text": "Khatt", "heard": []}]
+    assert words == [{"text": "مظفر", "heard": ["مظفّر", "مضفر"]}, {"text": "نور", "heard": []}, {"text": "Murmurink", "heard": []}]
     open_handwritings(page)
     shoot(page, "on_device_save_everything")
     page.keyboard.press("Escape")

@@ -1,4 +1,4 @@
-//! Cut the words of a line into letters, joined or not: khatt/handwriting/english/cutting.py once more.
+//! Cut the words of a line into letters, joined or not: murmurink/handwriting/english/cutting.py once more.
 use super::pages::{Place, WrittenLine};
 use crate::cutting::INK;
 use crate::grid::{Grid, Sparse};

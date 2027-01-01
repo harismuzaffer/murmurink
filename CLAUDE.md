@@ -1,9 +1,9 @@
-# Khatt: speak Arabic, see it written in your own handwriting
+# Murmurink: speak Arabic, English or Urdu, see it written in your own handwriting
 
 ## Goals (every decision is judged against these)
 1. **Speed:** words appear while the user is still speaking. This is a hard requirement from the user:
    a design that waits for the user to stop before showing text is rejected, however accurate it is.
-   Input is Arabic speech, output is Arabic text. Targets on this laptop, CPU only:
+   Input is speech in Arabic, English or Urdu, output is text in that language. Targets on this laptop, CPU only:
    each word visible 200-300 ms after it is spoken (user's target; 500 ms is the worst acceptable 95th percentile);
    final text under 700 ms after speech ends;
    handwriting render under 50 ms per update.
@@ -11,7 +11,7 @@
 3. **Free and local:** no paid services, no network calls at runtime. Model downloads happen once, at setup.
 
 ## Machine
-AMD Ryzen 7 PRO 4750U (8 cores, 16 threads), 22 GB RAM (about 13 GB free), no CUDA GPU, Fedora, Firefox only.
+AMD Ryzen 7 PRO 4750U (8 cores, 16 threads), 22 GB RAM (about 13 GB free), no CUDA GPU, Fedora.
 Python through `uv` (3.12 is installed), Node 22.
 
 ## Code rules

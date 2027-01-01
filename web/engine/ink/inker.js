@@ -1,4 +1,4 @@
-// Draws words for the page, one at a time in a worker, and remembers recent ones: like khatt/server/inker.py.
+// Draws words for the page, one at a time in a worker, and remembers recent ones: like murmurink/server/inker.py.
 import { callWorker } from "../calls.js";
 
 const REMEMBERED = 1500; // words, about 5 kB each

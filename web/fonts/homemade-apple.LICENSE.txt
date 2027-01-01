@@ -1,5 +1,5 @@
 Homemade Apple, Copyright (c) 2010 by Font Diner, Inc. All rights reserved.
-Changed for Khatt: fewer characters, stored as WOFF2.
+Changed for Murmurink: fewer characters, stored as WOFF2.
 
 
                                  Apache License

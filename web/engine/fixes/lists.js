@@ -1,4 +1,4 @@
-// The phrases and ordinary words that both finders use, from data/fixes.bin: the files of khatt/fixes, packed by
+// The phrases and ordinary words that both finders use, from data/fixes.bin: the files of murmurink/fixes, packed by
 // browser/build_page_data.py. The form of phrases.txt is explained in that file.
 import { simple } from "./letters.js";
 

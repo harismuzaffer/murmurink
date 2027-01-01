@@ -1,5 +1,5 @@
 """Which letters join, share a body, and how a word is laid out on paper."""
-from khatt.handwriting.letters import Letter, as_drawn, clean, every_form, order_on_paper, split_groups
+from murmurink.handwriting.letters import Letter, as_drawn, clean, every_form, order_on_paper, split_groups
 
 
 def shapes(word):

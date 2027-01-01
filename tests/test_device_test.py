@@ -1,7 +1,7 @@
 """What the server adds for the page that tests speech recognition in the browser."""
 import pytest
 
-from khatt.server import app
+from murmurink.server import app
 
 ISOLATION = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"}
 

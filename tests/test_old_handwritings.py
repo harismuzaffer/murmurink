@@ -1,15 +1,15 @@
-"""Handwritings from before Khatt stopped keeping photos, and from before it stopped replacing them."""
+"""Handwritings from before Murmurink stopped keeping photos, and from before it stopped replacing them."""
 import json
 
 from helpers import add_handwriting, picture, place
-from khatt.handwriting import stand_in
-from khatt.server.handwritings import Handwritings
+from murmurink.handwriting import stand_in
+from murmurink.server.handwritings import Handwritings
 
 WORDS = {"words": [{"text": "كلمة", "seed": 0}]}
 
 
 def make_old(folder, revision=""):
-    """What an older Khatt would have written: photos, their texts, and perhaps the mark of a replacement."""
+    """What an older Murmurink would have written: photos, their texts, and perhaps the mark of a replacement."""
     details = json.loads((folder / "meta.json").read_text())
     del details["pages"]
     details |= {"texts": ["نص", ""]} | ({"revision": revision} if revision else {})

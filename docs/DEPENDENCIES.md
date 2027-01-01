@@ -1,6 +1,6 @@
 # Dependencies
 
-Python packages are pinned in `uv.lock`. The web page uses no libraries or scripts from outside. Its fonts come from Khatt's own server.
+Python packages are pinned in `uv.lock`. The web page uses no libraries or scripts from outside. Its fonts come from Murmurink's own server.
 
 ## App
 
@@ -12,8 +12,8 @@ Python packages are pinned in `uv.lock`. The web page uses no libraries or scrip
 | opencv-python-headless | Cleans page pictures and warps ink | Apache 2.0 |
 | onnxruntime | Runs the handwriting reader while a handwriting is learned. Smaller and faster than torch. Brings flatbuffers (Apache 2.0) and protobuf (BSD-3-Clause) | MIT |
 | safetensors | Loads model weights without pickle | Apache 2.0 |
-| TinyASR, commit 39021c5, code and the packs for Arabic, English and Urdu | Live speech recognition. Installed by `uv run python -m khatt.speech.setup` | GPL-3.0-or-later: passing the app on means offering its source under the GPL |
-| tinylid, 4 MB, from the same commit of TinyASR's repository, in `models/speech/tinylid/` | Names the language of a phrase, so that Khatt notices when somebody goes over to another. Installed by the same command | GPL-3.0-or-later, like TinyASR; the licence is beside it |
+| TinyASR, commit 39021c5, code and the packs for Arabic, English and Urdu | Live speech recognition. Installed by `uv run python -m murmurink.speech.setup` | GPL-3.0-or-later: passing the app on means offering its source under the GPL |
+| tinylid, 4 MB, from the same commit of TinyASR's repository, in `models/speech/tinylid/` | Names the language of a phrase, so that Murmurink notices when somebody goes over to another. Installed by the same command | GPL-3.0-or-later, like TinyASR; the licence is beside it |
 | Silero VAD, inside TinyASR's repository | Detects speech | MIT |
 | Rust toolchain (cargo) | Setup only: builds TinyASR | Apache 2.0 and MIT |
 | uharfbuzz | Joined letter forms of the fallback font | Apache 2.0 |
@@ -31,17 +31,17 @@ In the group `setup` of `pyproject.toml`, which the group `dev` includes. The se
 
 | Item | Why | Licence |
 |---|---|---|
-| Playpen Sans Arabic, in `khatt/handwriting/fonts/` | Letters that the user's page does not contain | SIL OFL 1.1 |
-| Model `rakansuliman/arabic-htr-small`, 81 MB, downloaded once and converted to `reader.onnx` by `uv run python -m khatt.handwriting.download` | Finds the letters on the user's page | **No licence stated.** Private use only for now; must not be redistributed |
-| The same reader with 16-bit weights, 38 MB to download, in `models/browser-learning/` (not in git), made by `browser/learning/build.py` | Finds the letters when a handwriting is learned in the browser | As above: only behind the login |
-| Model PP-OCRv6 small recognition (`PaddlePaddle/PP-OCRv6_small_rec_onnx`), 21 MB, downloaded once and made into `models/handwriting/english-reader/reader.onnx` (6.1 MB: English letters only, 16-bit weights) by `uv run python -m khatt.handwriting.download` | Finds the letters on a page in English | Apache 2.0 |
-| Model `loay/pg-ocr-urdu-v1`, 16-bit weights, 36 MB, downloaded once to `models/handwriting/urdu-reader/` by `uv run python -m khatt.handwriting.download` | Finds the letters on a page in Urdu | Apache 2.0; its author does not name the training data |
-| Word list `khatt/handwriting/common_words_urdu.txt`, common words counted in NUST-UHWR (its author to confirm), and everyday ones | Trial words when an Urdu handwriting is learned | The data set is CC BY 4.0 |
-| Word list `khatt/handwriting/english/words.txt`, 64,268 words, made by `tools/make_english_words.py` from 12dicts 6.0.2 (`3of6all.txt`) and own names | Corrects what the reader sees on a page in English | Public domain, stated by its author Alan Beale |
-| Model Ichkil v0.3.0 (`ichkil/ichkil`), 22 MB, installed by `uv run python -m khatt.harakat.setup` | Adds harakat | MIT, stated by its author. Part of its training text is non-commercial: see `docs/tickets/H2.md` |
+| Playpen Sans Arabic, in `murmurink/handwriting/fonts/` | Letters that the user's page does not contain | SIL OFL 1.1 |
+| Model `rakansuliman/arabic-htr-small`, 81 MB, downloaded once and converted to `reader.onnx` by `uv run python -m murmurink.handwriting.download` | Finds the letters on the user's page | **No licence stated.** Private use only for now; must not be redistributed |
+| The same reader with 16-bit weights, 38 MB to download, in `models/browser-learning/` (not in git), made by `browser/learning/build.py` | Finds the letters when a handwriting is learned in the browser | As above. The website hands it to every browser that learns an Arabic handwriting |
+| Model PP-OCRv6 small recognition (`PaddlePaddle/PP-OCRv6_small_rec_onnx`), 21 MB, downloaded once and made into `models/handwriting/english-reader/reader.onnx` (6.1 MB: English letters only, 16-bit weights) by `uv run python -m murmurink.handwriting.download` | Finds the letters on a page in English | Apache 2.0 |
+| Model `loay/pg-ocr-urdu-v1`, 16-bit weights, 36 MB, downloaded once to `models/handwriting/urdu-reader/` by `uv run python -m murmurink.handwriting.download` | Finds the letters on a page in Urdu | Apache 2.0; its author does not name the training data |
+| Word list `murmurink/handwriting/common_words_urdu.txt`, common words counted in NUST-UHWR (its author to confirm), and everyday ones | Trial words when an Urdu handwriting is learned | The data set is CC BY 4.0 |
+| Word list `murmurink/handwriting/english/words.txt`, 64,268 words, made by `tools/make_english_words.py` from 12dicts 6.0.2 (`3of6all.txt`) and own names | Corrects what the reader sees on a page in English | Public domain, stated by its author Alan Beale |
+| Model Ichkil v0.3.0 (`ichkil/ichkil`), 22 MB, installed by `uv run python -m murmurink.harakat.setup` | Adds harakat | MIT, stated by its author. Part of its training text is non-commercial: see `docs/tickets/H2.md` |
 | Two recordings in `web/engine/samples/`, from Google's FLEURS | Speech for the device test page | CC BY 4.0 |
 
-The program for the browser in `models/browser/` (not in git) is TinyASR (GPL-3.0-or-later) and Khatt's own code. Its source is offered
+The program for the browser in `models/browser/` (not in git) is TinyASR (GPL-3.0-or-later) and Murmurink's own code. Its source is offered
 beside it on the test page. Only building it needs Rust nightly 2026-12-15, kept apart from the user's own Rust: see `browser/README.md`.
 
 The ready-made styles, in `web/fonts/`. They are smaller copies in WOFF2, made by `tools/make_web_fonts.py`, with the licence beside
@@ -56,7 +56,7 @@ each. Every licence was also checked in the font's own source project.
 | Joined | Homemade Apple | 48 KB | github.com/googlefonts/homemadeapple | Apache 2.0 |
 | Print | Mynerve 1.000 | 53 KB | github.com/googlefonts/MyNerve | SIL OFL 1.1 |
 
-`khatt-line.woff2` is Khatt's own and has only a space. fontTools (MIT) makes the files and is needed only when a font changes.
+`khatt-line.woff2` is Murmurink's own and has only a space. fontTools (MIT) makes the files and is needed only when a font changes.
 
 While a style is loading, the page asks for the installed font Noto Naskh Arabic and falls back to any Arabic font.
 The stand-in handwriting uses Fedora's PakType Naskh, Droid Kufi, Vazirmatn and Noto Naskh; only the tests use it.

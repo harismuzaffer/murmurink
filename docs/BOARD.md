@@ -49,7 +49,7 @@ Status: TODO, DOING, DONE, BLOCKED. Edited only by the orchestrator.
 - 27 Dec. **B4 done.** Real speech in Firefox, word spoken to word visible: 134 ms median and 470 ms 95th percentile (no pauses, ink);
   71 and 495 ms (natural, standard font). Misses the 300 ms goal at the slow end, just inside the 500 ms limit. Real microphone not tested.
   Open: a full `uv run pytest` had failures nobody has identified yet; `test_busy_computer.py` failed on 2 CPU threads.
-- T2 started early for the finished parts (khatt/server, web), since a review needs little CPU.
+- T2 started early for the finished parts (murmurink/server, web), since a review needs little CPU.
 - 27 Dec, 23:30. **Busy laptop (load 18-24):** old speech build fell 54 s behind on a one-minute clip and finished 54.8 s after stop;
   the fixed build stayed about 0.4-0.6 s behind and finished in 1.1-1.4 s.
 - 27 Dec, 23:38 review. **B1** nearly written up (memory, Egyptian and babble results still blank). With every CPU thread full, words take
@@ -71,7 +71,7 @@ Status: TODO, DOING, DONE, BLOCKED. Edited only by the orchestrator.
 ## Paused 28 Dec: usage limit reached. To continue, in this order
 1. Read docs/tickets/T1.md, T2.md, B2.md and B3.md for where each agent stopped.
 2. T2: finish re-checking the 20 fixes.
-3. T1: finish the speech exam (evaluation/exam_speech.py); freeze khatt/handwriting/, then run evaluation/exam_handwriting.py.
+3. T1: finish the speech exam (evaluation/exam_speech.py); freeze murmurink/handwriting/, then run evaluation/exam_handwriting.py.
 4. Quiet machine, about 10 minutes: a script (lost after a reboot) for the 20-35 ms slowdown.
 5. W1: README and user guide. Then ask the user about deleting the unused speech models (12 GB).
 Not tested by anyone: real microphone, real phone photo, the suggested passage copied by hand.
@@ -93,11 +93,11 @@ Not tested by anyone: real microphone, real phone photo, the suggested passage c
 
 ## 28 Dec, after the exams
 - Exams finished (T1): speech passes every limit; handwriting misses likeness (0.246, limit 0.24) and one bad input, whose crash is fixed.
-- A page no longer needs its text: Khatt reads the photo itself (`read_layout` in `khatt/handwriting/learning.py`). Exams not repeated since.
+- A page no longer needs its text: Murmurink reads the photo itself (`read_layout` in `murmurink/handwriting/learning.py`). Exams not repeated since.
 - Live at murmurink.xyz through `deploy/`. Learning on that server ran out of memory: fixed with a small oneDNN cache and fewer threads.
 - Open: a real phone photo and microphone, likeness limit, reader model without a licence.
-- 28 Dec, in parallel: **H1** ruled notebook pages with vowel marks, and memory on large photos (handwriting agent, `khatt/handwriting/`);
-  **A1** add pages to a saved handwriting (app agent, `khatt/server/`, `web/`). The orchestrator tests both together, commits and deploys.
+- 28 Dec, in parallel: **H1** ruled notebook pages with vowel marks, and memory on large photos (handwriting agent, `murmurink/handwriting/`);
+  **A1** add pages to a saved handwriting (app agent, `murmurink/server/`, `web/`). The orchestrator tests both together, commits and deploys.
 - **A2** (app agent, after A1): wider page; "Page" menu with writing size, line spacing, paper, background, ink colour.
 - The user asked: when H1, A1 and A2 are done and tested, commit, push to GitHub and deploy with `deploy/ship.sh` without asking again.
 - **A1 done** (app agent: 139 server and 46 browser tests; real parts with the old handwriting code). Not yet repeated by the orchestrator. A2 in progress.
@@ -158,7 +158,7 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
 - 28 Dec, 23:15. **W2** scrap fixed, waits for the next update with S3. The orchestrator advised invitations over approving requests; not decided anew by the user.
   Later idea: offline for daily use (speech, harakat, drawing, corrections on the device; learning once on the server); decided after the phone test of D1.
 
-## Next release after the present tickets: Khatt on the user's own device (the user's decision, 28 Dec, 23:20)
+## Next release after the present tickets: Murmurink on the user's own device (the user's decision, 28 Dec, 23:20)
 - **Everything offline in the browser**: speech, harakat, corrections, drawing, and learning a handwriting too. No login needed, because nothing is on the server.
 - Later, not now: a paid option to save one's writings on the server. Only that would need accounts.
 - So L1 is finished and tested, stays switched off (`--accounts`), and is not released now; its security review waits until it is needed.
@@ -250,7 +250,7 @@ normal font. Correcting oneself while speaking comes last and is **not** in this
   5% of the wrong words repaired at 0.69 damaged per 1,000 right ones (limit 1); 1 s per sentence in English, 2.3 s in Arabic and Urdu; 165 MB for each language. Decision by the orchestrator:
   **not built now**, small gain for the size. After the app: only as an optional part, first the cheaper reading (beam 8). Not checked: real dictation and the user's voice.
 - 29 Dec, 16:00. **N1** (running), wish of the user: papers of real notebooks with narrower lines, and the size of the writing as a number that goes much smaller. Based on A3's page.
-- App tests on the phone ("Khatt check"): 22 of 24 passed, 1 skipped (clipboard), 1 failed because Android did not start the process ("failed to attach"), to be repeated.
+- App tests on the phone ("Murmurink check"): 22 of 24 passed, 1 skipped (clipboard), 1 failed because Android did not start the process ("failed to attach"), to be repeated.
 - 29 Dec, 16:05. Rotation test repeated: passed, so 23 of 24 on the phone. **Warm phone (39.5 to 40 degrees, charging): one reading takes 302 ms with one thread instead of 108 cool.** On middle and big cores together
   (1f0): 298 / 158 / 135 ms with 1 / 2 / 3 threads. In dictation busy 89%, at most 0.44 s behind. App: 38 s of Arabic took 22, 28 and 33 s of work, once 3.0 s behind.
   D2 spends free time on re-readings on purpose; on a phone that makes heat, and heat makes it slow. A1 continues: fewer readings, better cores.

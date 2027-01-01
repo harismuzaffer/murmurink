@@ -24,7 +24,7 @@ export class Word {
     this.ink = null;
     this.settled = true;
     this.drawnFor = null; // the handwriting its ink was asked for, see Paper.drawMissing()
-    this.plain = null; // the text without the harakat that Khatt added
+    this.plain = null; // the text without the harakat that Murmurink added
     this.shown = null; // what is on screen: a picture address, or the text itself
     this.inkText = null; // the text of the picture on screen, if there is one
     this.element = document.createElement("span");

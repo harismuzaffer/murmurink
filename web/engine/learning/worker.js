@@ -6,7 +6,7 @@ import { writeInk } from "./npz.js";
 import { checkPicture } from "./picture.js";
 import { LearningProgram, chooseProgram } from "./program.js";
 
-// Shares of the progress bar, as in khatt/handwriting/learning.py.
+// Shares of the progress bar, as in murmurink/handwriting/learning.py.
 const [READY, READ] = [0.02, 0.3];
 
 self.onmessage = async ({ data }) => {

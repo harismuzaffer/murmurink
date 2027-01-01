@@ -6,12 +6,12 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import add_handwriting
-from khatt.handwriting import stand_in
-from khatt.server import dictation
-from khatt.server.app import HARAKAT, TURNS, create_app
-from khatt.server.inker import is_writable
-from khatt.speech import Transcript
-from khatt.speech.stand_in import ScriptedEngine
+from murmurink.handwriting import stand_in
+from murmurink.server import dictation
+from murmurink.server.app import HARAKAT, TURNS, create_app
+from murmurink.server.inker import is_writable
+from murmurink.speech import Transcript
+from murmurink.speech.stand_in import ScriptedEngine
 from test_dictation import VOICE, FakeEngine, Page, dictate, use
 
 FATHA = "\u064e"
@@ -37,7 +37,7 @@ def vowels():
 
 @pytest.fixture
 async def marking_client(aiohttp_client, data, vowels):
-    """The app with a stand-in for khatt.harakat."""
+    """The app with a stand-in for murmurink.harakat."""
     module = SimpleNamespace(installed=lambda: True, load=lambda: vowels)
     client = await aiohttp_client(create_app(ScriptedEngine(), stand_in, data, harakat=module))
     client.session.headers["Origin"] = f"http://{client.host}:{client.port}"

@@ -1,9 +1,9 @@
 """Shared fixtures: the real app with the stand-ins, on a temporary data folder."""
 import pytest
 
-from khatt.handwriting import stand_in
-from khatt.server.app import create_app
-from khatt.speech.stand_in import ScriptedEngine
+from murmurink.handwriting import stand_in
+from murmurink.server.app import create_app
+from murmurink.speech.stand_in import ScriptedEngine
 
 
 def pytest_collection_modifyitems(items):

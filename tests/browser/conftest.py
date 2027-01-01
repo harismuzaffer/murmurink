@@ -20,7 +20,7 @@ BROWSERS = Path(__file__).parent / ".browsers"
 PROJECT = Path(__file__).resolve().parents[2]
 ENVIRONMENT = os.environ | {"PYTHONPATH": f"{PROJECT}{os.pathsep}{Path(__file__).parent}"}
 STAND_INS = "stand_in_app"  # scripted speech: fast, and the same every time
-REAL_PARTS = "khatt"  # what the user starts
+REAL_PARTS = "murmurink"  # what the user starts
 os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(BROWSERS)
 
 from playwright.sync_api import sync_playwright  # noqa: E402  (reads the path above)

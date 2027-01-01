@@ -1,6 +1,6 @@
 """Build the program that learns a handwriting in the browser, and pack its data: `uv run python browser/learning/build.py`.
 
-Needs the reader that `khatt.handwriting.download` has installed, and the Rust toolchain that browser/README.md
+Needs the reader that `murmurink.handwriting.download` has installed, and the Rust toolchain that browser/README.md
 describes. No network. Everything goes to models/browser-learning/, or a folder given as argument, in the form that web/engine/files.js reads:
     learning, learning-relaxed, ...-threads   the program: as built, with "relaxed SIMD", and both for several threads
     learning-reader    the network that reads Arabic, with 16-bit weights: networks.py
@@ -27,14 +27,14 @@ import numpy as np  # noqa: E402  (these need the line above)
 import build as speech_build  # noqa: E402
 import networks  # noqa: E402
 from build_page_data import letter_forms  # noqa: E402
-from khatt.handwriting.base_font import BaseFont, thin  # noqa: E402
-from khatt.handwriting.letters import Letter  # noqa: E402
+from murmurink.handwriting.base_font import BaseFont, thin  # noqa: E402
+from murmurink.handwriting.letters import Letter  # noqa: E402
 
 READER = ROOT / "models" / "handwriting" / "htr-small"
 URDU_READER = ROOT / "models" / "handwriting" / "urdu-reader"
 ENGLISH_READER = ROOT / "models" / "handwriting" / "english-reader"
 TARGET = ROOT / "models" / "browser-learning"
-WORDS = Path("khatt/handwriting")
+WORDS = Path("murmurink/handwriting")
 
 
 # ---------- the program ----------
@@ -42,7 +42,7 @@ def programs(place: Path) -> dict[str, bytes]:
     """The four versions of the program."""
     built = {}
     with tempfile.TemporaryDirectory(dir=place) as work:
-        # A folder like the project's, because the program takes the common words from khatt/handwriting/ and its english/.
+        # A folder like the project's, because the program takes the common words from murmurink/handwriting/ and its english/.
         folder = Path(work) / "browser" / "learning"
         shutil.copytree(HERE, folder, ignore=shutil.ignore_patterns("target", "__pycache__"))
         for file in (ROOT / WORDS).rglob("common_words*.txt"):
@@ -110,7 +110,7 @@ def data() -> dict[str, bytes]:
 def main(target: Path = TARGET) -> None:
     """Build everything into a new folder, then put it in the place of the old one."""
     if not (READER / "model.safetensors").exists():
-        sys.exit("The handwriting reader is not installed. Run: uv run python -m khatt.handwriting.download")
+        sys.exit("The handwriting reader is not installed. Run: uv run python -m murmurink.handwriting.download")
     target.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as work:
         folder = Path(work) / "new"

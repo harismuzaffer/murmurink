@@ -1,4 +1,4 @@
-"""Make khatt/handwriting/english/words.txt, the words that the reading of an English page is compared with.
+"""Make murmurink/handwriting/english/words.txt, the words that the reading of an English page is compared with.
 
     python tools/make_english_words.py 12dicts/International/3of6all.txt
 
@@ -9,7 +9,7 @@ import re
 import sys
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parents[1] / "khatt" / "handwriting" / "english" / "words.txt"
+TARGET = Path(__file__).resolve().parents[1] / "murmurink" / "handwriting" / "english" / "words.txt"
 NAMES = """
 Africa Alexander Alice America Amsterdam Andrew Anna Anthony Asia Athens Australia Austria Barbara Belgium Berlin
 Boston Brazil Britain Brussels Cairo California Canada Caroline Charles Charlotte Chicago China Chris Christine

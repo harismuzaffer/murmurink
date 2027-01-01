@@ -1,4 +1,4 @@
-//! Learn an English hand from written pages: khatt/handwriting/english/learning.py once more. The limits were measured there, and
+//! Learn an English hand from written pages: murmurink/handwriting/english/learning.py once more. The limits were measured there, and
 //! its comments say how.
 use super::cutting::{CutWord, cut_line, is_dotted};
 use super::drawing::draw_word;
@@ -38,7 +38,7 @@ const PRACTICE_LINES: usize = 40;
 const PRACTICE_WORDS: usize = 10;
 const WORDS_PER_LINE: usize = 6;
 const REPAIR_TRIES: usize = 4;
-const COMMON_WORDS: &str = include_str!("../../../../khatt/handwriting/english/common_words.txt");
+const COMMON_WORDS: &str = include_str!("../../../../murmurink/handwriting/english/common_words.txt");
 
 /// A page whose words are cut into letters.
 pub struct Measured {

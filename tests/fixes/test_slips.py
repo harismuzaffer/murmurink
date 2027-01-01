@@ -3,8 +3,8 @@ import random
 
 import pytest
 
-from khatt.fixes import Heard
-from khatt.fixes.slips import RULES, find
+from murmurink.fixes import Heard
+from murmurink.fixes.slips import RULES, find
 
 
 def heard(text: str, pauses: dict[int, float] | None = None) -> list[Heard]:

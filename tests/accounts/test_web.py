@@ -9,10 +9,10 @@ from aiohttp import DummyCookieJar, WSServerHandshakeError
 from aiohttp.test_utils import make_mocked_request
 from multidict import CIMultiDict
 
-from khatt.accounts import AccountProblem, passwords
-from khatt.accounts import web as routes
-from khatt.accounts.problems import MESSAGES
-from khatt.accounts.web import COOKIE, DEVICE_COOKIE, SlowWork, address_of
+from murmurink.accounts import AccountProblem, passwords
+from murmurink.accounts import web as routes
+from murmurink.accounts.problems import MESSAGES
+from murmurink.accounts.web import COOKIE, DEVICE_COOKIE, SlowWork, address_of
 
 from account_tools import PASSWORD
 from small_app import ENDED, small_app

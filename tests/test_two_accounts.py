@@ -10,13 +10,13 @@ import pytest
 from aiohttp import DummyCookieJar, WSServerHandshakeError
 
 from helpers import add_handwriting, picture, place
-from khatt.accounts import Accounts, passwords
-from khatt.accounts.web import COOKIE
-from khatt.handwriting import stand_in
-from khatt.server import app as server
-from khatt.server import turns
-from khatt.server.app import PLACES, TURNS, create_app, tidy
-from khatt.speech.stand_in import ScriptedEngine
+from murmurink.accounts import Accounts, passwords
+from murmurink.accounts.web import COOKIE
+from murmurink.handwriting import stand_in
+from murmurink.server import app as server
+from murmurink.server import turns
+from murmurink.server.app import PLACES, TURNS, create_app, tidy
+from murmurink.speech.stand_in import ScriptedEngine
 from test_dictation import VOICE
 from test_uploads import form
 
@@ -197,7 +197,7 @@ async def test_everything_is_only_ones_own(sara, omar, shared):
 async def test_too_much_for_one_file(sara, monkeypatch):
     """Better no file than one that cannot be opened."""
     await sara.add_handwriting()
-    monkeypatch.setattr("khatt.server.backup.LARGEST", 10)
+    monkeypatch.setattr("murmurink.server.backup.LARGEST", 10)
     assert await sara.code("GET", "/api/everything") == "too_much_to_save"
 
 
@@ -490,7 +490,7 @@ async def test_without_accounts_there_is_no_trace_of_them(aiohttp_client, data, 
 
 
 async def test_accounts_that_are_switched_off_again_do_not_matter(aiohttp_client, data):
-    """Not even a damaged database keeps Khatt from starting."""
+    """Not even a damaged database keeps Murmurink from starting."""
     data.mkdir()
     (data / "accounts.db").write_bytes(b"damaged")
     client = await aiohttp_client(create_app(ScriptedEngine(), stand_in, data))

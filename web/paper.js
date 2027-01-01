@@ -8,7 +8,7 @@ import { directionOf, Word } from "./word.js";
 import { fromPlainText, isLine, Line, toPlainText, withoutHarakat } from "./tokens.js";
 import { Turns } from "./turns.js";
 
-const VARIANTS = 4; // the same number as in khatt/server/dictation.py
+const VARIANTS = 4; // the same number as in murmurink/server/dictation.py
 const FIRST_WORDS = 25; // the ink of so many words is asked for first, so that they come soon
 const MOST_WORDS = 100; // and then of so many together
 const MARKS = { ltr: "\u200e", rtl: "\u200f" };
@@ -408,7 +408,7 @@ export class Paper {
   }
 }
 
-// Take away the harakat that Khatt added; without a note of them (after a reload) all of them.
+// Take away the harakat that Murmurink added; without a note of them (after a reload) all of them.
 export const plainText = (word) => word.plain ?? withoutHarakat(word.text);
 
 // Whether a line is Urdu. It is written as a whole in the Urdu handwriting or style, because one for Arabic has only some

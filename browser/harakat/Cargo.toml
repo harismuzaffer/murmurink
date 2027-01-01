@@ -2,7 +2,7 @@
 name = "khatt-harakat"
 version = "0.1.0"
 edition = "2024"
-description = "The network that chooses the harakat, for Khatt's web page. A port of khatt/harakat/network.py."
+description = "The network that chooses the harakat, for Murmurink's web page. A port of murmurink/harakat/network.py."
 
 [lib]
 crate-type = ["cdylib", "rlib"]

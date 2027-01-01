@@ -1,4 +1,4 @@
-//! Writes a learned English hand as khatt/handwriting/english/profile.py saves it: profile.json, and the ink that goes into ink.npz.
+//! Writes a learned English hand as murmurink/handwriting/english/profile.py saves it: profile.json, and the ink that goes into ink.npz.
 use super::samples::Hand;
 use crate::profile::{Profile, edge, list, quoted};
 use crate::samples::Sample;

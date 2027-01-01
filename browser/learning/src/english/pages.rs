@@ -1,4 +1,4 @@
-//! From a page picture to its written lines, and the name and place of every letter on them: khatt/handwriting/english/pages.py
+//! From a page picture to its written lines, and the name and place of every letter on them: murmurink/handwriting/english/pages.py
 //! once more. The limits were measured there, and its comments say how.
 use super::words::{Word, WordList, name_words};
 use crate::grid::{Grid, Sparse};

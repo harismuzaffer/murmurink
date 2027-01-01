@@ -1,15 +1,15 @@
-"""The model itself. Needs `python -m khatt.harakat.setup`."""
+"""The model itself. Needs `python -m murmurink.harakat.setup`."""
 import subprocess
 import sys
 import time
 
 import pytest
 
-import khatt.harakat
-from khatt.harakat import setup
-from khatt.harakat.vowels import without_harakat
+import murmurink.harakat
+from murmurink.harakat import setup
+from murmurink.harakat.vowels import without_harakat
 
-needs_model = pytest.mark.skipif(not khatt.harakat.installed(), reason="run `python -m khatt.harakat.setup` first")
+needs_model = pytest.mark.skipif(not murmurink.harakat.installed(), reason="run `python -m murmurink.harakat.setup` first")
 SENTENCES = [
     "ذَهَبَ الْوَلَدُ إِلَى الْمَدْرَسَةِ",
     "هَلْ تُرِيدُ أَنْ نَذْهَبَ إِلَى السُّوقِ غَدًا؟",
@@ -19,7 +19,7 @@ SENTENCES = [
 
 @pytest.fixture(scope="module")
 def vowels():
-    return khatt.harakat.load()
+    return murmurink.harakat.load()
 
 
 @needs_model
@@ -48,7 +48,7 @@ def test_a_phrase_is_quick(vowels):
 
 @needs_model
 def test_the_app_does_not_need_torch_for_it():
-    code = "import sys, khatt.harakat; khatt.harakat.load().add(['نص']); assert 'torch' not in sys.modules"
+    code = "import sys, murmurink.harakat; murmurink.harakat.load().add(['نص']); assert 'torch' not in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True, cwd=setup.FOLDER.parents[1])
 
 

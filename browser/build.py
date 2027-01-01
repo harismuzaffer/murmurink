@@ -1,6 +1,6 @@
 """Build the speech engine for the browser and pack its models: `uv run python browser/build.py`.
 
-Needs what `khatt.speech.setup` and `khatt.harakat.setup` have installed, and a Rust toolchain with the target
+Needs what `murmurink.speech.setup` and `murmurink.harakat.setup` have installed, and a Rust toolchain with the target
 wasm32-unknown-unknown (browser/README.md says how to get one without touching your own). No network.
 
 Everything goes to models/browser/, with a manifest.json that names each file with its size and checksum:
@@ -27,8 +27,8 @@ sys.path.insert(0, str(HERE.parent))
 
 from safetensors.numpy import load_file  # noqa: E402
 
-from khatt.harakat import setup as harakat  # noqa: E402  (needs the line above)
-from khatt.speech import setup as speech  # noqa: E402
+from murmurink.harakat import setup as harakat  # noqa: E402  (needs the line above)
+from murmurink.speech import setup as speech  # noqa: E402
 
 TARGET = HERE.parent / "models" / "browser"
 PLATFORM = "wasm32-unknown-unknown"
@@ -56,7 +56,7 @@ def run(*command: str, folder: Path, **environment: str) -> None:
 def build_programs(folder: Path) -> dict[str, bytes]:
     """Compile the harakat, and TinyASR exactly as the server uses it, with the small changes that the browser needs."""
     source = folder / "tinyasr"
-    shutil.copytree(speech.FOLDER / "source", source)  # has khatt/speech/tinyasr.patch already
+    shutil.copytree(speech.FOLDER / "source", source)  # has murmurink/speech/tinyasr.patch already
     run("git", "apply", str(HERE / "browser.patch"), folder=source, GIT_CEILING_DIRECTORIES=str(folder.parent))
     shutil.copytree(HERE / "port", folder / "port", ignore=shutil.ignore_patterns("target"))
     for file in SHARED:
@@ -142,7 +142,7 @@ def write_part(folder: Path, name: str, data: bytes) -> dict:
 def main() -> None:
     """Build everything into a new folder, then put it in the place of the old one."""
     if not speech.installed():
-        sys.exit("The speech recogniser is not installed. Run: uv run python -m khatt.speech.setup")
+        sys.exit("The speech recogniser is not installed. Run: uv run python -m murmurink.speech.setup")
     TARGET.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET.parent, prefix=".browser") as temporary:
         work, fresh = Path(temporary) / "work", Path(temporary) / "fresh"

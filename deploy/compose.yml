@@ -10,7 +10,7 @@ services:
     command: ["--port", "8765", "--data", "/data", "--site", "murmurink.xyz", "--on-device"]
     volumes:
       - ./data:/data
-    # The machine also runs mail and other sites: Khatt must not starve them.
+    # The machine also runs mail and other sites: Murmurink must not starve them.
     mem_limit: 1800m
     cpus: 1.6
     read_only: true

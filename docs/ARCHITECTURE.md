@@ -1,20 +1,26 @@
-# Architecture (ticket D1)
+# Architecture
 
-One local Python program serves a web page on `127.0.0.1` only. Nothing leaves the laptop.
+Murmurink runs in three ways, with the same page (`web/`):
+
+- **On your own computer:** one Python program serves the page on `127.0.0.1` and does the work. Most of this file describes this.
+- **On the website** (`--on-device`): the server only hands out files, and `web/engine/` does the work in the browser. See `docs/tickets/O3.md`.
+- **In the Android app:** the page is inside the app, and a native engine does the work. See `docs/ANDROID.md`.
+
+Speech, text, photos and handwriting never leave the device. With the Python program:
 
 ```
 browser microphone --16 kHz mono PCM, 20 ms chunks, WebSocket--> speech engine
 speech engine --words so far--> handwriting renderer --word images--> browser page
 ```
 
-## Modules (`khatt/`, Python 3.12)
+## Modules (`murmurink/`, Python 3.12)
 
 | Module | Job | Interface | Ticket |
 |---|---|---|---|
-| `khatt/speech/` | Live recognition | `SpeechEngine.open() -> Session`; `Session.feed(pcm: float32 array) -> Transcript or None`; `Session.finish() -> Transcript` | B1 |
-| `khatt/handwriting/` | Page to profile, text to ink | `learn(pages, texts, progress) -> Profile`; `Profile.save(folder)` / `load(folder)`; `Profile.draw_word(word, seed) -> WordInk` | B2, B3 |
-| `khatt/server/` | HTTP, WebSocket, saved handwritings | uses only the interfaces above | B4 |
-| `khatt/accounts/` | Login, invitations, limits; only with `--accounts` | docstring of `__init__.py` | L1 |
+| `murmurink/speech/` | Live recognition | `SpeechEngine.open() -> Session`; `Session.feed(pcm: float32 array) -> Transcript or None`; `Session.finish() -> Transcript` | B1 |
+| `murmurink/handwriting/` | Page to profile, text to ink | `learn(pages, texts, progress) -> Profile`; `Profile.save(folder)` / `load(folder)`; `Profile.draw_word(word, seed) -> WordInk` | B2, B3 |
+| `murmurink/server/` | HTTP, WebSocket, saved handwritings | uses only the interfaces above | B4 |
+| `murmurink/accounts/` | Login, invitations, limits; only with `--accounts` | docstring of `__init__.py` | L1 |
 | `web/` | Page: plain HTML, CSS and JavaScript, no build step | the WebSocket messages below | B4 |
 
 - `Transcript`: `settled: list[str]` (will not change) and `newest: list[str]` (may still change).
@@ -35,7 +41,7 @@ speech engine --words so far--> handwriting renderer --word images--> browser pa
 - Refuse WebSocket and HTTP requests whose Host or Origin is not this local app.
 
 ## Amendments after B4 (22:38, accepted by the orchestrator)
-The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are the source of truth.
+The types in `murmurink/speech/__init__.py` and `murmurink/handwriting/__init__.py` are the source of truth.
 - `ink` is `{src, width, height, baseline, advance, line_height}` or null. `Profile` has `line_height`.
 - `WordInk`'s right edge is where the word starts; `advance` leaves out the space after the word.
 - `learn` gets upright greyscale uint8 pages. `progress` may raise to cancel. Unusable pages raise `PageProblem`.
@@ -57,7 +63,7 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
   means Arabic, and an Arabic `profile.json` or backup does not have it.
 - Start message: `"handwritings": {"ar":"<id>","en":"<id>","ur":"<id>"}` instead of `"handwriting"`, which still means the one for Arabic. The page
   sends both once a handwriting for another language is chosen. Each word is drawn in the handwriting of its own language.
-- English has its own way in `khatt/handwriting/english/`; samples, joining, variation, ruled lines and page cleaning are shared. Latin
+- English has its own way in `murmurink/handwriting/english/`; samples, joining, variation, ruled lines and page cleaning are shared. Latin
   samples are kept mirrored, so the shared code sees writing from right to left. docs/research/english-handwriting.md has the results.
 
 - Urdu goes the Arabic way (`learn_hand(…, language="ur")`) with its own reader (`urdu_reader.py`), letters (`letters.py`) and built letters
@@ -67,19 +73,19 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - A page that cannot be read gives `unreadable_page`, one that does not fit its text `text_mismatch`. The page names the chosen language in both.
 
 ## Accounts (L1)
-- `khatt/accounts/` knows people, passwords, sessions and links; its docstring is the interface. `--accounts` switches it on. Without
+- `murmurink/accounts/` knows people, passwords, sessions and links; its docstring is the interface. `--accounts` switches it on. Without
   it nothing asks for a login, and there is one place for all data, on the old folder.
-- `khatt/server/places.py`: a `Place` holds everything of one person: handwritings, own words, ink, learning. A handler marked
+- `murmurink/server/places.py`: a `Place` holds everything of one person: handwritings, own words, ink, learning. A handler marked
   `@personal` gets the place of the session's account and must use nothing else. **A new route that shows personal data must be
   `@personal`**; `tests/test_two_accounts.py` fails for a route that it does not know.
-- `khatt/server/turns.py`: how many may speak, learn or upload at once on the whole server. Raise the numbers there. Codes that end in
+- `murmurink/server/turns.py`: how many may speak, learn or upload at once on the whole server. Raise the numbers there. Codes that end in
   `_other` mean that somebody else is using it.
 - Data: `data/accounts.db` and `data/accounts/<id>/` with `handwritings/` and `words.json`.
 - The page knows its account from `<meta name="khatt-account">`, sends its id as `X-Khatt-Account` (`?account=` for the WebSocket), and
   gets 409 `account_changed` if somebody else has logged in since. This only protects against mix-ups; the cookie alone decides.
 - `web/storage.js` adds the account's id to every key, except the language. Logging out removes them; a login that ends by itself does not.
 - Ink has `Vary: Cookie`, so that the next login in the same browser does not get it from the cache. All else under `/api/` is `no-store`.
-- `python -m khatt.accounts … adopt NAME` copies the data from before the accounts into one.
+- `python -m murmurink.accounts … adopt NAME` copies the data from before the accounts into one.
 
 ## The look of the page
 - `web/look.js` holds the choices of the "Paper" menu and keeps them in `localStorage` (`khatt-page`): a paper with the distance
@@ -95,7 +101,7 @@ The types in `khatt/speech/__init__.py` and `khatt/handwriting/__init__.py` are 
 - `web/styles.js` holds the "Handwriting" menu: learned handwritings and ready-made styles. Each language remembers its
   own style (`khatt-styles`). A style is a web font in `web/fonts/`, loaded only when a word is shown in it. The word stands there at
   once in the normal font.
-- No font can move a line. The font "Khatt Line" has only a space and comes first in every font list, so it alone decides the height
+- No font can move a line. The font "Murmurink Line" has only a space and comes first in every font list, so it alone decides the height
   of a line and the place of its baseline. `size-adjust` in `style.css` makes the styles look equally big.
 - `web/speech-options.js` has the spoken language (menu at the speak button) and the switches for harakat and corrections, which stand in the menu
   "Settings" with the language of the page's own texts (`app.js`, `strings.js`).
@@ -116,7 +122,7 @@ text messages keep their old form. The page puts a break or title that is chosen
 `{"type":"harakat","from":n,"words":[{"id","text","ink"}]}` for words that are settled. A message
 may repeat words of the current sentence with other marks, never those of an earlier one, and may come after `final: true`. A word that the user has edited keeps the
 user's version. `POST /api/harakat {"words":[…]} -> {"words":[…]}` does the same for text that is already on the page (200 words at most).
-Python side: `khatt/harakat/` with `load() -> Vowels` and `Vowels.add(words: list[str]) -> list[str]`: same length, and removing the
+Python side: `murmurink/harakat/` with `load() -> Vowels` and `Vowels.add(words: list[str]) -> list[str]`: same length, and removing the
 harakat gives the input back exactly. `installed() -> bool`; without the model the option is hidden, not broken.
 
 **Languages.** `GET /api/abilities -> {"languages":["ar",…],"harakat":bool}` says what is installed. Words the handwriting cannot
@@ -138,11 +144,11 @@ the page keeps its own link between an id and what now stands on the page.
 | Ticket | Owner of |
 |---|---|
 | E1 | `web/`, `tests/browser/` |
-| S1 | `khatt/speech/`, `khatt/server/`, `deploy/`, `tests/*.py`, `tests/speech/` |
-| H2 | `khatt/harakat/`, `khatt/handwriting/`, `tests/harakat/`, `tests/handwriting/` |
+| S1 | `murmurink/speech/`, `murmurink/server/`, `deploy/`, `tests/*.py`, `tests/speech/` |
+| H2 | `murmurink/harakat/`, `murmurink/handwriting/`, `tests/harakat/`, `tests/handwriting/` |
 
 ## Noticing another language (M3)
-The language of the start message is the starting guess. `khatt/speech/noticing.py` checks it at the start of each phrase and goes over to
+The language of the start message is the starting guess. `murmurink/speech/noticing.py` checks it at the start of each phrase and goes over to
 another installed language when that is clearly better; the docstring there says how, docs/tickets/M3.md how well.
 - Start message: `"notice": bool` (false, so that old pages keep working). `GET /api/abilities` gains `"notice"`: whether the server can.
 - With `notice`, `text` messages have `"language"`, the one in use now, and each word its own `"language"`. A message may come only because
@@ -156,9 +162,9 @@ another installed language when that is clearly better; the docstring there says
 ## Fixes: known phrases, own words and slips (contract for tickets S2, W2, F2, E2; the orchestrator owns this section)
 The recogniser's words stay as they are: settled words still never change in `text` messages. Improvements come as separate messages,
 like harakat, so that they never delay a word and the user can always go back.
-- Types: `Heard` and `Fix` in `khatt/fixes/__init__.py`. Each finder is a plain function without side effects:
-  `khatt/fixes/phrases.py`: `find(words: list[Heard], language: str, own_words: list[OwnWord]) -> list[Fix]` (W2), with `OwnWord(text, heard)`;
-  `khatt/fixes/slips.py`: `find(words: list[Heard], language: str) -> list[Fix]` (F2). They get the settled words of the recording,
+- Types: `Heard` and `Fix` in `murmurink/fixes/__init__.py`. Each finder is a plain function without side effects:
+  `murmurink/fixes/phrases.py`: `find(words: list[Heard], language: str, own_words: list[OwnWord]) -> list[Fix]` (W2), with `OwnWord(text, heard)`;
+  `murmurink/fixes/slips.py`: `find(words: list[Heard], language: str) -> list[Fix]` (F2). They get the settled words of the recording,
   or of its last part, and are called again when more settle. The server drops fixes that it has sent or that overlap an earlier one.
 - Message: `{"type":"fix","from":n,"to":m,"text":"…","sure":bool,"reason":"phrase"|"own_word"|"slip"}` for the settled word ids n to m-1.
   The page applies a sure one at once, visibly and with one-press undo; it marks an unsure one, and a press accepts or dismisses it.
@@ -184,8 +190,8 @@ like harakat, so that they never delay a word and the user can always go back.
 
 | Ticket | Owner of |
 |---|---|
-| S2 | `khatt/server/`, `khatt/speech/`, `khatt/harakat/`, `tests/*.py`, `tests/speech/`, `tests/harakat/`: harakat after a pause and faster; messages, own words |
-| W2 | `khatt/fixes/phrases.py` and its data, `tests/fixes/test_phrases.py` |
-| F2 | `khatt/fixes/slips.py` and its data, `tests/fixes/test_slips.py` |
+| S2 | `murmurink/server/`, `murmurink/speech/`, `murmurink/harakat/`, `tests/*.py`, `tests/speech/`, `tests/harakat/`: harakat after a pause and faster; messages, own words |
+| W2 | `murmurink/fixes/phrases.py` and its data, `tests/fixes/test_phrases.py` |
+| F2 | `murmurink/fixes/slips.py` and its data, `tests/fixes/test_slips.py` |
 | E2 | `web/`, `tests/browser/` |
 | M2 | research only, scratch folder and `docs/research/mixed-languages.md` |

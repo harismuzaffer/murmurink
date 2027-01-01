@@ -15,7 +15,7 @@ const REFUSED = "refused"; // taken back, declined or too late: it never comes a
 const PATIENCE = 500; // ms
 
 export class Fixes {
-  // onChange() after the text has changed, onMade(fix) after Khatt has changed it by itself.
+  // onChange() after the text has changed, onMade(fix) after Murmurink has changed it by itself.
   // onBare(words) names words for which the server will send no harakat, because it takes the fix as made or not made.
   constructor(paper, { onChange, onMade, onBare }) {
     Object.assign(this, { paper, onChange, onMade, onBare });

@@ -1,4 +1,4 @@
-// The text of a page, as khatt/server/uploads.py and khatt/handwriting/learning.py prepare it.
+// The text of a page, as murmurink/server/uploads.py and murmurink/handwriting/learning.py prepare it.
 import { Problem } from "../../problem.js";
 import { clean, cleanEnglish } from "../ink/letters.js";
 import { length, split } from "../like-python.js";

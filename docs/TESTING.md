@@ -1,4 +1,4 @@
-# Testing Khatt
+# Testing Murmurink
 
 How the finished app is judged: the test set, the four measures, their measured accuracy, and pass/fail limits.
 Numbers here were measured on 27 December 2026 unless marked "not tested".
@@ -29,7 +29,7 @@ Sources and licences: `testdata/LICENCES.md`. One row per item in `testdata/spee
 
 ## Measures
 
-Run from `evaluation/`. Tests: `uv run pytest`.
+Run from `evaluation/`. The commands for the tests are in the README.
 
 ### Word and character error rate: `text_metrics.py`
 `uv run python text_metrics.py results.jsonl`, rows with `reference` and `hypothesis`.

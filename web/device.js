@@ -1,6 +1,6 @@
-// Khatt without a server. backend.js loads this only where there is none.
+// Murmurink without a server. backend.js loads this only where there is none.
 import { DEVICE_STRINGS } from "./device-strings.js";
-import { DeviceKhatt } from "./engine/device/khatt.js";
+import { DeviceMurmurink } from "./engine/device/murmurink.js";
 import { addStrings } from "./strings.js";
 
 const isApp = "khattNative" in window;
@@ -11,7 +11,7 @@ export function openDevice() {
   addStrings(strings);
   document.documentElement.dataset.device = ""; // for style.css
   window.khattBack = goBack;
-  return DeviceKhatt.create({ parts });
+  return DeviceMurmurink.create({ parts });
 }
 
 // Called by the app for Android's back button. Closes what lies on top, and tells whether there was anything.

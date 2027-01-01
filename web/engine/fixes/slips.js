@@ -1,5 +1,5 @@
 // Finds slips of the tongue: words said twice by accident, and corrections such as "on Monday, no, on Tuesday". A port of
-// khatt/fixes/slips.py, where the reasons for the rules are. tests/engine/test_corrections.py compares the two, the
+// murmurink/fixes/slips.py, where the reasons for the rules are. tests/engine/test_corrections.py compares the two, the
 // word lists included: change both together.
 //
 // Removing a word that was meant is much worse than leaving a slip. So only a repeat that no grammar allows is sure, and

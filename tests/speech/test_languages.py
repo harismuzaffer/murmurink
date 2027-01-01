@@ -5,12 +5,12 @@ from difflib import SequenceMatcher
 
 import pytest
 
-from khatt.speech.setup import FOLDER, MORE_LANGUAGES, languages
-from khatt.speech.tinyasr import SpeechError, TinyEngine
+from murmurink.speech.setup import FOLDER, MORE_LANGUAGES, languages
+from murmurink.speech.tinyasr import SpeechError, TinyEngine
 from speech_clips import chunks, read_clip
 
 pytestmark = pytest.mark.skipif(languages() != ["ar", "en", "ur"],
-                                reason="not all languages are installed: uv run python -m khatt.speech.setup")
+                                reason="not all languages are installed: uv run python -m murmurink.speech.setup")
 URDU_LETTERS = "ٹڈڑںےگچپہھ"
 
 
@@ -64,5 +64,5 @@ def test_a_language_without_its_pack_is_not_offered(tmp_path):
     engine = TinyEngine(folder)
     assert engine.languages() == ["ar"] and not engine.notices()
     assert engine.open(others={"en": []}).finish().languages == []  # goes on as an ordinary recording
-    with pytest.raises(SpeechError, match="khatt.speech.setup"):
+    with pytest.raises(SpeechError, match="murmurink.speech.setup"):
         engine.open("en")

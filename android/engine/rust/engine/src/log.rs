@@ -1,4 +1,4 @@
-//! Lines for the log of the app (`adb logcat -s Khatt`): numbers and names of steps, never what somebody said or wrote.
+//! Lines for the log of the app (`adb logcat -s Murmurink`): numbers and names of steps, never what somebody said or wrote.
 
 #[cfg(target_os = "android")]
 pub fn log(line: &str) {
@@ -11,7 +11,7 @@ pub fn log(line: &str) {
     }
     let Ok(line) = CString::new(line) else { return };
     // SAFETY: both texts end with a zero and live until the call is over.
-    unsafe { __android_log_write(INFO, c"Khatt".as_ptr(), line.as_ptr()) };
+    unsafe { __android_log_write(INFO, c"Murmurink".as_ptr(), line.as_ptr()) };
 }
 
 #[cfg(not(target_os = "android"))]

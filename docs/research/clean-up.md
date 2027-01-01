@@ -116,7 +116,7 @@ Test half, 9,693 words, 1,517 wrong, certainty 0.9. Only 118 pauses of 0.5 s lie
 0. Repeat the count of section 3 with beam 8 and the 8-bit model. If it holds, go on; if not, only English is fast enough.
 1. Engine: a function that returns all readings of a stretch of sound. The trial version is about 40 lines on today's `beam_tdt` and `beam_rnnt`; the engine must
    keep the sound of the open sentence.
-2. `khatt/fixes/context.py` with the rules of section 2, `sure` from 0.95, otherwise a suggestion from 0.8, `reason: "context"`; own words and phrases win.
+2. `murmurink/fixes/context.py` with the rules of section 2, `sure` from 0.95, otherwise a suggestion from 0.8, `reason: "context"`; own words and phrases win.
    onnxruntime and tokenizers would be new packages for the server.
 3. A switch in Settings, and count on the page how often people undo. If more than 1 change in 10 is undone, raise the limit.
 4. Test before release: live text as fast as before on two processors; the same numbers on `testdata/`, which is still unused.

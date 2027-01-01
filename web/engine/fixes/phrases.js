@@ -1,5 +1,5 @@
 // Finds names and phrases that the recogniser wrote as whatever sounds near in the chosen language. A port of
-// khatt/fixes/phrases.py, where the reasons for the rules and limits are. tests/engine/test_corrections.py compares
+// murmurink/fixes/phrases.py, where the reasons for the rules and limits are. tests/engine/test_corrections.py compares
 // the two on thousands of sentences: change both together.
 import { length, split } from "../like-python.js";
 import {

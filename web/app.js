@@ -486,7 +486,7 @@ find("save-everything").addEventListener("click", async () => {
   }
 });
 
-// --- How Khatt listens
+// --- How Murmurink listens
 
 // Not while somebody speaks: the recogniser in use must finish its last words first.
 async function useChosenLanguage() {
@@ -569,7 +569,7 @@ async function addMissingHarakat(words) {
 
 // --- Corrections
 
-// Khatt has changed something by itself: say what, with a way back. Later a click on the words offers it too.
+// Murmurink has changed something by itself: say what, with a way back. Later a click on the words offers it too.
 function showFix(fix) {
   const text = () => t(fix.text ? "changed" : "cutOut", { heard: fix.heardText, text: fix.text });
   if (!hasProblem()) offer.show({ text, buttons: [[() => t("undo"), () => fixes.refuse(fix)]], about: fix });

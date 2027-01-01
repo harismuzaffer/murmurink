@@ -2,15 +2,15 @@
    green marks what is chosen. */
 
 /* The ready-made handwriting styles; styles.js offers them. A font is loaded when a word is first shown in it, and
-   until then the word stands there in the normal font. size-adjust makes them look equally big. "Khatt Line" has only
+   until then the word stands there in the normal font. size-adjust makes them look equally big. "Murmurink Line" has only
    a space and comes first everywhere: it decides the height of a line, so that no font can move one. */
-@font-face { font-family: "Khatt Line"; src: url("fonts/khatt-line.woff2"); }
-@font-face { font-family: "Khatt Naskh"; src: url("fonts/amiri.woff2"); font-display: swap; size-adjust: 104%; }
-@font-face { font-family: "Khatt Ruqaa"; src: url("fonts/aref-ruqaa.woff2"); font-display: swap; size-adjust: 104%; }
-@font-face { font-family: "Khatt Nastaliq"; src: url("fonts/noto-nastaliq-urdu.woff2"); font-display: swap; size-adjust: 97%; }
-@font-face { font-family: "Khatt Quick"; src: url("fonts/caveat.woff2"); font-display: swap; size-adjust: 121%; }
-@font-face { font-family: "Khatt Joined"; src: url("fonts/homemade-apple.woff2"); font-display: swap; size-adjust: 80%; }
-@font-face { font-family: "Khatt Print"; src: url("fonts/mynerve.woff2"); font-display: swap; size-adjust: 92%; }
+@font-face { font-family: "Murmurink Line"; src: url("fonts/khatt-line.woff2"); }
+@font-face { font-family: "Murmurink Naskh"; src: url("fonts/amiri.woff2"); font-display: swap; size-adjust: 104%; }
+@font-face { font-family: "Murmurink Ruqaa"; src: url("fonts/aref-ruqaa.woff2"); font-display: swap; size-adjust: 104%; }
+@font-face { font-family: "Murmurink Nastaliq"; src: url("fonts/noto-nastaliq-urdu.woff2"); font-display: swap; size-adjust: 97%; }
+@font-face { font-family: "Murmurink Quick"; src: url("fonts/caveat.woff2"); font-display: swap; size-adjust: 121%; }
+@font-face { font-family: "Murmurink Joined"; src: url("fonts/homemade-apple.woff2"); font-display: swap; size-adjust: 80%; }
+@font-face { font-family: "Murmurink Print"; src: url("fonts/mynerve.woff2"); font-display: swap; size-adjust: 92%; }
 
 :root {
   color-scheme: light;
@@ -131,15 +131,15 @@ footer > #open-more { display: none; }
   --one-ink: ; /* a colour for all ink, or nothing to leave it as it was written */
   --normal: "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Serif", serif;
   --ar: "Noto Naskh Arabic"; /* while a word waits for its ink */
-  --en: "Khatt Quick";
-  --ur: "Khatt Nastaliq";
+  --en: "Murmurink Quick";
+  --ur: "Murmurink Nastaliq";
 }
-#sheet[data-ar="naskh"] { --ar: "Khatt Naskh"; }
-#sheet[data-ar="ruqaa"] { --ar: "Khatt Ruqaa"; }
+#sheet[data-ar="naskh"] { --ar: "Murmurink Naskh"; }
+#sheet[data-ar="ruqaa"] { --ar: "Murmurink Ruqaa"; }
 #sheet[data-en=""] { --en: "Noto Serif"; } /* a learned handwriting: the same as for Arabic */
-#sheet[data-en="joined"] { --en: "Khatt Joined"; }
-#sheet[data-en="print"] { --en: "Khatt Print"; }
-#sheet[data-ur="naskh"] { --ur: "Khatt Naskh"; }
+#sheet[data-en="joined"] { --en: "Murmurink Joined"; }
+#sheet[data-en="print"] { --en: "Murmurink Print"; }
+#sheet[data-ur="naskh"] { --ur: "Murmurink Naskh"; }
 /* Nastaliq words climb from one end to the other. */
 #sheet[data-tall] { --room: 1.12; }
 
@@ -188,15 +188,15 @@ footer > #open-more { display: none; }
 
 
 #writing, .ink-sample {
-  font-family: "Khatt Line", var(--normal);
+  font-family: "Murmurink Line", var(--normal);
   font-size: calc(var(--size) * 0.42);
   line-height: var(--pitch);
   word-spacing: 0.1em;
 }
 /* A word of another script within a line gets the style that was chosen for that script. */
-.line:lang(ar), .written:lang(ar) { font-family: "Khatt Line", var(--ar), var(--en), var(--normal); }
-.line:lang(en), .written:lang(en) { font-family: "Khatt Line", var(--en), var(--ar), var(--normal); }
-.line:lang(ur), .written:lang(ur) { font-family: "Khatt Line", var(--ur), var(--en), var(--normal); }
+.line:lang(ar), .written:lang(ar) { font-family: "Murmurink Line", var(--ar), var(--en), var(--normal); }
+.line:lang(en), .written:lang(en) { font-family: "Murmurink Line", var(--en), var(--ar), var(--normal); }
+.line:lang(ur), .written:lang(ur) { font-family: "Murmurink Line", var(--ur), var(--en), var(--normal); }
 
 #writing {
   position: relative;
@@ -242,7 +242,7 @@ footer > #open-more { display: none; }
 .word.flowing { display: inline; } /* English and numbers: the browser puts them in order, as in any text */
 .word.newest { opacity: 0.68; cursor: default; }
 #writing:not(:focus-within) .word:not(.newest):hover { background: var(--page-hover); }
-/* Corrections: a thin line under words that Khatt has changed, dots under those it is not sure about, and a small
+/* Corrections: a thin line under words that Murmurink has changed, dots under those it is not sure about, and a small
    gap mark where it has removed some. --under is the way from the bottom of a word's box up to its baseline. */
 .suggested, .corrected, .cut-behind, .cut-before { position: relative; }
 .word { --under: calc(var(--pitch) / 2 - 0.38em); }
@@ -316,7 +316,7 @@ footer > #open-more { display: none; }
 /* What to do on an empty page. It stands on the first ruled line, like the writing itself. */
 #hint { position: absolute; inset: 0 0 auto; margin: 0; padding: 36px var(--gutter) 0; pointer-events: none; font-size: calc(var(--size) * 0.42); line-height: var(--pitch); color: color-mix(in srgb, var(--page-ink) 72%, var(--page)); }
 
-/* What Khatt suggests or has changed at a word. */
+/* What Murmurink suggests or has changed at a word. */
 #fix-bubble {
   position: absolute;
   z-index: 1;
@@ -463,12 +463,12 @@ footer {
 #hand-menu .row bdi { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #hand-menu .sample { flex: none; font-size: 23px; line-height: 50px; white-space: nowrap; color: var(--ink); }
 #hand-menu .ink-sample { --size: 52px; --pitch: 50px; padding: 0; border: none; }
-.sample[data-style="naskh"] { font-family: "Khatt Naskh", serif; }
-.sample[data-style="ruqaa"] { font-family: "Khatt Ruqaa", serif; }
-.sample[data-style="nastaliq"] { font-family: "Khatt Nastaliq", serif; }
-.sample[data-style="quick"] { font-family: "Khatt Quick", serif; }
-.sample[data-style="joined"] { font-family: "Khatt Joined", serif; }
-.sample[data-style="print"] { font-family: "Khatt Print", serif; }
+.sample[data-style="naskh"] { font-family: "Murmurink Naskh", serif; }
+.sample[data-style="ruqaa"] { font-family: "Murmurink Ruqaa", serif; }
+.sample[data-style="nastaliq"] { font-family: "Murmurink Nastaliq", serif; }
+.sample[data-style="quick"] { font-family: "Murmurink Quick", serif; }
+.sample[data-style="joined"] { font-family: "Murmurink Joined", serif; }
+.sample[data-style="print"] { font-family: "Murmurink Print", serif; }
 
 /* Choices with a small picture */
 #page-menu label { flex: 1; }

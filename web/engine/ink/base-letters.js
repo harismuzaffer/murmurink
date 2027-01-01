@@ -1,5 +1,5 @@
 // Letters that the writer's page did not have: a base font, drawn with the writer's pen width and letter size.
-// A port of `redraw` in khatt/handwriting/base_font.py. The centre lines come from data/letters.bin, which
+// A port of `redraw` in murmurink/handwriting/base_font.py. The centre lines come from data/letters.bin, which
 // browser/build_page_data.py makes from the font.
 import { round } from "../like-python.js";
 import { Shape, disc, shrink, thickLine } from "./shapes.js";

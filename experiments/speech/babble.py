@@ -7,7 +7,7 @@ import numpy as np
 
 import data
 from app_check import recognise
-from khatt.speech.tinyasr import TinyEngine
+from murmurink.speech.tinyasr import TinyEngine
 from textnorm import normalise
 
 RATE, CHUNK = data.RATE, 320

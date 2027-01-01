@@ -442,7 +442,7 @@ def open_words(page):
 
 
 def test_the_list_of_own_words(page):
-    speaker = Speaker(page, fixes=True, own_words=["Khatt"])
+    speaker = Speaker(page, fixes=True, own_words=["Murmurink"])
     open_words(page)
     expect(page.locator("#new-word")).to_be_focused()
     page.keyboard.type("  أم   أحمد ")
@@ -452,10 +452,10 @@ def test_the_list_of_own_words(page):
     expect(rows.first).to_contain_text("أم أحمد")
     rows.first.get_by_role("button", name="Delete").click()
     expect(rows.first).to_contain_text("was deleted")
-    assert [one["text"] for one in speaker.own_words] == ["Khatt"]
+    assert [one["text"] for one in speaker.own_words] == ["Murmurink"]
     page.keyboard.press("Enter")  # Undo has the keyboard
     expect(rows.first.get_by_role("button", name="Delete")).to_be_focused()
-    assert [one["text"] for one in speaker.own_words] == ["Khatt", "أم أحمد"]
+    assert [one["text"] for one in speaker.own_words] == ["Murmurink", "أم أحمد"]
     page.route("**/api/words", lambda route: route.fulfill(status=400, json={"code": "bad_own_words", "message": "Too many"}))
     page.locator("#new-word").fill("x")
     page.keyboard.press("Enter")
@@ -520,7 +520,7 @@ def test_nothing_moves(page, language, width, height, background):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     speaker.stop()
     page.locator("#own-words").evaluate("button => button.click()")
-    page.locator("#new-word").fill("Khatt")
+    page.locator("#new-word").fill("Murmurink")
     page.keyboard.press("Enter")
     expect(page.locator("#own-list li")).to_have_count(1)
     shoot(page, f"own_words_{language}_{width}")

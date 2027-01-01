@@ -1,7 +1,7 @@
 """The rules for showing and settling words, on made-up recogniser output."""
 import pytest
 
-from khatt.speech.settling import Settler, Word
+from murmurink.speech.settling import Settler, Word
 
 
 def spoken(text, step=0.4):

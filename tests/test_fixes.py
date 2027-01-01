@@ -8,12 +8,12 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import add_handwriting
-from khatt.fixes import Fix, Heard, phrases as real_phrases, slips as real_slips
-from khatt.handwriting import stand_in
-from khatt.server import fixer
-from khatt.server.app import create_app
-from khatt.speech import Transcript
-from khatt.speech.stand_in import ScriptedEngine
+from murmurink.fixes import Fix, Heard, phrases as real_phrases, slips as real_slips
+from murmurink.handwriting import stand_in
+from murmurink.server import fixer
+from murmurink.server.app import create_app
+from murmurink.speech import Transcript
+from murmurink.speech.stand_in import ScriptedEngine
 from test_dictation import VOICE, use
 from test_dictation_options import FATHA, StandInVowels, answers, listen
 
@@ -255,7 +255,7 @@ async def test_a_full_disk_keeps_the_old_list(client, monkeypatch):
     def fail(*_):
         raise OSError("disk full")
 
-    monkeypatch.setattr("khatt.server.own_words.write_json", fail)
+    monkeypatch.setattr("murmurink.server.own_words.write_json", fail)
     response = await client.put("/api/words", json={"words": [{"text": "نص"}]})
     assert (response.status, (await response.json())["code"]) == (500, "storage_failed")
     assert await (await client.get("/api/words")).json() == {"words": []}

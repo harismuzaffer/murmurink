@@ -1,16 +1,16 @@
 """The app with the scripted speech engine and the font handwriting, for the fast browser tests.
 
-It takes the same options as `python -m khatt`, which always runs the real parts. FINISH_SECONDS in the
+It takes the same options as `python -m murmurink`, which always runs the real parts. FINISH_SECONDS in the
 environment makes the last words take that long, as on a very busy computer. KHATT_APP="real ink" keeps the scripted speech but draws
 with the real handwriting method. INK_SECONDS makes drawing each word take that long.
 """
 import os
 import time
 
-from khatt import parts
-from khatt.__main__ import open_accounts, read_options, serve
-from khatt.handwriting import stand_in
-from khatt.speech.stand_in import ScriptedEngine, ScriptedSession
+from murmurink import parts
+from murmurink.__main__ import open_accounts, read_options, serve
+from murmurink.handwriting import stand_in
+from murmurink.speech.stand_in import ScriptedEngine, ScriptedSession
 
 
 class SlowSession(ScriptedSession):

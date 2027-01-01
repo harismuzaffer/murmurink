@@ -85,10 +85,10 @@ A phone, ARM processors, a real browser, several threads in the browser, delays 
 
 ## To apply it
 Both patches at once: the old `browser.patch` does not apply on the new `tinyasr.patch`. From the project folder, with `P=~/.cache/khatt-scratch/p2reuse`:
-1. Check that nothing moved: `md5sum khatt/speech/tinyasr.patch browser/browser.patch` must give `e16239b2...` and `18347c81...`. If only the second differs, D1 changed it:
+1. Check that nothing moved: `md5sum murmurink/speech/tinyasr.patch browser/browser.patch` must give `e16239b2...` and `18347c81...`. If only the second differs, D1 changed it:
    `cp browser/browser.patch $P/d1_browser.patch; bash $P/merge.sh; cd $P; python3 merge_fix.py; bash finish_merge.sh` makes a new `$P/browser.patch`; it stops with an error if it needs a person.
-2. `cp $P/tinyasr.patch khatt/speech/tinyasr.patch; cp $P/browser.patch browser/browser.patch`
-3. `uv run python -m khatt.speech.setup` (needs network, git and cargo; also before shipping, because `ship.sh` sends the library).
+2. `cp $P/tinyasr.patch murmurink/speech/tinyasr.patch; cp $P/browser.patch browser/browser.patch`
+3. `uv run python -m murmurink.speech.setup` (needs network, git and cargo; also before shipping, because `ship.sh` sends the library).
 4. With the variables of `browser/README.md`: `uv run python browser/build.py`.
 5. `uv run python -m pytest tests/speech tests/engine`, on a quiet laptop.
 To go back: restore both patches, then steps 3 and 4.

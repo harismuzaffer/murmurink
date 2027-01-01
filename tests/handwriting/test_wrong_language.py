@@ -2,8 +2,8 @@
 reader for Arabic sees Arabic letters in it, about as clearly as in an Arabic page."""
 import pytest
 
-from khatt.handwriting import PageProblem, imitation, learning
-from khatt.handwriting.installed import is_installed
+from murmurink.handwriting import PageProblem, imitation, learning
+from murmurink.handwriting.installed import is_installed
 from tests.handwriting.make_english_page import make_page as make_english_page
 from tests.handwriting.make_page import TEXT, make_page
 from tests.handwriting.test_urdu import urdu_page
@@ -11,7 +11,7 @@ from tests.handwriting.test_urdu import urdu_page
 PAGES = {"ar": lambda: make_page("\n".join([TEXT] * 2)), "en": make_english_page, "ur": urdu_page}
 
 
-@pytest.mark.skipif(not (is_installed("en") and is_installed("ur")), reason="run `python -m khatt.handwriting.download` first")
+@pytest.mark.skipif(not (is_installed("en") and is_installed("ur")), reason="run `python -m murmurink.handwriting.download` first")
 @pytest.mark.parametrize("written, chosen", [("en", "ar"), ("en", "ur"), ("ar", "en"), ("ar", "ur"), ("ur", "en")])
 def test_a_page_in_another_language_is_refused(written, chosen):
     with pytest.raises(PageProblem, match="unreadable_page"):

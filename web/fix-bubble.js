@@ -1,4 +1,4 @@
-// The small box at a marked word: what Khatt suggests or has changed there, with buttons.
+// The small box at a marked word: what Murmurink suggests or has changed there, with buttons.
 //
 // It opens together with the word (a click, or the cursor inside it) and stands beside the text, not in it, so
 // nothing moves. The keyboard stays in the text; the Tab key goes to the buttons.

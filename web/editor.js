@@ -256,7 +256,7 @@ export class Editor {
     this.paint();
   }
 
-  // For changes that Khatt makes in words or of words: the cursor and selection stay at the same letters.
+  // For changes that Murmurink makes in words or of words: the cursor and selection stay at the same letters.
   keepPlace(change) {
     if (this.isComposing) {
       this.waiting.push(() => this.keepPlace(change));

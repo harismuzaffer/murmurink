@@ -1,6 +1,6 @@
 // One recording on the device. Looks like the WebSocket /ws/dictate of the server and sends the same messages in the
 // same order (docs/ARCHITECTURE.md): `text` with ink, then `fix`, then `harakat`. A port of publish, draw and send in
-// khatt/server/dictation.py; the recogniser itself is web/engine/browser-engine.js.
+// murmurink/server/dictation.py; the recogniser itself is web/engine/browser-engine.js.
 
 const INK_DEADLINE = 30; // ms; text goes out without ink after this long, and gets it later
 const VARIANTS = 4; // different drawings of a repeated word

@@ -1,4 +1,4 @@
-// How Khatt listens: the spoken language with its menu at the speak button, the switches for harakat and corrections
+// How Murmurink listens: the spoken language with its menu at the speak button, the switches for harakat and corrections
 // in the menu "Settings", and remembering the choices.
 // Only what the server can do is offered; it says so in /api/abilities.
 import { choiceGroup } from "./choices.js";
